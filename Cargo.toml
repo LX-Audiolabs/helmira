@@ -4,7 +4,8 @@ resolver = "3"
 
 [workspace.dependencies]
 slint = { version = "=1.18.1", default-features = false, features = ["compat-1-2", "std", "raw-window-handle-06"] }
-lx-aura-build = "=0.14.1"
+# Sibling checkout: Helmira and AURA live next to each other (L:\LX-Audiolabs\{Helmira,AURA}).
+lx-aura-build = { path = "../AURA/crates/aura-build" }
 
 [package]
 name = "helmira"
@@ -23,8 +24,8 @@ default = ["clap"]
 clap = ["lx-aura/clap"]
 
 [dependencies]
-lx-aura = { version = "=0.14.1", default-features = false, features = ["dsp"] }
-lx-aura-editor = { version = "=0.14.1", default-features = false, features = ["backend-femtovg-wgpu"] }
+lx-aura = { path = "../AURA/crates/aura", default-features = false, features = ["dsp"] }
+lx-aura-editor = { path = "../AURA/crates/aura-editor", default-features = false, features = ["backend-femtovg-wgpu"] }
 slint = { workspace = true }
 
 [build-dependencies]
