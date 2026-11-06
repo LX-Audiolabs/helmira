@@ -1,23 +1,54 @@
-//! Helmira CLAP skeleton. DSP migration has not started; output is silent.
+//! Helmira CLAP instrument. One saw voice with an amp envelope; not Helm-identical.
 
 use std::sync::Arc;
 
 use aura::prelude::*;
 
 mod editor;
+mod voice;
 
 #[derive(Params)]
 pub struct HelmiraParams {
-    // Reserved for the future DSP output stage; the skeleton remains silent.
+    // Reserved output scaler. Not Helm `volume` (quadratic 0..1.4143, default 0.707).
     #[param(id = 1, name = "Master", range = "linear(0, 1)", default = 0.8)]
     pub master: FloatParam,
+
+    #[param(
+        id = 2,
+        name = "Amp Attack",
+        range = "linear(0, 4)",
+        default = 0.109545,
+        unit = "s"
+    )]
+    pub amp_attack: FloatParam,
+
+    #[param(
+        id = 3,
+        name = "Amp Decay",
+        range = "linear(0, 4)",
+        default = 1.5,
+        unit = "s"
+    )]
+    pub amp_decay: FloatParam,
+
+    #[param(id = 4, name = "Amp Sustain", range = "linear(0, 1)", default = 1.0)]
+    pub amp_sustain: FloatParam,
+
+    #[param(
+        id = 5,
+        name = "Amp Release",
+        range = "linear(0, 4)",
+        default = 0.3,
+        unit = "s"
+    )]
+    pub amp_release: FloatParam,
 }
 
 pub struct Helmira;
 
 impl PluginLogic for Helmira {
     type Params = HelmiraParams;
-    type DspState = ();
+    type DspState = voice::DspState;
 
     fn info() -> PluginInfo {
         let mut info = PluginInfo::new(
@@ -30,6 +61,8 @@ impl PluginLogic for Helmira {
         info.category = PluginCategory::Instrument;
         info.accepts_midi_in = true;
         info.midi_input_dialect = aura::MidiDialect::Clap;
+        info.voice_count = 1;
+        info.voice_capacity = 1;
         info
     }
 
@@ -37,20 +70,21 @@ impl PluginLogic for Helmira {
         vec![BusLayout::output_only(ChannelConfig::Stereo)]
     }
 
-    fn init(_: &Self::Params, _: f64) -> Self::DspState {}
+    fn init(_: &Self::Params, sample_rate: f64) -> Self::DspState {
+        voice::DspState::new(sample_rate)
+    }
 
-    fn reset(_: &mut Self::DspState, _: &Self::Params, _: &AudioConfig) {}
+    fn reset(state: &mut Self::DspState, _: &Self::Params, config: &AudioConfig) {
+        state.reset(config.sample_rate);
+    }
 
     fn process(
-        _: &mut Self::DspState,
-        _: &Self::Params,
+        state: &mut Self::DspState,
+        params: &Self::Params,
         buffer: &mut AudioBuffer<'_, f32>,
-        _: &mut ProcessContext,
+        context: &mut ProcessContext,
     ) -> ProcessStatus {
-        for channel in 0..buffer.num_outputs() {
-            buffer.output(channel).fill(0.0);
-        }
-        ProcessStatus::Continue
+        voice::process(state, params, buffer, context)
     }
 
     fn editor(params: Arc<Self::Params>) -> Option<Box<dyn Editor>> {
@@ -63,19 +97,218 @@ mod tests {
     use super::*;
 
     #[test]
-    fn skeleton_clears_stereo_output() {
+    fn first_voice_params_match_helm_amp_defaults() {
         let params = HelmiraParams::default();
-        let input = [0.0f32; 16];
-        let mut left = [1.0f32; 16];
-        let mut right = [1.0f32; 16];
+        assert_eq!(params.get_plain(1), Some(0.8));
+        assert_eq!(params.get_plain(2), Some(0.109545));
+        assert_eq!(params.get_plain(3), Some(1.5));
+        assert_eq!(params.get_plain(4), Some(1.0));
+        assert_eq!(params.get_plain(5), Some(0.3));
+
+        let infos = params.param_infos();
+        let info = |id: u32| {
+            *infos
+                .iter()
+                .find(|info| info.id == id)
+                .unwrap_or_else(|| panic!("missing param id {id}"))
+        };
+
+        assert!(info(1).name.contains("Master"));
+        assert_eq!(info(1).range.min(), 0.0);
+        assert_eq!(info(1).range.max(), 1.0);
+
+        assert_eq!(info(2).name, "Amp Attack");
+        assert_eq!(info(2).range.min(), 0.0);
+        assert_eq!(info(2).range.max(), 4.0);
+        assert_eq!(info(2).unit, ParamUnit::Seconds);
+
+        assert_eq!(info(3).name, "Amp Decay");
+        assert_eq!(info(3).range.min(), 0.0);
+        assert_eq!(info(3).range.max(), 4.0);
+        assert_eq!(info(3).unit, ParamUnit::Seconds);
+
+        assert_eq!(info(4).name, "Amp Sustain");
+        assert_eq!(info(4).range.min(), 0.0);
+        assert_eq!(info(4).range.max(), 1.0);
+
+        assert_eq!(info(5).name, "Amp Release");
+        assert_eq!(info(5).range.min(), 0.0);
+        assert_eq!(info(5).range.max(), 4.0);
+        assert_eq!(info(5).unit, ParamUnit::Seconds);
+    }
+
+    fn instant_amp(params: &HelmiraParams) {
+        params.set_plain(1, 1.0);
+        params.set_plain(2, 0.0);
+        params.set_plain(3, 0.0);
+        params.set_plain(4, 1.0);
+        params.set_plain(5, 0.0);
+    }
+
+    fn render_block(
+        state: &mut <Helmira as PluginLogic>::DspState,
+        params: &HelmiraParams,
+        notes: NoteBuffer,
+        n: usize,
+        sample_rate: f64,
+    ) -> (Vec<f32>, Vec<f32>, NoteBuffer) {
+        render_with_midi(state, params, notes, MidiBuffer::new(), n, sample_rate)
+    }
+
+    fn render_with_midi(
+        state: &mut <Helmira as PluginLogic>::DspState,
+        params: &HelmiraParams,
+        notes: NoteBuffer,
+        midi: MidiBuffer,
+        n: usize,
+        sample_rate: f64,
+    ) -> (Vec<f32>, Vec<f32>, NoteBuffer) {
+        let mut left = vec![1.0f32; n];
+        let mut right = vec![1.0f32; n];
         let mut outputs = [&mut left[..], &mut right[..]];
-        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, input.len());
-        let mut context = ProcessContext::new(48_000.0, input.len());
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, n);
+        let mut context = ProcessContext::new(sample_rate, n)
+            .with_notes(notes)
+            .with_midi(midi);
         assert!(matches!(
-            Helmira::process(&mut (), &params, &mut buffer, &mut context),
+            Helmira::process(state, params, &mut buffer, &mut context),
             ProcessStatus::Continue
         ));
+        (left, right, context.notes_out)
+    }
+
+    #[test]
+    fn skeleton_clears_stereo_output() {
+        let params = HelmiraParams::default();
+        let mut state = Helmira::init(&params, 48_000.0);
+        let (left, right, _) = render_block(&mut state, &params, NoteBuffer::new(), 16, 48_000.0);
         assert!(left.iter().chain(right.iter()).all(|sample| *sample == 0.0));
+    }
+
+    #[test]
+    fn note_on_is_silent_before_sample_offset() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(7, 1, 69, 1.0));
+        let (left, right, _) = render_block(&mut state, &params, notes, 32, 48_000.0);
+        assert!(left[..7].iter().chain(right[..7].iter()).all(|s| *s == 0.0));
+        // Saw at phase 0 is a zero crossing; the event still starts at offset 7.
+        assert!(left[7..].iter().any(|s| s.abs() > 1e-6));
+        assert!(right[7..].iter().any(|s| s.abs() > 1e-6));
+        assert!(left.iter().zip(right.iter()).all(|(l, r)| l == r));
+        assert!(left.iter().chain(right.iter()).all(|s| s.is_finite()));
+    }
+
+    #[test]
+    fn note_off_releases_only_matching_voice() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 69, 1.0));
+        let (left, _, _) = render_block(&mut state, &params, notes, 8, 48_000.0);
+        assert!(left.iter().any(|s| s.abs() > 1e-6));
+
+        let mut other = NoteBuffer::new();
+        other.push(NoteEvent::off(0, 2, 60, 0.0));
+        let (left, _, _) = render_block(&mut state, &params, other, 8, 48_000.0);
+        assert!(left.iter().any(|s| s.abs() > 1e-6));
+
+        let mut matching = NoteBuffer::new();
+        matching.push(NoteEvent::off(0, 1, 69, 0.0));
+        let (left, right, _) = render_block(&mut state, &params, matching, 8, 48_000.0);
+        assert!(left.iter().chain(right.iter()).all(|s| *s == 0.0));
+    }
+
+    #[test]
+    fn reset_silences_active_note() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 69, 1.0));
+        let (left, _, _) = render_block(&mut state, &params, notes, 32, 48_000.0);
+        assert!(left.iter().any(|s| s.abs() > 1e-6));
+        Helmira::reset(&mut state, &params, &AudioConfig::new(48_000.0, 32));
+        let (left, right, _) = render_block(&mut state, &params, NoteBuffer::new(), 32, 48_000.0);
+        assert!(left.iter().chain(right.iter()).all(|s| *s == 0.0));
+    }
+
+    #[test]
+    fn one_sample_blocks_at_supported_rates() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        for sample_rate in [44_100.0, 48_000.0, 96_000.0] {
+            let mut state = Helmira::init(&params, sample_rate);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 60, 1.0));
+            let mut energy = 0.0f32;
+            for i in 0..16 {
+                let incoming = if i == 0 {
+                    notes.clone()
+                } else {
+                    NoteBuffer::new()
+                };
+                let (left, right, _) = render_block(&mut state, &params, incoming, 1, sample_rate);
+                assert!(left[0].is_finite() && right[0].is_finite());
+                energy += left[0].abs();
+            }
+            assert!(energy > 1e-6, "silent at {sample_rate}");
+        }
+    }
+
+    #[test]
+    fn midi_note_on_sounds_when_clap_notes_empty() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut midi = MidiBuffer::new();
+        midi.push(3, MidiMessage::note_on(0, 69, 100));
+        let (left, right, _) =
+            render_with_midi(&mut state, &params, NoteBuffer::new(), midi, 32, 48_000.0);
+        assert!(left[..3].iter().chain(right[..3].iter()).all(|s| *s == 0.0));
+        assert!(left[3..].iter().any(|s| s.abs() > 1e-6));
+    }
+
+    #[test]
+    fn clap_notes_take_precedence_over_midi() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        let mut clap_only = Helmira::init(&params, 48_000.0);
+        let mut mixed = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        let mut midi = MidiBuffer::new();
+        midi.push(0, MidiMessage::note_on(0, 69, 100));
+        let (expected, _, _) = render_block(&mut clap_only, &params, notes.clone(), 64, 48_000.0);
+        let (got, _, _) = render_with_midi(&mut mixed, &params, notes, midi, 64, 48_000.0);
+        assert!(expected.iter().any(|s| s.abs() > 1e-6));
+        assert!(
+            expected
+                .iter()
+                .zip(got.iter())
+                .all(|(a, b)| (a - b).abs() < 1e-6)
+        );
+    }
+
+    #[test]
+    fn note_end_emitted_when_envelope_idle() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 7, 64, 1.0));
+        notes.push(NoteEvent::off(4, 7, 64, 0.0));
+        let (_, _, notes_out) = render_block(&mut state, &params, notes, 16, 48_000.0);
+        let ends: Vec<_> = notes_out
+            .iter()
+            .filter(|ev| matches!(ev.kind, NoteEventKind::End))
+            .collect();
+        assert_eq!(ends.len(), 1);
+        assert_eq!(ends[0].note_id, 7);
+        assert_eq!(ends[0].key, 64);
     }
 }
 
