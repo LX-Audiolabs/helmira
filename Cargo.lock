@@ -1508,6 +1508,7 @@ dependencies = [
  "lx-aura",
  "lx-aura-build",
  "lx-aura-editor",
+ "serde_json",
  "slint",
 ]
 
