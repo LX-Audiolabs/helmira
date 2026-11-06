@@ -1,4 +1,4 @@
-use std::{fs, path::Path};
+use std::{collections::BTreeSet, fs, path::Path};
 
 use serde_json::Value;
 
@@ -50,4 +50,49 @@ fn factory_patches_preserve_metadata_and_routes() {
             assert_eq!(route["amount"], 0.3866489857806763);
         }
     }
+}
+
+#[test]
+fn inventory_matches_both_factory_patches() {
+    let inventory = fixture("control-names.json");
+    let current = inventory["current"].as_array().expect("current names");
+    let names: BTreeSet<_> = current
+        .iter()
+        .map(|name| name.as_str().expect("name"))
+        .collect();
+    assert_eq!(current.len(), 139);
+    assert_eq!(names.len(), current.len(), "duplicate control names");
+    for key in [
+        "osc_1_waveform",
+        "osc_2_waveform",
+        "cutoff",
+        "volume",
+        "step_seq_31",
+    ] {
+        assert!(names.contains(key), "missing current control: {key}");
+    }
+    for file in ["CM Subsine.helm", "SF Formant 1.helm"] {
+        let patch = fixture(file);
+        let patch_names: BTreeSet<_> = patch["settings"]
+            .as_object()
+            .expect("settings")
+            .keys()
+            .filter(|key| key.as_str() != "modulations")
+            .map(String::as_str)
+            .collect();
+        assert_eq!(names, patch_names, "{file}: control names differ");
+    }
+    let legacy = inventory["legacy_only"]
+        .as_array()
+        .expect("legacy-only names");
+    let legacy_names: BTreeSet<_> = legacy
+        .iter()
+        .map(|name| name.as_str().expect("legacy name"))
+        .collect();
+    assert_eq!(
+        legacy_names,
+        BTreeSet::from(["osc_mix", "filter_type", "filter_saturation"])
+    );
+    assert!(names.is_disjoint(&legacy_names));
+    assert_eq!(names.len() + legacy_names.len(), 142);
 }
