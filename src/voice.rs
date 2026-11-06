@@ -64,14 +64,11 @@ fn sanitize_sr(sample_rate: f64) -> f32 {
 }
 
 fn make_osc(sample_rate: f32) -> Oscillator {
-    Oscillator::new(Waveform::Saw, FALLBACK_HZ, sample_rate).unwrap_or_else(|_| {
-        Oscillator::new(Waveform::Saw, FALLBACK_HZ, FALLBACK_SR).expect("fallback oscillator")
-    })
+    Oscillator::from_host(Waveform::Saw, FALLBACK_HZ, sample_rate)
 }
 
 fn make_env(sample_rate: f32) -> Adsr {
-    Adsr::with_sample_rate(0.0, 0.0, 1.0, 0.0, sample_rate)
-        .unwrap_or_else(|_| Adsr::new(0.0, 0.0, 1.0, 0.0).expect("fallback envelope"))
+    Adsr::from_host(0.0, 0.0, 1.0, 0.0, sample_rate)
 }
 
 fn apply_amp(params: &HelmiraParams, env: &mut Adsr) {
@@ -91,38 +88,6 @@ fn start_note(state: &mut DspState, params: &HelmiraParams, note_id: i32, key: i
     state.note_id = note_id;
     state.key = key;
     state.assigned = true;
-}
-
-fn midi_to_notes(midi: &MidiBuffer, dest: &mut NoteBuffer) {
-    for ev in midi.iter() {
-        let msg = ev.message;
-        if matches!(msg.status, aura::MidiStatus::ControlChange) && matches!(msg.data1, 120 | 123) {
-            dest.push(NoteEvent {
-                sample_offset: ev.sample_offset,
-                note_id: -1,
-                port_index: -1,
-                channel: -1,
-                key: -1,
-                kind: NoteEventKind::Choke,
-            });
-            continue;
-        }
-        let Some(note) = msg.note_number() else {
-            continue;
-        };
-        let key = i16::from(note);
-        let note_id = i32::from(note);
-        if msg.is_note_on() {
-            dest.push(NoteEvent::on(
-                ev.sample_offset,
-                note_id,
-                key,
-                f64::from(msg.data2) / 127.0,
-            ));
-        } else if msg.is_note_off() {
-            dest.push(NoteEvent::off(ev.sample_offset, note_id, key, 0.0));
-        }
-    }
 }
 
 fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
@@ -184,7 +149,7 @@ pub fn process(
 
     if context.notes.is_empty() {
         state.inbound.clear();
-        midi_to_notes(&context.midi, &mut state.inbound);
+        append_midi_as_notes(&mut state.inbound, &context.midi);
         let incoming = std::mem::take(&mut state.inbound);
         t0 = apply_notes(state, params, buffer, incoming.iter(), t0, n);
         state.inbound = incoming;
