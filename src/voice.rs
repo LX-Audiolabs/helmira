@@ -17,6 +17,7 @@ pub struct DspState {
     key: i16,
     assigned: bool,
     pending_ends: NoteBuffer,
+    inbound: NoteBuffer,
     sr: f32,
 }
 
@@ -25,6 +26,8 @@ impl DspState {
         let sr = sanitize_sr(sample_rate);
         let mut pending_ends = NoteBuffer::new();
         pending_ends.reserve(8);
+        let mut inbound = NoteBuffer::new();
+        inbound.reserve(64);
         Self {
             osc: make_osc(sr),
             env: make_env(sr),
@@ -32,6 +35,7 @@ impl DspState {
             key: 0,
             assigned: false,
             pending_ends,
+            inbound,
             sr,
         }
     }
@@ -45,6 +49,7 @@ impl DspState {
         self.key = 0;
         self.assigned = false;
         self.pending_ends.clear();
+        self.inbound.clear();
     }
 }
 
@@ -88,6 +93,38 @@ fn start_note(state: &mut DspState, params: &HelmiraParams, note_id: i32, key: i
     state.assigned = true;
 }
 
+fn midi_to_notes(midi: &MidiBuffer, dest: &mut NoteBuffer) {
+    for ev in midi.iter() {
+        let msg = ev.message;
+        if matches!(msg.status, aura::MidiStatus::ControlChange) && matches!(msg.data1, 120 | 123) {
+            dest.push(NoteEvent {
+                sample_offset: ev.sample_offset,
+                note_id: -1,
+                port_index: -1,
+                channel: -1,
+                key: -1,
+                kind: NoteEventKind::Choke,
+            });
+            continue;
+        }
+        let Some(note) = msg.note_number() else {
+            continue;
+        };
+        let key = i16::from(note);
+        let note_id = i32::from(note);
+        if msg.is_note_on() {
+            dest.push(NoteEvent::on(
+                ev.sample_offset,
+                note_id,
+                key,
+                f64::from(msg.data2) / 127.0,
+            ));
+        } else if msg.is_note_off() {
+            dest.push(NoteEvent::off(ev.sample_offset, note_id, key, 0.0));
+        }
+    }
+}
+
 fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
     match ev.kind {
         NoteEventKind::On { .. } => start_note(state, params, ev.note_id, ev.key),
@@ -127,11 +164,8 @@ impl DspState {
             }
             if self.assigned && !self.env.is_active() {
                 #[allow(clippy::cast_possible_truncation)]
-                self.pending_ends.push(NoteEvent::end(
-                    sample_index as u32,
-                    self.note_id,
-                    self.key,
-                ));
+                self.pending_ends
+                    .push(NoteEvent::end(sample_index as u32, self.note_id, self.key));
                 self.assigned = false;
             }
         }
@@ -147,13 +181,15 @@ pub fn process(
     let n = buffer.num_samples();
     let mut t0 = 0usize;
     state.pending_ends.clear();
-    for ev in context.notes.iter() {
-        let offset = (ev.sample_offset as usize).min(n);
-        if offset > t0 {
-            state.render_range(params, buffer, t0, offset);
-            t0 = offset;
-        }
-        apply_event(state, params, ev);
+
+    if context.notes.is_empty() {
+        state.inbound.clear();
+        midi_to_notes(&context.midi, &mut state.inbound);
+        let incoming = std::mem::take(&mut state.inbound);
+        t0 = apply_notes(state, params, buffer, incoming.iter(), t0, n);
+        state.inbound = incoming;
+    } else {
+        t0 = apply_notes(state, params, buffer, context.notes.iter(), t0, n);
     }
     if t0 < n {
         state.render_range(params, buffer, t0, n);
@@ -162,4 +198,23 @@ pub fn process(
         context.notes_out.push(ev);
     }
     ProcessStatus::Continue
+}
+
+fn apply_notes(
+    state: &mut DspState,
+    params: &HelmiraParams,
+    buffer: &mut AudioBuffer<'_, f32>,
+    events: impl Iterator<Item = NoteEvent>,
+    mut t0: usize,
+    n: usize,
+) -> usize {
+    for ev in events {
+        let offset = (ev.sample_offset as usize).min(n);
+        if offset > t0 {
+            state.render_range(params, buffer, t0, offset);
+            t0 = offset;
+        }
+        apply_event(state, params, ev);
+    }
+    t0
 }

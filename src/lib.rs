@@ -13,16 +13,34 @@ pub struct HelmiraParams {
     #[param(id = 1, name = "Master", range = "linear(0, 1)", default = 0.8)]
     pub master: FloatParam,
 
-    #[param(id = 2, name = "Amp Attack", range = "linear(0, 4)", default = 0.109545, unit = "s")]
+    #[param(
+        id = 2,
+        name = "Amp Attack",
+        range = "linear(0, 4)",
+        default = 0.109545,
+        unit = "s"
+    )]
     pub amp_attack: FloatParam,
 
-    #[param(id = 3, name = "Amp Decay", range = "linear(0, 4)", default = 1.5, unit = "s")]
+    #[param(
+        id = 3,
+        name = "Amp Decay",
+        range = "linear(0, 4)",
+        default = 1.5,
+        unit = "s"
+    )]
     pub amp_decay: FloatParam,
 
     #[param(id = 4, name = "Amp Sustain", range = "linear(0, 1)", default = 1.0)]
     pub amp_sustain: FloatParam,
 
-    #[param(id = 5, name = "Amp Release", range = "linear(0, 4)", default = 0.3, unit = "s")]
+    #[param(
+        id = 5,
+        name = "Amp Release",
+        range = "linear(0, 4)",
+        default = 0.3,
+        unit = "s"
+    )]
     pub amp_release: FloatParam,
 }
 
@@ -134,11 +152,24 @@ mod tests {
         n: usize,
         sample_rate: f64,
     ) -> (Vec<f32>, Vec<f32>, NoteBuffer) {
+        render_with_midi(state, params, notes, MidiBuffer::new(), n, sample_rate)
+    }
+
+    fn render_with_midi(
+        state: &mut <Helmira as PluginLogic>::DspState,
+        params: &HelmiraParams,
+        notes: NoteBuffer,
+        midi: MidiBuffer,
+        n: usize,
+        sample_rate: f64,
+    ) -> (Vec<f32>, Vec<f32>, NoteBuffer) {
         let mut left = vec![1.0f32; n];
         let mut right = vec![1.0f32; n];
         let mut outputs = [&mut left[..], &mut right[..]];
         let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, n);
-        let mut context = ProcessContext::new(sample_rate, n).with_notes(notes);
+        let mut context = ProcessContext::new(sample_rate, n)
+            .with_notes(notes)
+            .with_midi(midi);
         assert!(matches!(
             Helmira::process(state, params, &mut buffer, &mut context),
             ProcessStatus::Continue
@@ -226,6 +257,58 @@ mod tests {
             }
             assert!(energy > 1e-6, "silent at {sample_rate}");
         }
+    }
+
+    #[test]
+    fn midi_note_on_sounds_when_clap_notes_empty() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut midi = MidiBuffer::new();
+        midi.push(3, MidiMessage::note_on(0, 69, 100));
+        let (left, right, _) =
+            render_with_midi(&mut state, &params, NoteBuffer::new(), midi, 32, 48_000.0);
+        assert!(left[..3].iter().chain(right[..3].iter()).all(|s| *s == 0.0));
+        assert!(left[3..].iter().any(|s| s.abs() > 1e-6));
+    }
+
+    #[test]
+    fn clap_notes_take_precedence_over_midi() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        let mut clap_only = Helmira::init(&params, 48_000.0);
+        let mut mixed = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        let mut midi = MidiBuffer::new();
+        midi.push(0, MidiMessage::note_on(0, 69, 100));
+        let (expected, _, _) = render_block(&mut clap_only, &params, notes.clone(), 64, 48_000.0);
+        let (got, _, _) = render_with_midi(&mut mixed, &params, notes, midi, 64, 48_000.0);
+        assert!(expected.iter().any(|s| s.abs() > 1e-6));
+        assert!(
+            expected
+                .iter()
+                .zip(got.iter())
+                .all(|(a, b)| (a - b).abs() < 1e-6)
+        );
+    }
+
+    #[test]
+    fn note_end_emitted_when_envelope_idle() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 7, 64, 1.0));
+        notes.push(NoteEvent::off(4, 7, 64, 0.0));
+        let (_, _, notes_out) = render_block(&mut state, &params, notes, 16, 48_000.0);
+        let ends: Vec<_> = notes_out
+            .iter()
+            .filter(|ev| matches!(ev.kind, NoteEventKind::End))
+            .collect();
+        assert_eq!(ends.len(), 1);
+        assert_eq!(ends[0].note_id, 7);
+        assert_eq!(ends[0].key, 64);
     }
 }
 
