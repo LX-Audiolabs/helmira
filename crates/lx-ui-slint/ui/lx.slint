@@ -1,0 +1,45 @@
+// LX-branded reusable Slint components — CI barrel.
+//
+// Import from a plugin (path relative to plugin ui/main.slint):
+//   import {
+//       Lx, LxShellHeader, LxShellLeft, LxShellMain, LxShellRight, LxShellFooter,
+//       LxKnob, LxSpectrum, LxGoniometer, LxLedPeakMeter, ...
+//   } from "../../../crates/lx-ui-slint/ui/lx.slint";
+
+import "NotoSans-Regular.ttf";
+import "NotoSans-Bold.ttf";
+import "Selawik-Regular.ttf";
+import "Selawik-Bold.ttf";
+
+import { Lx } from "lx-theme.slint";
+import {
+    LxTabs, LxPanel, LxSection, LxToggleBtn, LxButton, LxDangerBtn,
+    LxSelectTrigger,
+} from "lx-chrome.slint";
+import {
+    LxBrandLogo, LxShellHeader, LxShellBody, LxShellLeft, LxShellMain, LxShellRight, LxShellFooter,
+} from "lx-shell.slint";
+import {
+    LxKnob, LxLineEdit, LxParamField, LxCycleBtn, LxSegmentedButton,
+    LxSlider, LxEqBandColumn, LxBandColumn
+} from "lx-controls.slint";
+import { LxCvRoute, LxCvRouting } from "lx-cv.slint";
+import {
+    LxMeterBar, LxCorrelation, LxLedColumn, LxLedPeakMeter,
+} from "lx-meters.slint";
+import {
+    LxSpectrum, LxEqCurve, LxGoniometer, LxCompDisplay,
+    LxScope, LxDriftShape,
+} from "lx-viz.slint";
+export {
+    Lx,
+    LxTabs, LxPanel, LxSection, LxToggleBtn, LxButton, LxDangerBtn,
+    LxSelectTrigger,
+    LxBrandLogo, LxShellHeader, LxShellBody, LxShellLeft, LxShellMain, LxShellRight, LxShellFooter,
+    LxKnob, LxLineEdit, LxParamField, LxCycleBtn, LxSegmentedButton,
+    LxSlider, LxEqBandColumn, LxBandColumn,
+    LxCvRoute, LxCvRouting,
+    LxMeterBar, LxCorrelation, LxLedColumn, LxLedPeakMeter,
+    LxSpectrum, LxEqCurve, LxGoniometer, LxCompDisplay,
+    LxScope, LxDriftShape,
+}

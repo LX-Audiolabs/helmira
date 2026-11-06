@@ -1,0 +1,40 @@
+// Layout regions only. Controls, audio and modulation will be connected during migration.
+import { Lx, LxShellHeader, LxPanel } from "../crates/lx-ui-slint/ui/lx.slint";
+
+export component AppWindow inherits Window {
+    title: "Helmira";
+    preferred-width: 1100px;
+    preferred-height: 740px;
+    min-width: 1100px;
+    min-height: 740px;
+    background: Lx.window;
+    default-font-family: "Noto Sans";
+
+    VerticalLayout {
+        spacing: Lx.gap-sm;
+        padding: Lx.pad-md;
+        LxShellHeader { plugin-name: "HELMIRA"; version: "SKELETON"; }
+        HorizontalLayout {
+            spacing: Lx.gap-sm;
+            VerticalLayout {
+                spacing: Lx.gap-sm;
+                LxPanel { Text { text: "OSCILLATORS 1 / 2"; color: Lx.amber-hot; } }
+                LxPanel { Text { text: "SUB · MIXER · FEEDBACK"; color: Lx.amber-hot; } }
+            }
+            VerticalLayout {
+                spacing: Lx.gap-sm;
+                LxPanel { Text { text: "FILTER · STUTTER · FORMANT"; color: Lx.amber-hot; } }
+                LxPanel { Text { text: "ENVELOPES · LFO · STEP SEQUENCER"; color: Lx.amber-hot; } }
+            }
+            VerticalLayout {
+                spacing: Lx.gap-sm;
+                LxPanel { Text { text: "ARPEGGIATOR · MODULATION"; color: Lx.amber-hot; } }
+                LxPanel { Text { text: "DISTORTION · DELAY · REVERB"; color: Lx.amber-hot; } }
+            }
+        }
+        LxPanel {
+            height: 100px;
+            Text { text: "KEYBOARD · PITCH · PORTAMENTO · VOICES"; color: Lx.text-secondary; }
+        }
+    }
+}

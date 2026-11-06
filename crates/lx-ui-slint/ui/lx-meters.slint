@@ -1,0 +1,278 @@
+// Level meters — Stereo L/R with dB scale, peak hold, balance cursor (frozen v0.2 spec).
+
+import { Lx } from "lx-theme.slint";
+
+// Simple vertical fill bar (GR, single-channel, etc.).
+export component LxMeterBar inherits Rectangle {
+    in property <float> level: 0.0;          // 0..1
+    in property <color> bar-color: Lx.spectrum;
+    in property <color> clip-color: Lx.crimson;
+    in property <float> clip-threshold: 0.95;
+    in property <bool> horizontal: false;
+
+    background: @linear-gradient(180deg, Lx.well-hi 0%, Lx.steel 100%);
+    border-radius: Lx.radius-sm;
+    border-width: 1px;
+    border-color: Lx.edge-dark;
+    clip: true;
+
+    property <float> lv: clamp(root.level, 0, 1);
+
+    if !root.horizontal: Rectangle {
+        y: parent.height * (1.0 - lv);
+        height: parent.height * lv;
+        width: parent.width;
+        background: lv > root.clip-threshold
+            ? @linear-gradient(90deg, Lx.crimson-lo 0%, root.clip-color 50%, Lx.crimson-hi 100%)
+            : @linear-gradient(90deg, root.bar-color 0%, root.bar-color 100%);
+        border-radius: Lx.radius-sm;
+    }
+
+    if root.horizontal: Rectangle {
+        x: 0;
+        width: parent.width * lv;
+        height: parent.height;
+        background: lv > root.clip-threshold
+            ? @linear-gradient(180deg, Lx.crimson-hi 0%, root.clip-color 100%)
+            : @linear-gradient(180deg, root.bar-color 0%, root.bar-color 100%);
+        border-radius: Lx.radius-sm;
+    }
+}
+
+// Slint-native LED peak column — thin hardware LED stack.
+// `level` 0..1 maps −60..+6 dB (same range as frozen Vizia stereo meter).
+// Caller: norm = ((db + 60) / 66).clamp(0, 1). Colors follow real dB zones, not segment index.
+//
+// Many thin segments (default 32) ≈ 3–4px each at sidebar height — same thin look
+// as the old min-height pack, but stacked to fill the full column.
+// Cap: for-loop lists 0..31 (max 32). Pass segments ≤ 32.
+export component LxLedColumn inherits Rectangle {
+    in property <float> level: 0.0;
+    in property <float> hold: 0.0;
+    in property <int> segments: 32;
+    in property <string> channel: "L";
+
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+
+    // Frozen stereo-meter range (shared-ui StereoMeterView).
+    property <float> min-db: -60.0;
+    property <float> max-db: 6.0;
+    property <float> db-range: 66.0;
+
+    property <float> lv: clamp(root.level, 0, 1);
+    property <float> hv: clamp(root.hold, 0, 1);
+    property <int> hold-seg: root.hv > 0.0 ? Math.floor((1.0 - root.hv) * root.segments) : -1;
+    property <int> n: max(root.segments, 1);
+    // 1px gap keeps LED slits; 0px would look like a solid bar.
+    property <length> gap: 1px;
+    // Explicit per-segment height so the stack always spans the full column.
+    property <length> seg-h: (root.height - root.gap * (root.n - 1)) / root.n;
+
+    // Index 0 = top segment. Lit when level reaches its threshold from top.
+    // threshold for segment i (0=top): 1 - (i+1)/segments
+    pure function seg-on(i: int) -> bool {
+        return root.lv > (1.0 - (i + 1.0) / root.segments);
+    }
+    // dB at midpoint of segment i (0 = top). level = (db - min) / range.
+    pure function seg-db(i: int) -> float {
+        return root.min-db + (1.0 - (i + 0.5) / root.segments) * root.db-range;
+    }
+    pure function seg-color(i: int) -> color {
+        // Match Vizia StereoMeterView: red > 0 dB, amber > −6 dB, else green.
+        if seg-db(i) > 0.0 { return Lx.led-red; }
+        if seg-db(i) > -6.0 { return Lx.led-amber; }
+        return Lx.led-green;
+    }
+    pure function seg-bg(i: int) -> color {
+        if seg-on(i) { return seg-color(i); }
+        if i == root.hold-seg { return Lx.led-hold; }
+        return Lx.led-off;
+    }
+
+    // Absolute slots: i=0 at top … i=n-1 at bottom. Unused indices hidden.
+    for i in [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+        16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
+    ]: Rectangle {
+        x: 0;
+        width: parent.width;
+        y: i * (root.seg-h + root.gap);
+        height: max(root.seg-h, 1px);
+        border-radius: 0.5px;
+        background: seg-bg(i);
+        // No per-seg border — 1px border ate thin LEDs and made them look chunky.
+        visible: i < root.segments;
+    }
+
+    // Soft side vignette (narrow) so columns still read as one bar, not plastic blocks.
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: @linear-gradient(90deg, #00000030 0%, #ffffff18 50%, #00000030 100%);
+    }
+}
+
+// Stereo LED peak meter — Mensor / master bus style.
+// Levels are 0..1 with −60..+6 dB mapping.
+// Caller: ((db + 60) / 66).clamp(0, 1). Full-scale 0 dBFS ≈ 0.91 (top is +6).
+//
+// Layout: LED columns + scale share one row (same height); L/R labels below
+// so dB ticks align with the LED stack, not the label strip.
+export component LxLedPeakMeter inherits Rectangle {
+    in property <float> level-l: 0.0;
+    in property <float> level-r: 0.0;
+    in property <float> hold-l: 0.0;
+    in property <float> hold-r: 0.0;
+    // Stereo balance −1..+1 (L louder .. R louder). Dot in scale gap (vizia parity).
+    in property <float> balance: 0.0;
+    // Default 32 thin LEDs (was 16 fat). Cap 32 (see LxLedColumn for-loop).
+    in property <int> segments: 32;
+    in property <string> readout: "";
+
+    callback reset-peaks;
+
+    background: @linear-gradient(180deg, Lx.section 0%, Lx.stage 100%);
+    border-radius: Lx.radius-md;
+    border-width: 1px;
+    border-color: Lx.stage-rim;
+    preferred-height: Lx.stereo-meter-h;
+    min-height: 120px;
+
+    VerticalLayout {
+        padding: 6px;
+        spacing: 2px;
+
+        // Meter face only — scale height matches LED columns.
+        HorizontalLayout {
+            spacing: 6px;
+            vertical-stretch: 1;
+
+            LxLedColumn {
+                horizontal-stretch: 1;
+                level: root.level-l;
+                hold: root.hold-l;
+                segments: root.segments;
+                channel: "L";
+            }
+
+            // Scale ticks: y = 1 − (db + 60) / 66  (top of column = +6 dB headroom)
+            // + balance dot (vizia StereoMeterView: y ≈ 0.82, green if |bal| < 0.08).
+            Rectangle {
+                width: 28px;
+                horizontal-stretch: 0;
+                vertical-stretch: 1;
+                background: transparent;
+
+                Text { y: parent.height * (1.0 - 60.0 / 66.0) - 4px; width: 100%; text: "0"; font-size: 8px; color: Lx.tick; horizontal-alignment: center; }
+                Text { y: parent.height * (1.0 - 54.0 / 66.0) - 4px; width: 100%; text: "-6"; font-size: 8px; color: Lx.tick; horizontal-alignment: center; }
+                Text { y: parent.height * (1.0 - 48.0 / 66.0) - 4px; width: 100%; text: "-12"; font-size: 8px; color: Lx.tick; horizontal-alignment: center; }
+                Text { y: parent.height * (1.0 - 36.0 / 66.0) - 4px; width: 100%; text: "-24"; font-size: 8px; color: Lx.tick; horizontal-alignment: center; }
+                Text { y: parent.height * (1.0 - 12.0 / 66.0) - 4px; width: 100%; text: "-48"; font-size: 8px; color: Lx.tick; horizontal-alignment: center; }
+
+                // Balance cursor: (rms_l − rms_r)/sum → +1 = L, −1 = R.
+                // canvas: cursor_x = center − balance * (gap * 0.35)
+                Rectangle {
+                    property <float> bn: clamp(root.balance, -1, 1);
+                    x: parent.width * 0.5 - bn * (parent.width * 0.35) - 3.5px;
+                    // 10px below the −48 tick label (was y ≈ 0.82, exactly on it).
+                    y: parent.height * 0.82 + 6.5px;
+                    width: 7px;
+                    height: 7px;
+                    border-radius: 3.5px;
+                    background: abs(bn) < 0.08 ? Lx.green-soft : Lx.amber;
+                    border-width: 1px;
+                    border-color: #00000066;
+                    drop-shadow-offset-x: 0px;
+                    drop-shadow-offset-y: 1px;
+                    drop-shadow-blur: 2px;
+                    drop-shadow-color: #00000088;
+                }
+            }
+
+            LxLedColumn {
+                horizontal-stretch: 1;
+                level: root.level-r;
+                hold: root.hold-r;
+                segments: root.segments;
+                channel: "R";
+            }
+        }
+
+        // Channel labels under the LED columns (not under the scale).
+        HorizontalLayout {
+            spacing: 6px;
+            vertical-stretch: 0;
+            Text {
+                text: "L";
+                font-size: Lx.font-xs;
+                color: Lx.text-dim;
+                horizontal-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Rectangle { width: 28px; horizontal-stretch: 0; background: transparent; }
+            Text {
+                text: "R";
+                font-size: Lx.font-xs;
+                color: Lx.text-dim;
+                horizontal-alignment: center;
+                horizontal-stretch: 1;
+            }
+        }
+
+        if root.readout != "": Text {
+            text: root.readout;
+            font-size: Lx.font-xs;
+            color: Lx.text-muted;
+            horizontal-alignment: center;
+            vertical-stretch: 0;
+            overflow: elide;
+        }
+    }
+
+    TouchArea {
+        double-clicked => { root.reset-peaks(); }
+    }
+}
+
+// Phase correlation readout + mini bar (−1..+1 → 0..1 with center at 0.5).
+export component LxCorrelation inherits VerticalLayout {
+    in property <float> correlation: 0.0; // −1..+1
+    in property <string> text: "";
+
+    spacing: 4px;
+
+    Text {
+        text: root.text != "" ? root.text : "correlation: " + round(root.correlation * 100) / 100;
+        font-size: Lx.font-sm;
+        color: Lx.text-muted;
+    }
+
+    Rectangle {
+        height: 8px;
+        background: Lx.steel;
+        border-radius: Lx.radius-sm;
+        clip: true;
+
+        // Center tick
+        Rectangle {
+            x: parent.width / 2 - 0.5px;
+            width: 1px;
+            height: parent.height;
+            background: Lx.grid-strong;
+        }
+
+        // Value marker
+        Rectangle {
+            property <float> n: clamp((root.correlation + 1.0) * 0.5, 0, 1);
+            x: parent.width * n - 2px;
+            y: 0;
+            width: 4px;
+            height: parent.height;
+            background: root.correlation > 0.7 ? Lx.green
+                : root.correlation >= 0.0 ? Lx.amber
+                : Lx.crimson;
+            border-radius: 1px;
+        }
+    }
+}
