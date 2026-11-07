@@ -125,6 +125,10 @@ pub struct HelmiraParams {
     // Helm stores quadratic volume; DSP gain x² is applied in the oscillator mix.
     #[param(id = 17, name = "Noise Volume", range = "linear(0, 1)", default = 0.0)]
     pub noise_volume: FloatParam,
+
+    // Helm raw value 0–0.5; UI displays ×200, DSP uses the raw value.
+    #[param(id = 18, name = "Cross Mod", range = "linear(0, 0.5)", default = 0.0)]
+    pub cross_modulation: FloatParam,
 }
 
 pub struct Helmira;
@@ -234,6 +238,18 @@ mod tests {
             assert_eq!(info(id).range.min(), min);
             assert_eq!(info(id).range.max(), max);
         }
+    }
+
+    #[test]
+    fn cross_mod_param_matches_helm_default() {
+        let params = HelmiraParams::default();
+        assert_eq!(params.get_plain(18), Some(0.0));
+
+        let infos = params.param_infos();
+        let info = *infos.iter().find(|info| info.id == 18).unwrap();
+        assert_eq!(info.name, "Cross Mod");
+        assert_eq!(info.range.min(), 0.0);
+        assert_eq!(info.range.max(), 0.5);
     }
 
     #[test]
@@ -431,6 +447,91 @@ mod tests {
             two.iter()
                 .any(|sample| sample.abs() > one.iter().map(|s| s.abs()).fold(0.0, f32::max))
         );
+    }
+
+    #[test]
+    fn cross_mod_changes_osc1_when_osc2_muted() {
+        let render = |amount: f64| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(1, 1.0);
+            params.set_plain(10, 0.0);
+            params.set_plain(9, 0.0);
+            params.set_plain(13, 0.0);
+            params.set_plain(11, 7.0);
+            params.set_plain(18, amount);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 60, 1.0));
+            render_block(&mut state, &params, notes, 256, 48_000.0).0
+        };
+
+        let unmodulated = render(0.0);
+        let modulated = render(0.5);
+        assert!(
+            unmodulated
+                .iter()
+                .chain(&modulated)
+                .all(|sample| sample.is_finite())
+        );
+        assert!(
+            unmodulated
+                .iter()
+                .zip(&modulated)
+                .any(|(a, b)| (a - b).abs() > 1e-6)
+        );
+    }
+
+    #[test]
+    fn muted_osc2_transpose_still_modulates_osc1() {
+        let render = |transpose: f64| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(1, 1.0);
+            params.set_plain(10, 0.0);
+            params.set_plain(9, 0.0);
+            params.set_plain(13, 0.0);
+            params.set_plain(11, transpose);
+            params.set_plain(18, 0.5);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 60, 1.0));
+            render_block(&mut state, &params, notes, 256, 48_000.0).0
+        };
+
+        let unison = render(0.0);
+        let fifth = render(7.0);
+        assert!(unison.iter().chain(&fifth).all(|sample| sample.is_finite()));
+        assert!(unison.iter().zip(&fifth).any(|(a, b)| (a - b).abs() > 1e-6));
+    }
+
+    #[test]
+    fn cross_mod_zero_matches_unmodulated() {
+        let render = |set_zero: bool| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            if set_zero {
+                params.set_plain(18, 0.0);
+            }
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 69, 1.0));
+            render_block(&mut state, &params, notes, 64, 48_000.0).0
+        };
+
+        assert_eq!(render(false), render(true));
+    }
+
+    #[test]
+    fn cross_mod_stays_finite_at_max() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(18, 0.5);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 69, 1.0));
+        let (left, right, _) = render_block(&mut state, &params, notes, 64, 48_000.0);
+        assert!(left.iter().chain(&right).all(|sample| sample.is_finite()));
     }
 
     #[test]

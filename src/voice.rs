@@ -14,6 +14,8 @@ const FALLBACK_HZ: f32 = 440.0;
 struct Voice {
     osc1: Oscillator,
     osc2: Oscillator,
+    xmod1: f32,
+    xmod2: f32,
     sub: Oscillator,
     noise: Oscillator,
     env: Adsr,
@@ -32,6 +34,8 @@ impl Voice {
         Self {
             osc1: make_osc(sample_rate),
             osc2: make_osc(sample_rate),
+            xmod1: 0.0,
+            xmod2: 0.0,
             sub: make_osc(sample_rate),
             noise: make_noise(sample_rate),
             env: make_env(sample_rate),
@@ -61,6 +65,21 @@ fn make_osc(sample_rate: f32) -> Oscillator {
 fn make_noise(sample_rate: f32) -> Oscillator {
     // shortcut: AURA fixes WhiteNoise seed at 42, so voices correlate; upgrade when from_host accepts a seed.
     Oscillator::from_host(Waveform::WhiteNoise, FALLBACK_HZ, sample_rate)
+}
+
+fn cross_sample(osc: &mut Oscillator, offset: f32) -> f32 {
+    // shortcut: AURA PolyBLEP and triangle integrator see the lookup jump; upgrade when lookup-without-advance exists.
+    let p = osc.phase();
+    let dt = osc.phase_increment();
+    let off = if offset.is_finite() { offset } else { 0.0 };
+    osc.set_phase(p + off);
+    let sample = osc.next_sample();
+    osc.set_phase(p + dt);
+    sample
+}
+
+fn next_xmod(lookup_phase: f32, amount: f32) -> f32 {
+    (lookup_phase.rem_euclid(1.0) * std::f32::consts::TAU).sin() * amount * 0.5
 }
 
 fn osc_gain(stored: f32) -> f32 {
@@ -181,6 +200,8 @@ fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id
     apply_voice_hz(voice, params);
     voice.osc1.reset_phase();
     voice.osc2.reset_phase();
+    voice.xmod1 = 0.0;
+    voice.xmod2 = 0.0;
     voice.sub.reset_phase();
     voice.noise.reset_phase();
     apply_amp(params, &mut voice.env);
@@ -280,6 +301,8 @@ impl DspState {
         for voice in &mut self.voices {
             voice.osc1 = make_osc(sr);
             voice.osc2 = make_osc(sr);
+            voice.xmod1 = 0.0;
+            voice.xmod2 = 0.0;
             voice.sub = make_osc(sr);
             voice.noise = make_noise(sr);
             voice.env = make_env(sr);
@@ -334,8 +357,25 @@ impl DspState {
             let gain_sub = osc_gain(params.sub_volume.value());
             let gain_noise = osc_gain(params.noise_volume.value());
             for sample_index in from..to {
-                let mix = voice.osc1.next_sample() * gain1
-                    + voice.osc2.next_sample() * gain2
+                let x1 = voice.xmod1;
+                let x2 = voice.xmod2;
+                let amount = params.cross_modulation.value();
+                let (s1, s2) = if !amount.is_finite() || amount <= 0.0 {
+                    voice.xmod1 = 0.0;
+                    voice.xmod2 = 0.0;
+                    (voice.osc1.next_sample(), voice.osc2.next_sample())
+                } else {
+                    let p1 = voice.osc1.phase();
+                    let p2 = voice.osc2.phase();
+                    let s1 = cross_sample(&mut voice.osc1, x2);
+                    let s2 = cross_sample(&mut voice.osc2, x1);
+                    let amount = amount.clamp(0.0, 0.5);
+                    voice.xmod1 = next_xmod(p1 + x2, amount);
+                    voice.xmod2 = next_xmod(p2 + x1, amount);
+                    (s1, s2)
+                };
+                let mix = s1 * gain1
+                    + s2 * gain2
                     + voice.sub.next_sample() * gain_sub
                     + voice.noise.next_sample() * gain_noise;
                 let mono = mix
