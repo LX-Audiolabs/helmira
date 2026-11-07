@@ -1,4 +1,4 @@
-//! Helmira CLAP instrument. Dual AURA oscillators per voice; not Helm-identical.
+//! Helmira CLAP instrument. Osc1, osc2, sub, and white noise per voice; not Helm-identical.
 
 use std::sync::Arc;
 
@@ -359,6 +359,55 @@ mod tests {
         let (audio, _, _) = render_block(&mut state, &params, notes, 32, 48_000.0);
         assert!(audio.iter().all(|sample| sample.is_finite()));
         assert!(audio.iter().map(|sample| sample.abs()).sum::<f32>() > 1e-6);
+    }
+
+    #[test]
+    fn sub_follows_clap_tuning_expression() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        mute_main_oscs(&params);
+        params.set_plain(14, 0.7);
+        params.set_plain(15, 0.0);
+        let mut tuned_state = Helmira::init(&params, 48_000.0);
+        let mut tuned_notes = NoteBuffer::new();
+        tuned_notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        tuned_notes.push(NoteEvent {
+            sample_offset: 0,
+            note_id: 1,
+            port_index: 0,
+            channel: 0,
+            key: 60,
+            kind: NoteEventKind::Expression {
+                id: NoteExpression::Tuning,
+                value: 12.0,
+            },
+        });
+        let (tuned, _, _) = render_block(&mut tuned_state, &params, tuned_notes, 64, 48_000.0);
+
+        let mut base_state = Helmira::init(&params, 48_000.0);
+        let mut base_notes = NoteBuffer::new();
+        base_notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        let (base, _, _) = render_block(&mut base_state, &params, base_notes, 64, 48_000.0);
+        assert!(tuned.iter().chain(&base).all(|sample| sample.is_finite()));
+        assert!(tuned.iter().zip(&base).any(|(a, b)| (a - b).abs() > 1e-6));
+    }
+
+    #[test]
+    fn noise_ignores_midi_key() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        mute_main_oscs(&params);
+        params.set_plain(17, 1.0);
+        let mut low_state = Helmira::init(&params, 48_000.0);
+        let mut low_notes = NoteBuffer::new();
+        low_notes.push(NoteEvent::on(0, 1, 48, 1.0));
+        let (low, _, _) = render_block(&mut low_state, &params, low_notes, 64, 48_000.0);
+
+        let mut high_state = Helmira::init(&params, 48_000.0);
+        let mut high_notes = NoteBuffer::new();
+        high_notes.push(NoteEvent::on(0, 1, 72, 1.0));
+        let (high, _, _) = render_block(&mut high_state, &params, high_notes, 64, 48_000.0);
+        assert_eq!(low, high);
     }
 
     #[test]
