@@ -111,6 +111,20 @@ pub struct HelmiraParams {
         default = 4.0
     )]
     pub osc_2_waveform: FloatParam,
+
+    // Helm stores quadratic volume; DSP gain x² is applied in the oscillator mix.
+    #[param(id = 14, name = "Sub Volume", range = "linear(0, 1)", default = 0.0)]
+    pub sub_volume: FloatParam,
+
+    #[param(id = 15, name = "Sub Waveform", range = "linear(0, 10)", default = 2.0)]
+    pub sub_waveform: FloatParam,
+
+    #[param(id = 16, name = "Sub Octave", range = "linear(0, 1)", default = 0.0)]
+    pub sub_octave: FloatParam,
+
+    // Helm stores quadratic volume; DSP gain x² is applied in the oscillator mix.
+    #[param(id = 17, name = "Noise Volume", range = "linear(0, 1)", default = 0.0)]
+    pub noise_volume: FloatParam,
 }
 
 pub struct Helmira;
@@ -198,6 +212,28 @@ mod tests {
         assert_eq!(info(8).unit, ParamUnit::Semitones);
         assert_eq!(info(11).unit, ParamUnit::Semitones);
         assert_eq!(info(12).unit, ParamUnit::Semitones);
+    }
+
+    #[test]
+    fn sub_noise_params_match_helm_defaults() {
+        let params = HelmiraParams::default();
+        assert_eq!(params.get_plain(14), Some(0.0));
+        assert_eq!(params.get_plain(15), Some(2.0));
+        assert_eq!(params.get_plain(16), Some(0.0));
+        assert_eq!(params.get_plain(17), Some(0.0));
+
+        let infos = params.param_infos();
+        let info = |id: u32| *infos.iter().find(|info| info.id == id).unwrap();
+        for (id, name, min, max) in [
+            (14, "Sub Volume", 0.0, 1.0),
+            (15, "Sub Waveform", 0.0, 10.0),
+            (16, "Sub Octave", 0.0, 1.0),
+            (17, "Noise Volume", 0.0, 1.0),
+        ] {
+            assert_eq!(info(id).name, name);
+            assert_eq!(info(id).range.min(), min);
+            assert_eq!(info(id).range.max(), max);
+        }
     }
 
     #[test]
