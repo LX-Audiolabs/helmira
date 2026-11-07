@@ -42,6 +42,55 @@ pub struct HelmiraParams {
         unit = "s"
     )]
     pub amp_release: FloatParam,
+
+    // Helm stores quadratic volume; DSP gain x² is applied in the oscillator mix.
+    #[param(id = 6, name = "Osc 1 Volume", range = "linear(0, 1)", default = 0.5477225575)]
+    pub osc_1_volume: FloatParam,
+
+    #[param(
+        id = 7,
+        name = "Osc 1 Transpose",
+        range = "linear(-48, 48)",
+        default = 0.0,
+        unit = "st"
+    )]
+    pub osc_1_transpose: FloatParam,
+
+    #[param(
+        id = 8,
+        name = "Osc 1 Tune",
+        range = "linear(-1, 1)",
+        default = 0.0,
+        unit = "st"
+    )]
+    pub osc_1_tune: FloatParam,
+
+    #[param(id = 9, name = "Osc 1 Waveform", range = "linear(0, 10)", default = 4.0)]
+    pub osc_1_waveform: FloatParam,
+
+    #[param(id = 10, name = "Osc 2 Volume", range = "linear(0, 1)", default = 0.5477225575)]
+    pub osc_2_volume: FloatParam,
+
+    #[param(
+        id = 11,
+        name = "Osc 2 Transpose",
+        range = "linear(-48, 48)",
+        default = 0.0,
+        unit = "st"
+    )]
+    pub osc_2_transpose: FloatParam,
+
+    #[param(
+        id = 12,
+        name = "Osc 2 Tune",
+        range = "linear(-1, 1)",
+        default = 0.0,
+        unit = "st"
+    )]
+    pub osc_2_tune: FloatParam,
+
+    #[param(id = 13, name = "Osc 2 Waveform", range = "linear(0, 10)", default = 4.0)]
+    pub osc_2_waveform: FloatParam,
 }
 
 pub struct Helmira;
@@ -95,6 +144,41 @@ impl PluginLogic for Helmira {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn osc_params_match_helm_mix_defaults() {
+        let params = HelmiraParams::default();
+        for id in [6, 10] {
+            assert_eq!(params.get_plain(id), Some(0.5477225575));
+        }
+        for id in [7, 8, 11, 12] {
+            assert_eq!(params.get_plain(id), Some(0.0));
+        }
+        for id in [9, 13] {
+            assert_eq!(params.get_plain(id), Some(4.0));
+        }
+
+        let infos = params.param_infos();
+        let info = |id: u32| *infos.iter().find(|info| info.id == id).unwrap();
+        for (id, name, min, max) in [
+            (6, "Osc 1 Volume", 0.0, 1.0),
+            (7, "Osc 1 Transpose", -48.0, 48.0),
+            (8, "Osc 1 Tune", -1.0, 1.0),
+            (9, "Osc 1 Waveform", 0.0, 10.0),
+            (10, "Osc 2 Volume", 0.0, 1.0),
+            (11, "Osc 2 Transpose", -48.0, 48.0),
+            (12, "Osc 2 Tune", -1.0, 1.0),
+            (13, "Osc 2 Waveform", 0.0, 10.0),
+        ] {
+            assert_eq!(info(id).name, name);
+            assert_eq!(info(id).range.min(), min);
+            assert_eq!(info(id).range.max(), max);
+        }
+        assert_eq!(info(7).unit, ParamUnit::Semitones);
+        assert_eq!(info(8).unit, ParamUnit::Semitones);
+        assert_eq!(info(11).unit, ParamUnit::Semitones);
+        assert_eq!(info(12).unit, ParamUnit::Semitones);
+    }
 
     #[test]
     fn first_voice_params_match_helm_amp_defaults() {
