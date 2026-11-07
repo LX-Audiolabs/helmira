@@ -473,6 +473,106 @@ mod tests {
         }
         assert!(left[8..].iter().zip(left_60[8..].iter()).any(|(a, b)| (a - b).abs() > 1e-6));
     }
+
+    // ===== Task 4: CLAP Note-Expressions =====
+
+    #[test]
+    fn expression_volume_zero_silences_only_matching_voice() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        let mut state_2only = Helmira::init(&params, 48_000.0);
+        let mut notes_2only = NoteBuffer::new();
+        notes_2only.push(NoteEvent::on(0, 2, 64, 1.0));
+        let (left_2only, _right_2only, _) = render_block(&mut state_2only, &params, notes_2only, 16, 48_000.0);
+        let mut state_muted = Helmira::init(&params, 48_000.0);
+        let mut notes_mute = NoteBuffer::new();
+        notes_mute.push(NoteEvent::on(0, 1, 60, 1.0));
+        notes_mute.push(NoteEvent::on(0, 2, 64, 1.0));
+        notes_mute.push(NoteEvent {
+            sample_offset: 0,
+            note_id: 1,
+            port_index: 0,
+            channel: 0,
+            key: 60,
+            kind: NoteEventKind::Expression { id: NoteExpression::Volume, value: 0.0 },
+        });
+        let (left_muted, _right_muted, _) = render_block(&mut state_muted, &params, notes_mute, 16, 48_000.0);
+        assert!(left_muted.iter().any(|s| s.abs() > 1e-6));
+        assert!(left_muted.iter().zip(left_2only.iter()).all(|(a, b)| (a - b).abs() < 1e-4));
+    }
+
+    #[test]
+    fn expression_tuning_applies_after_sample_offset() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        let mut state_tuning = Helmira::init(&params, 48_000.0);
+        let mut notes_tuning = NoteBuffer::new();
+        notes_tuning.push(NoteEvent::on(0, 1, 60, 1.0));
+        notes_tuning.push(NoteEvent {
+            sample_offset: 8,
+            note_id: 1,
+            port_index: 0,
+            channel: 0,
+            key: 60,
+            kind: NoteEventKind::Expression { id: NoteExpression::Tuning, value: 12.0 },
+        });
+        let (left_tuning, right_tuning, _) = render_block(&mut state_tuning, &params, notes_tuning, 32, 48_000.0);
+        let mut state_no_tuning = Helmira::init(&params, 48_000.0);
+        let mut notes_no_tuning = NoteBuffer::new();
+        notes_no_tuning.push(NoteEvent::on(0, 1, 60, 1.0));
+        let (left_no_tuning, right_no_tuning, _) = render_block(&mut state_no_tuning, &params, notes_no_tuning, 32, 48_000.0);
+        for i in 0..8 {
+            assert!((left_tuning[i] - left_no_tuning[i]).abs() < 1e-6);
+            assert!((right_tuning[i] - right_no_tuning[i]).abs() < 1e-6);
+        }
+        assert!(left_tuning[8..].iter().zip(left_no_tuning[8..].iter()).any(|(a, b)| (a - b).abs() > 1e-6));
+        assert!(left_tuning.iter().chain(right_tuning.iter()).all(|s| s.is_finite()));
+    }
+
+    #[test]
+    fn expression_pan_right_leaves_left_silent() {
+        let params = HelmiraParams::default();
+        params.set_plain(1, 1.0);
+        instant_amp(&params);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 69, 1.0));
+        notes.push(NoteEvent {
+            sample_offset: 0,
+            note_id: 1,
+            port_index: 0,
+            channel: 0,
+            key: 69,
+            kind: NoteEventKind::Expression { id: NoteExpression::Pan, value: 1.0 },
+        });
+        let (left, right, _) = render_block(&mut state, &params, notes, 32, 48_000.0);
+        assert!(left.iter().all(|s| s.abs() < 1e-7));
+        assert!(right.iter().any(|s| s.abs() > 1e-6));
+        assert!(left.iter().zip(right.iter()).any(|(l, r)| l != r));
+    }
+
+    #[test]
+    fn expression_wildcard_hits_all_assigned() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        notes.push(NoteEvent::on(0, 2, 64, 1.0));
+        let (left, _right, _) = render_block(&mut state, &params, notes, 8, 48_000.0);
+        assert!(left.iter().any(|s| s.abs() > 1e-6));
+        let mut notes_expr = NoteBuffer::new();
+        notes_expr.push(NoteEvent {
+            sample_offset: 0,
+            note_id: -1,
+            port_index: 0,
+            channel: 0,
+            key: -1,
+            kind: NoteEventKind::Expression { id: NoteExpression::Volume, value: 0.0 },
+        });
+        let (left_expr, right_expr, _) = render_block(&mut state, &params, notes_expr, 16, 48_000.0);
+        assert!(left_expr.iter().chain(right_expr.iter()).all(|s| *s == 0.0));
+    }
 }
 
 #[cfg(feature = "clap")]
