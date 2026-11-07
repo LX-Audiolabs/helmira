@@ -1,4 +1,4 @@
-//! 32-voice polyphonic pool: dual AURA oscillators + ADSR.
+//! 32-voice polyphonic pool: four AURA oscillators + ADSR.
 
 use aura::dsp::envelope::Adsr;
 use aura::dsp::oscillator::{Oscillator, Waveform};
@@ -14,6 +14,8 @@ const FALLBACK_HZ: f32 = 440.0;
 struct Voice {
     osc1: Oscillator,
     osc2: Oscillator,
+    sub: Oscillator,
+    noise: Oscillator,
     env: Adsr,
     note_id: i32,
     key: i16,
@@ -30,6 +32,8 @@ impl Voice {
         Self {
             osc1: make_osc(sample_rate),
             osc2: make_osc(sample_rate),
+            sub: make_osc(sample_rate),
+            noise: make_noise(sample_rate),
             env: make_env(sample_rate),
             note_id: -1,
             key: 0,
@@ -52,6 +56,11 @@ impl Voice {
 
 fn make_osc(sample_rate: f32) -> Oscillator {
     Oscillator::from_host(Waveform::Saw, FALLBACK_HZ, sample_rate)
+}
+
+fn make_noise(sample_rate: f32) -> Oscillator {
+    // shortcut: AURA fixes WhiteNoise seed at 42, so voices correlate; upgrade when from_host accepts a seed.
+    Oscillator::from_host(Waveform::WhiteNoise, FALLBACK_HZ, sample_rate)
 }
 
 fn osc_gain(stored: f32) -> f32 {
@@ -141,6 +150,13 @@ fn apply_voice_hz(voice: &mut Voice, params: &HelmiraParams) {
         params.osc_2_transpose.value(),
         params.osc_2_tune.value(),
     );
+    apply_osc_hz(
+        &mut voice.sub,
+        voice.key,
+        voice.tuning,
+        params.osc_1_transpose.value(),
+        params.osc_1_tune.value(),
+    );
 }
 
 fn apply_voice_wave(voice: &mut Voice, params: &HelmiraParams, sr: f32) {
@@ -159,6 +175,8 @@ fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id
     apply_voice_hz(voice, params);
     voice.osc1.reset_phase();
     voice.osc2.reset_phase();
+    voice.sub.reset_phase();
+    voice.noise.reset_phase();
     apply_amp(params, &mut voice.env);
     voice.env.gate_on();
 }
@@ -256,6 +274,8 @@ impl DspState {
         for voice in &mut self.voices {
             voice.osc1 = make_osc(sr);
             voice.osc2 = make_osc(sr);
+            voice.sub = make_osc(sr);
+            voice.noise = make_noise(sr);
             voice.env = make_env(sr);
             voice.note_id = -1;
             voice.key = 0;
@@ -305,8 +325,13 @@ impl DspState {
             apply_amp(params, &mut voice.env);
             let gain1 = osc_gain(params.osc_1_volume.value());
             let gain2 = osc_gain(params.osc_2_volume.value());
+            let gain_sub = osc_gain(params.sub_volume.value());
+            let gain_noise = osc_gain(params.noise_volume.value());
             for sample_index in from..to {
-                let mix = voice.osc1.next_sample() * gain1 + voice.osc2.next_sample() * gain2;
+                let mix = voice.osc1.next_sample() * gain1
+                    + voice.osc2.next_sample() * gain2
+                    + voice.sub.next_sample() * gain_sub
+                    + voice.noise.next_sample() * gain_noise;
                 let mono = mix
                     * voice.env.next_value()
                     * master

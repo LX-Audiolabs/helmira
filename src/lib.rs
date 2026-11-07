@@ -237,6 +237,41 @@ mod tests {
     }
 
     #[test]
+    fn sub_only_is_audible_and_mono() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        mute_main_oscs(&params);
+        params.set_plain(14, 0.7);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 69, 1.0));
+        let (left, right, _) = render_block(&mut state, &params, notes, 64, 48_000.0);
+        assert!(left.iter().zip(&right).all(|(l, r)| l == r));
+        assert!(left.iter().chain(&right).all(|sample| sample.is_finite()));
+        assert!(left.iter().any(|sample| sample.abs() > 1e-6));
+    }
+
+    #[test]
+    fn noise_only_is_audible_and_mono() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        mute_main_oscs(&params);
+        params.set_plain(17, 1.0);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 69, 1.0));
+        let (left, right, _) = render_block(&mut state, &params, notes, 64, 48_000.0);
+        assert!(left.iter().zip(&right).all(|(l, r)| l == r));
+        assert!(left.iter().chain(&right).all(|sample| sample.is_finite()));
+        assert!(left.iter().any(|sample| sample.abs() > 1e-6));
+    }
+
+    fn mute_main_oscs(params: &HelmiraParams) {
+        params.set_plain(6, 0.0);
+        params.set_plain(10, 0.0);
+    }
+
+    #[test]
     fn osc2_muted_matches_osc1_only_energy() {
         let one_params = HelmiraParams::default();
         instant_amp(&one_params);
