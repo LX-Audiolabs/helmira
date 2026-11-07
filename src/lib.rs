@@ -125,6 +125,10 @@ pub struct HelmiraParams {
     // Helm stores quadratic volume; DSP gain x² is applied in the oscillator mix.
     #[param(id = 17, name = "Noise Volume", range = "linear(0, 1)", default = 0.0)]
     pub noise_volume: FloatParam,
+
+    // Helm raw value 0–0.5; UI displays ×200, DSP uses the raw value.
+    #[param(id = 18, name = "Cross Mod", range = "linear(0, 0.5)", default = 0.0)]
+    pub cross_modulation: FloatParam,
 }
 
 pub struct Helmira;
@@ -234,6 +238,18 @@ mod tests {
             assert_eq!(info(id).range.min(), min);
             assert_eq!(info(id).range.max(), max);
         }
+    }
+
+    #[test]
+    fn cross_mod_param_matches_helm_default() {
+        let params = HelmiraParams::default();
+        assert_eq!(params.get_plain(18), Some(0.0));
+
+        let infos = params.param_infos();
+        let info = *infos.iter().find(|info| info.id == 18).unwrap();
+        assert_eq!(info.name, "Cross Mod");
+        assert_eq!(info.range.min(), 0.0);
+        assert_eq!(info.range.max(), 0.5);
     }
 
     #[test]
