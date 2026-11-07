@@ -433,6 +433,46 @@ mod tests {
         let ends2: Vec<_> = notes_out2.iter().filter(|ev| matches!(ev.kind, NoteEventKind::End)).collect();
         assert_eq!(ends2.len(), 0);
     }
+
+    // ===== Task 3: Wildcard-Off, Retrigger =====
+
+    #[test]
+    fn wildcard_off_releases_all_matching_voices() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        notes.push(NoteEvent::on(0, 2, 64, 1.0));
+        let (left, _right, _) = render_block(&mut state, &params, notes, 8, 48_000.0);
+        assert!(left.iter().any(|s| s.abs() > 1e-6));
+        let mut notes_off = NoteBuffer::new();
+        notes_off.push(NoteEvent::off(0, -1, -1, 0.0));
+        let (left_off, right_off, _) = render_block(&mut state, &params, notes_off, 8, 48_000.0);
+        assert!(left_off.iter().chain(right_off.iter()).all(|s| *s == 0.0));
+    }
+
+    #[test]
+    fn same_note_id_retriggers_without_note_end() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 7, 60, 1.0));
+        notes.push(NoteEvent::on(8, 7, 72, 1.0));
+        let (left, right, notes_out) = render_block(&mut state, &params, notes, 16, 48_000.0);
+        let ends: Vec<_> = notes_out.iter().filter(|ev| matches!(ev.kind, NoteEventKind::End)).collect();
+        assert_eq!(ends.len(), 0);
+        let mut state_60 = Helmira::init(&params, 48_000.0);
+        let mut notes_60 = NoteBuffer::new();
+        notes_60.push(NoteEvent::on(0, 7, 60, 1.0));
+        let (left_60, right_60, _) = render_block(&mut state_60, &params, notes_60, 16, 48_000.0);
+        for i in 0..8 {
+            assert!((left[i] - left_60[i]).abs() < 1e-6);
+            assert!((right[i] - right_60[i]).abs() < 1e-6);
+        }
+        assert!(left[8..].iter().zip(left_60[8..].iter()).any(|(a, b)| (a - b).abs() > 1e-6));
+    }
 }
 
 #[cfg(feature = "clap")]
