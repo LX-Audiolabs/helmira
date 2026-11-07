@@ -1,4 +1,8 @@
-//! Helmira CLAP instrument. Osc1/2 with Helm-style unison, sub, white noise, and oscillator feedback per voice; not Helm-identical.
+//! Helmira CLAP instrument. Osc1/2 with Helm-style unison, sub, white noise,
+//! and oscillator feedback per voice. Per-voice amp, mod, and filter envelopes
+//! follow Helm defaults; mod/filter envelopes currently advance without
+//! affecting the dry mix because the route table is empty and no filter DSP
+//! exists yet. Not Helm-identical.
 
 use std::sync::Arc;
 
@@ -200,6 +204,76 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub unison_2_harmonize: FloatParam,
+
+    #[param(
+        id = 28,
+        name = "Mod Attack",
+        range = "linear(0, 4)",
+        default = 0.0,
+        unit = "s"
+    )]
+    pub mod_attack: FloatParam,
+
+    #[param(
+        id = 29,
+        name = "Mod Decay",
+        range = "linear(0, 4)",
+        default = 1.5,
+        unit = "s"
+    )]
+    pub mod_decay: FloatParam,
+
+    #[param(id = 30, name = "Mod Sustain", range = "linear(0, 1)", default = 0.5)]
+    pub mod_sustain: FloatParam,
+
+    #[param(
+        id = 31,
+        name = "Mod Release",
+        range = "linear(0, 4)",
+        default = 1.5,
+        unit = "s"
+    )]
+    pub mod_release: FloatParam,
+
+    #[param(
+        id = 32,
+        name = "Fil Attack",
+        range = "linear(0, 4)",
+        default = 0.0,
+        unit = "s"
+    )]
+    pub fil_attack: FloatParam,
+
+    #[param(
+        id = 33,
+        name = "Fil Decay",
+        range = "linear(0, 4)",
+        default = 1.5,
+        unit = "s"
+    )]
+    pub fil_decay: FloatParam,
+
+    #[param(id = 34, name = "Fil Sustain", range = "linear(0, 1)", default = 0.5)]
+    pub fil_sustain: FloatParam,
+
+    #[param(
+        id = 35,
+        name = "Fil Release",
+        range = "linear(0, 4)",
+        default = 1.5,
+        unit = "s"
+    )]
+    pub fil_release: FloatParam,
+
+    // shortcut: depth stays stored until M4 adds filter cutoff DSP.
+    #[param(
+        id = 36,
+        name = "Fil Env Depth",
+        range = "linear(-128, 128)",
+        default = 0.0,
+        unit = "st"
+    )]
+    pub fil_env_depth: FloatParam,
 }
 
 pub struct Helmira;
@@ -373,6 +447,100 @@ mod tests {
         }
         assert_eq!(info(23).unit, ParamUnit::None);
         assert_eq!(info(26).unit, ParamUnit::None);
+    }
+
+    #[test]
+    fn mod_fil_env_params_match_helm_defaults() {
+        let params = HelmiraParams::default();
+        for (id, default) in [
+            (28, 0.0),
+            (29, 1.5),
+            (30, 0.5),
+            (31, 1.5),
+            (32, 0.0),
+            (33, 1.5),
+            (34, 0.5),
+            (35, 1.5),
+            (36, 0.0),
+        ] {
+            assert_eq!(params.get_plain(id), Some(default));
+        }
+
+        let infos = params.param_infos();
+        let info = |id: u32| *infos.iter().find(|info| info.id == id).unwrap();
+        for (id, name, min, max) in [
+            (28, "Mod Attack", 0.0, 4.0),
+            (29, "Mod Decay", 0.0, 4.0),
+            (30, "Mod Sustain", 0.0, 1.0),
+            (31, "Mod Release", 0.0, 4.0),
+            (32, "Fil Attack", 0.0, 4.0),
+            (33, "Fil Decay", 0.0, 4.0),
+            (34, "Fil Sustain", 0.0, 1.0),
+            (35, "Fil Release", 0.0, 4.0),
+            (36, "Fil Env Depth", -128.0, 128.0),
+        ] {
+            assert_eq!(info(id).name, name);
+            assert_eq!(info(id).range.min(), min);
+            assert_eq!(info(id).range.max(), max);
+        }
+        for id in [28, 29, 31, 32, 33, 35] {
+            assert_eq!(info(id).unit, ParamUnit::Seconds);
+        }
+        assert_eq!(info(36).unit, ParamUnit::Semitones);
+    }
+
+    #[test]
+    fn mod_fil_envs_do_not_change_mix_at_defaults() {
+        fn render(params: &HelmiraParams) -> Vec<f32> {
+            instant_amp(params);
+            params.set_plain(10, 0.0);
+            let mut state = Helmira::init(params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 69, 1.0));
+            render_block(&mut state, params, notes, 128, 48_000.0).0
+        }
+
+        let defaults = HelmiraParams::default();
+        let extreme = HelmiraParams::default();
+        extreme.set_plain(28, 4.0);
+        extreme.set_plain(29, 0.0);
+        extreme.set_plain(30, 0.0);
+        extreme.set_plain(31, 4.0);
+        extreme.set_plain(32, 4.0);
+        extreme.set_plain(33, 0.0);
+        extreme.set_plain(34, 1.0);
+        extreme.set_plain(35, 4.0);
+
+        let baseline = render(&defaults);
+        let changed_envelopes = render(&extreme);
+        assert!(
+            baseline
+                .iter()
+                .zip(changed_envelopes)
+                .all(|(a, b)| (a - b).abs() < 1e-6)
+        );
+    }
+
+    #[test]
+    fn voice_ends_on_amp_not_mod_env() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(31, 4.0);
+        params.set_plain(35, 4.0);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut on = NoteBuffer::new();
+        on.push(NoteEvent::on(0, 1, 69, 1.0));
+        let _ = render_block(&mut state, &params, on, 8, 48_000.0);
+
+        let mut off = NoteBuffer::new();
+        off.push(NoteEvent::off(0, 1, 69, 0.0));
+        let (audio, _, notes_out) = render_block(&mut state, &params, off, 8, 48_000.0);
+        assert!(audio.iter().all(|sample| sample.abs() < 1e-6));
+        assert!(
+            notes_out
+                .iter()
+                .any(|event| event.kind == NoteEventKind::End)
+        );
     }
 
     #[test]
