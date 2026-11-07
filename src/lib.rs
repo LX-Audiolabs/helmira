@@ -1,4 +1,4 @@
-//! Helmira CLAP instrument. Osc1, osc2, sub, and white noise per voice; not Helm-identical.
+//! Helmira CLAP instrument. Osc1, osc2, sub, white noise, and oscillator feedback per voice; not Helm-identical.
 
 use std::sync::Arc;
 
@@ -129,6 +129,28 @@ pub struct HelmiraParams {
     // Helm raw value 0–0.5; UI displays ×200, DSP uses the raw value.
     #[param(id = 18, name = "Cross Mod", range = "linear(0, 0.5)", default = 0.0)]
     pub cross_modulation: FloatParam,
+
+    // Helm raw value −1…1; UI displays ×100, DSP uses the raw value.
+    #[param(id = 19, name = "Feedback Amt", range = "linear(-1, 1)", default = 0.0)]
+    pub osc_feedback_amount: FloatParam,
+
+    #[param(
+        id = 20,
+        name = "Feedback Trans",
+        range = "linear(-24, 24)",
+        default = 0.0,
+        unit = "st"
+    )]
+    pub osc_feedback_transpose: FloatParam,
+
+    #[param(
+        id = 21,
+        name = "Feedback Tune",
+        range = "linear(-1, 1)",
+        default = 0.0,
+        unit = "st"
+    )]
+    pub osc_feedback_tune: FloatParam,
 }
 
 pub struct Helmira;
@@ -250,6 +272,26 @@ mod tests {
         assert_eq!(info.name, "Cross Mod");
         assert_eq!(info.range.min(), 0.0);
         assert_eq!(info.range.max(), 0.5);
+    }
+
+    #[test]
+    fn feedback_params_match_helm_defaults() {
+        let params = HelmiraParams::default();
+        for id in [19, 20, 21] {
+            assert_eq!(params.get_plain(id), Some(0.0));
+        }
+
+        let infos = params.param_infos();
+        let info = |id: u32| *infos.iter().find(|info| info.id == id).unwrap();
+        for (id, name, min, max) in [
+            (19, "Feedback Amt", -1.0, 1.0),
+            (20, "Feedback Trans", -24.0, 24.0),
+            (21, "Feedback Tune", -1.0, 1.0),
+        ] {
+            assert_eq!(info(id).name, name);
+            assert_eq!(info(id).range.min(), min);
+            assert_eq!(info(id).range.max(), max);
+        }
     }
 
     #[test]
@@ -532,6 +574,120 @@ mod tests {
         notes.push(NoteEvent::on(0, 1, 69, 1.0));
         let (left, right, _) = render_block(&mut state, &params, notes, 64, 48_000.0);
         assert!(left.iter().chain(&right).all(|sample| sample.is_finite()));
+    }
+
+    #[test]
+    fn feedback_zero_matches_dry() {
+        let render = |set_zero: bool| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            if set_zero {
+                params.set_plain(19, 0.0);
+            }
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 69, 1.0));
+            render_block(&mut state, &params, notes, 64, 48_000.0).0
+        };
+
+        assert_eq!(render(false), render(true));
+    }
+
+    #[test]
+    fn feedback_amount_changes_mix() {
+        let render = |amount: f64| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(1, 1.0);
+            params.set_plain(9, 0.0);
+            params.set_plain(13, 0.0);
+            params.set_plain(19, amount);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 69, 1.0));
+            render_block(&mut state, &params, notes, 256, 48_000.0).0
+        };
+
+        let dry = render(0.0);
+        let feedback = render(0.5);
+        assert!(dry.iter().chain(&feedback).all(|sample| sample.is_finite()));
+        assert!(dry.iter().zip(&feedback).any(|(a, b)| (a - b).abs() > 1e-6));
+    }
+
+    #[test]
+    fn feedback_transpose_octave_changes_comb() {
+        let render = |transpose: f64| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(1, 1.0);
+            params.set_plain(9, 0.0);
+            params.set_plain(13, 0.0);
+            params.set_plain(19, 0.5);
+            params.set_plain(20, transpose);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 60, 1.0));
+            render_block(&mut state, &params, notes, 256, 48_000.0).0
+        };
+
+        let base = render(0.0);
+        let octave = render(12.0);
+        assert!(base.iter().chain(&octave).all(|sample| sample.is_finite()));
+        assert!(base.iter().zip(&octave).any(|(a, b)| (a - b).abs() > 1e-6));
+    }
+
+    #[test]
+    fn feedback_negative_amount_differs_from_positive() {
+        let render = |amount: f64| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(1, 1.0);
+            params.set_plain(9, 0.0);
+            params.set_plain(13, 0.0);
+            params.set_plain(19, amount);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 69, 1.0));
+            render_block(&mut state, &params, notes, 256, 48_000.0).0
+        };
+
+        let positive = render(0.5);
+        let negative = render(-0.5);
+        assert!(
+            positive
+                .iter()
+                .chain(&negative)
+                .all(|sample| sample.is_finite())
+        );
+        assert!(
+            positive
+                .iter()
+                .zip(&negative)
+                .any(|(a, b)| (a - b).abs() > 1e-6)
+        );
+    }
+
+    #[test]
+    fn feedback_stays_finite_at_plus_minus_one() {
+        let render = |amount: f64| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(1, 1.0);
+            params.set_plain(9, 0.0);
+            params.set_plain(13, 0.0);
+            params.set_plain(19, amount);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 69, 1.0));
+            render_block(&mut state, &params, notes, 512, 48_000.0).0
+        };
+        let dry = render(0.0);
+
+        for amount in [1.0, -1.0] {
+            let feedback = render(amount);
+            assert!(feedback.iter().all(|sample| sample.is_finite()));
+            assert!(dry.iter().zip(&feedback).any(|(a, b)| (a - b).abs() > 1e-6));
+        }
     }
 
     #[test]
