@@ -367,6 +367,72 @@ mod tests {
         }
         assert!(left_single[7..].iter().zip(left_two[7..].iter()).any(|(s, t)| (s - t).abs() > 1e-6));
     }
+
+    // ===== Task 2: Steal und freie Slots =====
+
+    #[test]
+    fn thirty_third_note_steals_slot_zero_and_emits_note_end() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        for i in 0..32 {
+            notes.push(NoteEvent::on(0, i + 1, (48 + i) as i16, 1.0));
+        }
+        notes.push(NoteEvent::on(8, 33, 90, 1.0));
+        let (left, right, notes_out) = render_block(&mut state, &params, notes, 16, 48_000.0);
+        assert!(left[..8].iter().any(|s| s.abs() > 1e-6));
+        assert!(left[8..].iter().any(|s| s.abs() > 1e-6));
+        assert!(left.iter().chain(right.iter()).all(|s| s.is_finite()));
+        let ends: Vec<_> = notes_out.iter().filter(|ev| matches!(ev.kind, NoteEventKind::End)).collect();
+        assert_eq!(ends.len(), 1);
+        assert_eq!(ends[0].note_id, 1);
+        assert_eq!(ends[0].key, 48);
+        assert_eq!(ends[0].sample_offset, 8);
+    }
+
+    #[test]
+    fn steal_prefers_ungated_over_gated() {
+        let params = HelmiraParams::default();
+        params.set_plain(2, 0.0);
+        params.set_plain(3, 0.0);
+        params.set_plain(4, 1.0);
+        params.set_plain(5, 1.0);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        for i in 0..32 {
+            notes.push(NoteEvent::on(0, i + 1, (48 + i) as i16, 1.0));
+        }
+        notes.push(NoteEvent::off(0, 1, 48, 0.0));
+        notes.push(NoteEvent::on(4, 33, 90, 1.0));
+        let (left, _right, notes_out) = render_block(&mut state, &params, notes, 16, 48_000.0);
+        assert!(left.iter().any(|s| s.abs() > 1e-6));
+        let ends: Vec<_> = notes_out.iter().filter(|ev| matches!(ev.kind, NoteEventKind::End)).collect();
+        assert_eq!(ends.len(), 1);
+        assert_eq!(ends[0].note_id, 1);
+        assert_eq!(ends[0].key, 48);
+    }
+
+    #[test]
+    fn idle_slot_reused_without_note_end() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes1 = NoteBuffer::new();
+        for i in 0..32 {
+            notes1.push(NoteEvent::on(0, i + 1, (48 + i) as i16, 1.0));
+            notes1.push(NoteEvent::off(4, i + 1, (48 + i) as i16, 0.0));
+        }
+        let (_, _, notes_out1) = render_block(&mut state, &params, notes1, 16, 48_000.0);
+        let ends1: Vec<_> = notes_out1.iter().filter(|ev| matches!(ev.kind, NoteEventKind::End)).collect();
+        assert_eq!(ends1.len(), 32);
+        let mut notes2 = NoteBuffer::new();
+        notes2.push(NoteEvent::on(0, 99, 60, 1.0));
+        let (left, _right, notes_out2) = render_block(&mut state, &params, notes2, 16, 48_000.0);
+        assert!(left.iter().any(|s| s.abs() > 1e-6));
+        let ends2: Vec<_> = notes_out2.iter().filter(|ev| matches!(ev.kind, NoteEventKind::End)).collect();
+        assert_eq!(ends2.len(), 0);
+    }
 }
 
 #[cfg(feature = "clap")]
