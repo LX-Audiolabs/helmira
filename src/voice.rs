@@ -1,4 +1,4 @@
-//! One monophonic voice: AURA saw + ADSR, sample-accurate note edges.
+//! 32-voice polyphonic pool: AURA saw + ADSR, sample-accurate note edges.
 
 use aura::dsp::envelope::Adsr;
 use aura::dsp::oscillator::{Oscillator, Waveform};
@@ -7,59 +7,44 @@ use aura::prelude::*;
 
 use crate::HelmiraParams;
 
+const MAX_VOICES: usize = 32;
 const FALLBACK_SR: f32 = 44_100.0;
 const FALLBACK_HZ: f32 = 440.0;
 
-pub struct DspState {
+struct Voice {
     osc: Oscillator,
     env: Adsr,
     note_id: i32,
     key: i16,
     assigned: bool,
-    pending_ends: NoteBuffer,
-    inbound: NoteBuffer,
-    sr: f32,
+    gated: bool,
+    volume: f32,
+    pan: f32,
+    tuning: f32,
+    pressure: f32,
 }
 
-impl DspState {
-    pub fn new(sample_rate: f64) -> Self {
-        let sr = sanitize_sr(sample_rate);
-        let mut pending_ends = NoteBuffer::new();
-        pending_ends.reserve(8);
-        let mut inbound = NoteBuffer::new();
-        inbound.reserve(64);
+impl Voice {
+    fn new(sample_rate: f32) -> Self {
         Self {
-            osc: make_osc(sr),
-            env: make_env(sr),
+            osc: make_osc(sample_rate),
+            env: make_env(sample_rate),
             note_id: -1,
             key: 0,
             assigned: false,
-            pending_ends,
-            inbound,
-            sr,
+            gated: false,
+            volume: 1.0,
+            pan: 0.0,
+            tuning: 0.0,
+            pressure: 1.0,
         }
     }
 
-    pub fn reset(&mut self, sample_rate: f64) {
-        let sr = sanitize_sr(sample_rate);
-        self.sr = sr;
-        self.osc = make_osc(sr);
-        self.env = make_env(sr);
-        self.note_id = -1;
-        self.key = 0;
-        self.assigned = false;
-        self.pending_ends.clear();
-        self.inbound.clear();
-    }
-}
-
-fn sanitize_sr(sample_rate: f64) -> f32 {
-    #[allow(clippy::cast_possible_truncation)]
-    let sr = sample_rate as f32;
-    if sr.is_finite() && sr > 0.0 {
-        sr
-    } else {
-        FALLBACK_SR
+    fn reset_expressions(&mut self) {
+        self.volume = 1.0;
+        self.pan = 0.0;
+        self.tuning = 0.0;
+        self.pressure = 1.0;
     }
 }
 
@@ -78,36 +63,161 @@ fn apply_amp(params: &HelmiraParams, env: &mut Adsr) {
     env.release_time = params.amp_release.value().max(0.0);
 }
 
-fn start_note(state: &mut DspState, params: &HelmiraParams, note_id: i32, key: i16) {
-    let key_u8 = u8::try_from(key.clamp(0, 127)).unwrap_or(69);
+/// Allocate a slot: same note_id retriggers, then first free, then first ungated, then slot 0.
+fn alloc_slot(state: &mut DspState, ev: &NoteEvent) -> usize {
+    if ev.note_id >= 0 {
+        for (idx, voice) in state.voices.iter().enumerate() {
+            if voice.assigned && voice.note_id == ev.note_id {
+                return idx;
+            }
+        }
+    }
+    for (idx, voice) in state.voices.iter().enumerate() {
+        if !voice.assigned {
+            return idx;
+        }
+    }
+    for (idx, voice) in state.voices.iter().enumerate() {
+        if voice.assigned && !voice.gated {
+            return idx;
+        }
+    }
+    0
+}
+
+fn apply_voice_hz(voice: &mut Voice) {
+    let key_u8 = u8::try_from(voice.key.clamp(0, 127)).unwrap_or(69);
     let hz = midi_note_to_freq(key_u8);
-    let _ = state.osc.set_frequency(hz);
-    state.osc.reset_phase();
-    apply_amp(params, &mut state.env);
-    state.env.gate_on();
-    state.note_id = note_id;
-    state.key = key;
-    state.assigned = true;
+    if !voice.tuning.is_finite() {
+        voice.tuning = 0.0;
+    }
+    let _ = voice.osc.set_frequency(hz * 2f32.powf(voice.tuning / 12.0));
+}
+
+fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id: i32, key: i16) {
+    let voice = &mut state.voices[slot];
+    voice.reset_expressions();
+    voice.note_id = note_id;
+    voice.key = key;
+    voice.assigned = true;
+    voice.gated = true;
+    apply_voice_hz(voice);
+    voice.osc.reset_phase();
+    apply_amp(params, &mut voice.env);
+    voice.env.gate_on();
 }
 
 fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
     match ev.kind {
-        NoteEventKind::On { .. } => start_note(state, params, ev.note_id, ev.key),
+        NoteEventKind::On { .. } => {
+            let slot = alloc_slot(state, &ev);
+            let old = &state.voices[slot];
+            if old.assigned && old.note_id != ev.note_id {
+                state
+                    .pending_ends
+                    .push(NoteEvent::end(ev.sample_offset, old.note_id, old.key));
+            }
+            start_note(state, params, slot, ev.note_id, ev.key);
+        }
         NoteEventKind::Off { .. } => {
-            if state.assigned && ev.matches_voice(state.note_id, state.key) {
-                apply_amp(params, &mut state.env);
-                state.env.gate_off();
+            for voice in &mut state.voices {
+                if voice.assigned && ev.matches_voice(voice.note_id, voice.key) {
+                    apply_amp(params, &mut voice.env);
+                    voice.env.gate_off();
+                    voice.gated = false;
+                }
             }
         }
         NoteEventKind::Choke => {
-            if state.assigned && ev.matches_voice(state.note_id, state.key) {
-                state.env = make_env(state.sr);
+            for voice in &mut state.voices {
+                if voice.assigned && ev.matches_voice(voice.note_id, voice.key) {
+                    voice.env = make_env(state.sr);
+                    voice.assigned = false;
+                    voice.gated = false;
+                    state.pending_ends.push(NoteEvent::end(
+                        ev.sample_offset,
+                        voice.note_id,
+                        voice.key,
+                    ));
+                }
             }
         }
-        NoteEventKind::End
-        | NoteEventKind::Expression { .. }
-        | NoteEventKind::ParamMod { .. }
-        | NoteEventKind::ParamValue { .. } => {}
+        NoteEventKind::End => {}
+        NoteEventKind::Expression { id, value } => {
+            let value_f32 = value as f32;
+            for voice in &mut state.voices {
+                if voice.assigned && ev.matches_voice(voice.note_id, voice.key) {
+                    match id {
+                        NoteExpression::Volume => voice.volume = value_f32.clamp(0.0, 4.0),
+                        NoteExpression::Pan => voice.pan = value_f32.clamp(-1.0, 1.0),
+                        NoteExpression::Tuning => {
+                            voice.tuning = if value_f32.is_finite() {
+                                value_f32
+                            } else {
+                                0.0
+                            };
+                            apply_voice_hz(voice);
+                        }
+                        NoteExpression::Pressure => voice.pressure = value_f32.clamp(0.0, 1.0),
+                        NoteExpression::Vibrato
+                        | NoteExpression::Expression
+                        | NoteExpression::Brightness
+                        | NoteExpression::Other(_) => {}
+                    }
+                }
+            }
+        }
+        NoteEventKind::ParamMod { .. } | NoteEventKind::ParamValue { .. } => {}
+    }
+}
+
+pub struct DspState {
+    voices: [Voice; MAX_VOICES],
+    pending_ends: NoteBuffer,
+    inbound: NoteBuffer,
+    sr: f32,
+}
+
+impl DspState {
+    pub fn new(sample_rate: f64) -> Self {
+        let sr = sanitize_sr(sample_rate);
+        let mut pending_ends = NoteBuffer::new();
+        pending_ends.reserve(MAX_VOICES);
+        let mut inbound = NoteBuffer::new();
+        inbound.reserve(64);
+        let voices = std::array::from_fn(|_| Voice::new(sr));
+        Self {
+            voices,
+            pending_ends,
+            inbound,
+            sr,
+        }
+    }
+
+    pub fn reset(&mut self, sample_rate: f64) {
+        let sr = sanitize_sr(sample_rate);
+        self.sr = sr;
+        for voice in &mut self.voices {
+            voice.osc = make_osc(sr);
+            voice.env = make_env(sr);
+            voice.note_id = -1;
+            voice.key = 0;
+            voice.assigned = false;
+            voice.gated = false;
+            voice.reset_expressions();
+        }
+        self.pending_ends.clear();
+        self.inbound.clear();
+    }
+}
+
+fn sanitize_sr(sample_rate: f64) -> f32 {
+    #[allow(clippy::cast_possible_truncation)]
+    let sr = sample_rate as f32;
+    if sr.is_finite() && sr > 0.0 {
+        sr
+    } else {
+        FALLBACK_SR
     }
 }
 
@@ -119,19 +229,54 @@ impl DspState {
         from: usize,
         to: usize,
     ) {
-        apply_amp(params, &mut self.env);
         let master = params.master.value();
         let outs = buffer.num_outputs();
-        for sample_index in from..to {
-            let sample = self.osc.next_sample() * self.env.next_value() * master;
-            for channel in 0..outs {
-                buffer.output(channel)[sample_index] = sample;
+
+        for channel in 0..outs {
+            for sample_index in from..to {
+                buffer.output(channel)[sample_index] = 0.0;
             }
-            if self.assigned && !self.env.is_active() {
-                #[allow(clippy::cast_possible_truncation)]
-                self.pending_ends
-                    .push(NoteEvent::end(sample_index as u32, self.note_id, self.key));
-                self.assigned = false;
+        }
+
+        for voice in &mut self.voices {
+            if !voice.assigned {
+                continue;
+            }
+            apply_amp(params, &mut voice.env);
+            for sample_index in from..to {
+                let env_val = voice.env.next_value();
+                let mono = voice.osc.next_sample()
+                    * env_val
+                    * master
+                    * voice.volume.clamp(0.0, 4.0)
+                    * voice.pressure.clamp(0.0, 1.0);
+                let left_g = if voice.pan <= 0.0 {
+                    1.0
+                } else {
+                    (1.0 - voice.pan).max(0.0)
+                };
+                let right_g = if voice.pan >= 0.0 {
+                    1.0
+                } else {
+                    (1.0 + voice.pan).max(0.0)
+                };
+                if outs >= 2 {
+                    buffer.output(0)[sample_index] += mono * left_g;
+                    buffer.output(1)[sample_index] += mono * right_g;
+                } else {
+                    buffer.output(0)[sample_index] += mono;
+                }
+                if !voice.env.is_active() {
+                    #[allow(clippy::cast_possible_truncation)]
+                    self.pending_ends.push(NoteEvent::end(
+                        sample_index as u32,
+                        voice.note_id,
+                        voice.key,
+                    ));
+                    voice.assigned = false;
+                    voice.gated = false;
+                    break;
+                }
             }
         }
     }
@@ -146,7 +291,6 @@ pub fn process(
     let n = buffer.num_samples();
     let mut t0 = 0usize;
     state.pending_ends.clear();
-
     if context.notes.is_empty() {
         state.inbound.clear();
         append_midi_as_notes(&mut state.inbound, &context.midi);
