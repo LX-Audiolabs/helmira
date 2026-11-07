@@ -151,6 +151,55 @@ pub struct HelmiraParams {
         unit = "st"
     )]
     pub osc_feedback_tune: FloatParam,
+
+    #[param(
+        id = 22,
+        name = "Osc 1 Uni Voices",
+        range = "linear(1, 15)",
+        default = 1.0
+    )]
+    pub osc_1_unison_voices: FloatParam,
+
+    // AURA has no cents unit; raw values are cents and README documents the scale.
+    #[param(
+        id = 23,
+        name = "Osc 1 Uni Detune",
+        range = "linear(0, 100)",
+        default = 10.0
+    )]
+    pub osc_1_unison_detune: FloatParam,
+
+    #[param(
+        id = 24,
+        name = "Osc 1 Harmonize",
+        range = "linear(0, 1)",
+        default = 0.0
+    )]
+    pub unison_1_harmonize: FloatParam,
+
+    #[param(
+        id = 25,
+        name = "Osc 2 Uni Voices",
+        range = "linear(1, 15)",
+        default = 1.0
+    )]
+    pub osc_2_unison_voices: FloatParam,
+
+    #[param(
+        id = 26,
+        name = "Osc 2 Uni Detune",
+        range = "linear(0, 100)",
+        default = 10.0
+    )]
+    pub osc_2_unison_detune: FloatParam,
+
+    #[param(
+        id = 27,
+        name = "Osc 2 Harmonize",
+        range = "linear(0, 1)",
+        default = 0.0
+    )]
+    pub unison_2_harmonize: FloatParam,
 }
 
 pub struct Helmira;
@@ -260,6 +309,8 @@ mod tests {
             assert_eq!(info(id).range.min(), min);
             assert_eq!(info(id).range.max(), max);
         }
+        assert_eq!(info(23).unit, ParamUnit::None);
+        assert_eq!(info(26).unit, ParamUnit::None);
     }
 
     #[test]
@@ -287,6 +338,36 @@ mod tests {
             (19, "Feedback Amt", -1.0, 1.0),
             (20, "Feedback Trans", -24.0, 24.0),
             (21, "Feedback Tune", -1.0, 1.0),
+        ] {
+            assert_eq!(info(id).name, name);
+            assert_eq!(info(id).range.min(), min);
+            assert_eq!(info(id).range.max(), max);
+        }
+    }
+
+    #[test]
+    fn unison_params_match_helm_defaults() {
+        let params = HelmiraParams::default();
+        for (id, default) in [
+            (22, 1.0),
+            (23, 10.0),
+            (24, 0.0),
+            (25, 1.0),
+            (26, 10.0),
+            (27, 0.0),
+        ] {
+            assert_eq!(params.get_plain(id), Some(default));
+        }
+
+        let infos = params.param_infos();
+        let info = |id: u32| *infos.iter().find(|info| info.id == id).unwrap();
+        for (id, name, min, max) in [
+            (22, "Osc 1 Uni Voices", 1.0, 15.0),
+            (23, "Osc 1 Uni Detune", 0.0, 100.0),
+            (24, "Osc 1 Harmonize", 0.0, 1.0),
+            (25, "Osc 2 Uni Voices", 1.0, 15.0),
+            (26, "Osc 2 Uni Detune", 0.0, 100.0),
+            (27, "Osc 2 Harmonize", 0.0, 1.0),
         ] {
             assert_eq!(info(id).name, name);
             assert_eq!(info(id).range.min(), min);
