@@ -200,6 +200,76 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub unison_2_harmonize: FloatParam,
+
+    #[param(
+        id = 28,
+        name = "Mod Attack",
+        range = "linear(0, 4)",
+        default = 0.0,
+        unit = "s"
+    )]
+    pub mod_attack: FloatParam,
+
+    #[param(
+        id = 29,
+        name = "Mod Decay",
+        range = "linear(0, 4)",
+        default = 1.5,
+        unit = "s"
+    )]
+    pub mod_decay: FloatParam,
+
+    #[param(id = 30, name = "Mod Sustain", range = "linear(0, 1)", default = 0.5)]
+    pub mod_sustain: FloatParam,
+
+    #[param(
+        id = 31,
+        name = "Mod Release",
+        range = "linear(0, 4)",
+        default = 1.5,
+        unit = "s"
+    )]
+    pub mod_release: FloatParam,
+
+    #[param(
+        id = 32,
+        name = "Fil Attack",
+        range = "linear(0, 4)",
+        default = 0.0,
+        unit = "s"
+    )]
+    pub fil_attack: FloatParam,
+
+    #[param(
+        id = 33,
+        name = "Fil Decay",
+        range = "linear(0, 4)",
+        default = 1.5,
+        unit = "s"
+    )]
+    pub fil_decay: FloatParam,
+
+    #[param(id = 34, name = "Fil Sustain", range = "linear(0, 1)", default = 0.5)]
+    pub fil_sustain: FloatParam,
+
+    #[param(
+        id = 35,
+        name = "Fil Release",
+        range = "linear(0, 4)",
+        default = 1.5,
+        unit = "s"
+    )]
+    pub fil_release: FloatParam,
+
+    // AURA has no cents unit; raw semitones are stored for the M4 filter path.
+    #[param(
+        id = 36,
+        name = "Fil Env Depth",
+        range = "linear(-128, 128)",
+        default = 0.0,
+        unit = "st"
+    )]
+    pub fil_env_depth: FloatParam,
 }
 
 pub struct Helmira;
@@ -373,6 +443,46 @@ mod tests {
         }
         assert_eq!(info(23).unit, ParamUnit::None);
         assert_eq!(info(26).unit, ParamUnit::None);
+    }
+
+    #[test]
+    fn mod_fil_env_params_match_helm_defaults() {
+        let params = HelmiraParams::default();
+        for (id, default) in [
+            (28, 0.0),
+            (29, 1.5),
+            (30, 0.5),
+            (31, 1.5),
+            (32, 0.0),
+            (33, 1.5),
+            (34, 0.5),
+            (35, 1.5),
+            (36, 0.0),
+        ] {
+            assert_eq!(params.get_plain(id), Some(default));
+        }
+
+        let infos = params.param_infos();
+        let info = |id: u32| *infos.iter().find(|info| info.id == id).unwrap();
+        for (id, name, min, max) in [
+            (28, "Mod Attack", 0.0, 4.0),
+            (29, "Mod Decay", 0.0, 4.0),
+            (30, "Mod Sustain", 0.0, 1.0),
+            (31, "Mod Release", 0.0, 4.0),
+            (32, "Fil Attack", 0.0, 4.0),
+            (33, "Fil Decay", 0.0, 4.0),
+            (34, "Fil Sustain", 0.0, 1.0),
+            (35, "Fil Release", 0.0, 4.0),
+            (36, "Fil Env Depth", -128.0, 128.0),
+        ] {
+            assert_eq!(info(id).name, name);
+            assert_eq!(info(id).range.min(), min);
+            assert_eq!(info(id).range.max(), max);
+        }
+        for id in [28, 29, 31, 32, 33, 35] {
+            assert_eq!(info(id).unit, ParamUnit::Seconds);
+        }
+        assert_eq!(info(36).unit, ParamUnit::Semitones);
     }
 
     #[test]
