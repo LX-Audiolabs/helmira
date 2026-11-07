@@ -1,4 +1,4 @@
-//! Helmira CLAP instrument. Osc1, osc2, sub, white noise, and oscillator feedback per voice; not Helm-identical.
+//! Helmira CLAP instrument. Osc1/2 with Helm-style unison, sub, white noise, and oscillator feedback per voice; not Helm-identical.
 
 use std::sync::Arc;
 
@@ -151,6 +151,55 @@ pub struct HelmiraParams {
         unit = "st"
     )]
     pub osc_feedback_tune: FloatParam,
+
+    #[param(
+        id = 22,
+        name = "Osc 1 Uni Voices",
+        range = "linear(1, 15)",
+        default = 1.0
+    )]
+    pub osc_1_unison_voices: FloatParam,
+
+    // AURA has no cents unit; raw values are cents and README documents the scale.
+    #[param(
+        id = 23,
+        name = "Osc 1 Uni Detune",
+        range = "linear(0, 100)",
+        default = 10.0
+    )]
+    pub osc_1_unison_detune: FloatParam,
+
+    #[param(
+        id = 24,
+        name = "Osc 1 Harmonize",
+        range = "linear(0, 1)",
+        default = 0.0
+    )]
+    pub unison_1_harmonize: FloatParam,
+
+    #[param(
+        id = 25,
+        name = "Osc 2 Uni Voices",
+        range = "linear(1, 15)",
+        default = 1.0
+    )]
+    pub osc_2_unison_voices: FloatParam,
+
+    #[param(
+        id = 26,
+        name = "Osc 2 Uni Detune",
+        range = "linear(0, 100)",
+        default = 10.0
+    )]
+    pub osc_2_unison_detune: FloatParam,
+
+    #[param(
+        id = 27,
+        name = "Osc 2 Harmonize",
+        range = "linear(0, 1)",
+        default = 0.0
+    )]
+    pub unison_2_harmonize: FloatParam,
 }
 
 pub struct Helmira;
@@ -292,6 +341,38 @@ mod tests {
             assert_eq!(info(id).range.min(), min);
             assert_eq!(info(id).range.max(), max);
         }
+    }
+
+    #[test]
+    fn unison_params_match_helm_defaults() {
+        let params = HelmiraParams::default();
+        for (id, default) in [
+            (22, 1.0),
+            (23, 10.0),
+            (24, 0.0),
+            (25, 1.0),
+            (26, 10.0),
+            (27, 0.0),
+        ] {
+            assert_eq!(params.get_plain(id), Some(default));
+        }
+
+        let infos = params.param_infos();
+        let info = |id: u32| *infos.iter().find(|info| info.id == id).unwrap();
+        for (id, name, min, max) in [
+            (22, "Osc 1 Uni Voices", 1.0, 15.0),
+            (23, "Osc 1 Uni Detune", 0.0, 100.0),
+            (24, "Osc 1 Harmonize", 0.0, 1.0),
+            (25, "Osc 2 Uni Voices", 1.0, 15.0),
+            (26, "Osc 2 Uni Detune", 0.0, 100.0),
+            (27, "Osc 2 Harmonize", 0.0, 1.0),
+        ] {
+            assert_eq!(info(id).name, name);
+            assert_eq!(info(id).range.min(), min);
+            assert_eq!(info(id).range.max(), max);
+        }
+        assert_eq!(info(23).unit, ParamUnit::None);
+        assert_eq!(info(26).unit, ParamUnit::None);
     }
 
     #[test]
@@ -688,6 +769,233 @@ mod tests {
             assert!(feedback.iter().all(|sample| sample.is_finite()));
             assert!(dry.iter().zip(&feedback).any(|(a, b)| (a - b).abs() > 1e-6));
         }
+    }
+
+    #[test]
+    fn unison_voices_one_matches_dry() {
+        let render = |explicit_one: bool| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(9, 0.0);
+            params.set_plain(13, 0.0);
+            if explicit_one {
+                params.set_plain(22, 1.0);
+                params.set_plain(25, 1.0);
+            }
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 69, 1.0));
+            render_block(&mut state, &params, notes, 64, 48_000.0).0
+        };
+
+        assert_eq!(render(false), render(true));
+    }
+
+    #[test]
+    fn unison_three_voices_changes_osc1() {
+        let render = |voices: f64| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(1, 1.0);
+            params.set_plain(10, 0.0);
+            params.set_plain(9, 0.0);
+            params.set_plain(13, 0.0);
+            params.set_plain(23, 0.0);
+            params.set_plain(22, voices);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 69, 1.0));
+            render_block(&mut state, &params, notes, 256, 48_000.0).0
+        };
+
+        let one = render(1.0);
+        let three = render(3.0);
+        assert!(one.iter().chain(&three).all(|sample| sample.is_finite()));
+        assert!(one.iter().zip(&three).any(|(a, b)| (a - b).abs() > 1e-6));
+    }
+
+    #[test]
+    fn unison_detune_changes_beating() {
+        let render = |detune: f64| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(10, 0.0);
+            params.set_plain(9, 0.0);
+            params.set_plain(13, 0.0);
+            params.set_plain(22, 5.0);
+            params.set_plain(23, detune);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 60, 1.0));
+            render_block(&mut state, &params, notes, 256, 48_000.0).0
+        };
+
+        let centered = render(0.0);
+        let detuned = render(100.0);
+        assert!(
+            centered
+                .iter()
+                .chain(&detuned)
+                .all(|sample| sample.is_finite())
+        );
+        assert!(
+            centered
+                .iter()
+                .zip(&detuned)
+                .any(|(a, b)| (a - b).abs() > 1e-6)
+        );
+    }
+
+    #[test]
+    fn unison_harmonize_changes_osc1() {
+        let render = |harmonize: f64| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(10, 0.0);
+            params.set_plain(9, 0.0);
+            params.set_plain(13, 0.0);
+            params.set_plain(22, 5.0);
+            params.set_plain(23, 10.0);
+            params.set_plain(24, harmonize);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 60, 1.0));
+            render_block(&mut state, &params, notes, 256, 48_000.0).0
+        };
+
+        let detuned = render(0.0);
+        let harmonized = render(1.0);
+        assert!(
+            detuned
+                .iter()
+                .chain(&harmonized)
+                .all(|sample| sample.is_finite())
+        );
+        assert!(
+            detuned
+                .iter()
+                .zip(&harmonized)
+                .any(|(a, b)| (a - b).abs() > 1e-6)
+        );
+    }
+
+    #[test]
+    fn unison_osc1_harmonize_high_note_drops_invalid_extras() {
+        let render = |prime_with_low_note: bool| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(1, 1.0);
+            params.set_plain(10, 0.0);
+            params.set_plain(9, 0.0);
+            params.set_plain(13, 0.0);
+            params.set_plain(22, 15.0);
+            params.set_plain(23, 0.0);
+            params.set_plain(24, 1.0);
+            let mut state = Helmira::init(&params, 48_000.0);
+            if prime_with_low_note {
+                let mut low = NoteBuffer::new();
+                low.push(NoteEvent::on(0, 1, 60, 1.0));
+                render_block(&mut state, &params, low, 256, 48_000.0);
+            }
+            let mut high = NoteBuffer::new();
+            high.push(NoteEvent::on(0, 1, 93, 1.0));
+            render_block(&mut state, &params, high, 256, 48_000.0).0
+        };
+
+        let fresh = render(false);
+        let retriggered = render(true);
+        assert!(
+            fresh
+                .iter()
+                .chain(&retriggered)
+                .all(|sample| sample.is_finite())
+        );
+        assert!(
+            fresh
+                .iter()
+                .zip(&retriggered)
+                .all(|(a, b)| (a - b).abs() < 1e-6)
+        );
+    }
+
+    #[test]
+    fn unison_osc2_harmonize_high_note_drops_invalid_extras() {
+        let render = |prime_with_low_note: bool| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(1, 1.0);
+            params.set_plain(6, 0.0);
+            params.set_plain(9, 0.0);
+            params.set_plain(13, 0.0);
+            params.set_plain(25, 15.0);
+            params.set_plain(26, 0.0);
+            params.set_plain(27, 1.0);
+            let mut state = Helmira::init(&params, 48_000.0);
+            if prime_with_low_note {
+                let mut low = NoteBuffer::new();
+                low.push(NoteEvent::on(0, 1, 60, 1.0));
+                render_block(&mut state, &params, low, 256, 48_000.0);
+            }
+            let mut high = NoteBuffer::new();
+            high.push(NoteEvent::on(0, 1, 93, 1.0));
+            render_block(&mut state, &params, high, 256, 48_000.0).0
+        };
+
+        let fresh = render(false);
+        let retriggered = render(true);
+        assert!(
+            fresh
+                .iter()
+                .chain(&retriggered)
+                .all(|sample| sample.is_finite())
+        );
+        assert!(
+            fresh
+                .iter()
+                .zip(&retriggered)
+                .all(|(a, b)| (a - b).abs() < 1e-6)
+        );
+    }
+
+    #[test]
+    fn unison_osc2_voices_change_when_osc1_muted() {
+        let render = |voices: f64| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(6, 0.0);
+            params.set_plain(9, 0.0);
+            params.set_plain(13, 0.0);
+            params.set_plain(26, 0.0);
+            params.set_plain(25, voices);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 69, 1.0));
+            render_block(&mut state, &params, notes, 256, 48_000.0).0
+        };
+
+        let one = render(1.0);
+        let seven = render(7.0);
+        assert!(one.iter().chain(&seven).all(|sample| sample.is_finite()));
+        assert!(one.iter().zip(&seven).any(|(a, b)| (a - b).abs() > 1e-6));
+    }
+
+    #[test]
+    fn unison_stays_finite_at_max() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(9, 0.0);
+        params.set_plain(13, 0.0);
+        params.set_plain(22, 15.0);
+        params.set_plain(23, 100.0);
+        params.set_plain(24, 1.0);
+        params.set_plain(25, 15.0);
+        params.set_plain(26, 100.0);
+        params.set_plain(27, 1.0);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 69, 1.0));
+        let (left, right, _) = render_block(&mut state, &params, notes, 64, 48_000.0);
+        assert!(left.iter().chain(&right).all(|sample| sample.is_finite()));
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! 32-voice polyphonic pool: four AURA oscillators + ADSR.
+//! 32-voice polyphonic pool: AURA oscillators, Helm-style unison, feedback, and ADSR.
 
 use aura::dsp::envelope::Adsr;
 use aura::dsp::oscillator::{Oscillator, Waveform};
@@ -8,6 +8,7 @@ use aura::prelude::*;
 use crate::HelmiraParams;
 
 const MAX_VOICES: usize = 32;
+const MAX_UNISON: usize = 15;
 const FEEDBACK_DELAY_LEN: usize = 8192;
 const MAX_FEEDBACK_SAMPLES: f32 = 8000.0;
 const FALLBACK_SR: f32 = 44_100.0;
@@ -73,6 +74,8 @@ impl FeedbackDelay {
 struct Voice {
     osc1: Oscillator,
     osc2: Oscillator,
+    osc1_extra: [Oscillator; MAX_UNISON - 1],
+    osc2_extra: [Oscillator; MAX_UNISON - 1],
     xmod1: f32,
     xmod2: f32,
     feedback: FeedbackDelay,
@@ -94,6 +97,8 @@ impl Voice {
         Self {
             osc1: make_osc(sample_rate),
             osc2: make_osc(sample_rate),
+            osc1_extra: std::array::from_fn(|_| make_osc(sample_rate)),
+            osc2_extra: std::array::from_fn(|_| make_osc(sample_rate)),
             xmod1: 0.0,
             xmod2: 0.0,
             feedback: FeedbackDelay::new(),
@@ -129,13 +134,9 @@ fn make_noise(sample_rate: f32) -> Oscillator {
 }
 
 fn cross_sample(osc: &mut Oscillator, offset: f32) -> f32 {
-    // shortcut: AURA PolyBLEP and triangle integrator see the lookup jump; upgrade when lookup-without-advance exists.
-    let p = osc.phase();
-    let dt = osc.phase_increment();
-    let off = if offset.is_finite() { offset } else { 0.0 };
-    osc.set_phase(p + off);
-    let sample = osc.next_sample();
-    osc.set_phase(p + dt);
+    // Peek at modulated phase, then advance unmodulated (AURA 0.14.3 sample_offset).
+    let sample = osc.sample_offset(offset);
+    let _ = osc.next_sample();
     sample
 }
 
@@ -259,10 +260,68 @@ fn feedback_period(sr: f32, key: i16, expr_tuning: f32, transpose: f32, tune: f3
     }
 }
 
+fn unison_voice_count(raw: f32) -> usize {
+    if !raw.is_finite() {
+        return 1;
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    let rounded = raw.round() as i32;
+    usize::try_from(rounded.clamp(1, MAX_UNISON as i32)).unwrap_or(1)
+}
+
+fn unison_harmonize(raw: f32) -> bool {
+    raw.is_finite() && raw.round() >= 1.0
+}
+
+fn unison_detune_cents(raw: f32) -> f32 {
+    if raw.is_finite() {
+        raw.clamp(0.0, 100.0)
+    } else {
+        0.0
+    }
+}
+
+fn unison_ratio(v: usize, voices: usize, detune_cents: f32, harmonize: bool) -> f32 {
+    if v == 0 {
+        return 1.0;
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    let amount = detune_cents * v.div_ceil(2) as f32 / voices.div_ceil(2) as f32;
+    let amount = if v % 2 == 1 { -amount } else { amount };
+    let harmonic = if harmonize { v as f32 } else { 0.0 };
+    harmonic + 2.0_f32.powf(amount / 1200.0)
+}
+
+fn unison_scale(voices: usize) -> f32 {
+    let denominator = u16::try_from((voices / 2) + 1).unwrap_or(1);
+    1.0 / f32::from(denominator).sqrt()
+}
+
 fn apply_voice_wave(voice: &mut Voice, params: &HelmiraParams, sr: f32) {
     apply_osc_wave(&mut voice.osc1, sr, params.osc_1_waveform.value());
     apply_osc_wave(&mut voice.osc2, sr, params.osc_2_waveform.value());
     apply_osc_wave(&mut voice.sub, sr, params.sub_waveform.value());
+}
+
+fn apply_unison_extras(
+    extras: &mut [Oscillator; MAX_UNISON - 1],
+    base: &Oscillator,
+    sample_rate: f32,
+    waveform: f32,
+    voices: usize,
+    detune_cents: f32,
+    harmonize: bool,
+) -> [bool; MAX_UNISON - 1] {
+    // shortcut: AURA UnisonOscillator caps at 8 and uses 1/N without Helm harmonize or Cross-Mod; upgrade only if those semantics land.
+    let mut audible = [false; MAX_UNISON - 1];
+    for (index, osc) in extras.iter_mut().take(voices.saturating_sub(1)).enumerate() {
+        let v = index + 1;
+        apply_osc_wave(osc, sample_rate, waveform);
+        audible[index] = osc
+            .set_frequency(base.frequency() * unison_ratio(v, voices, detune_cents, harmonize))
+            .is_ok();
+    }
+    audible
 }
 
 fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id: i32, key: i16) {
@@ -276,6 +335,10 @@ fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id
     apply_voice_hz(voice, params);
     voice.osc1.reset_phase();
     voice.osc2.reset_phase();
+    // shortcut: Helm randomizes extra phases; phase 0 is deterministic, upgrade if unison sounds too coherent.
+    for osc in voice.osc1_extra.iter_mut().chain(&mut voice.osc2_extra) {
+        osc.reset_phase();
+    }
     voice.xmod1 = 0.0;
     voice.xmod2 = 0.0;
     voice.feedback.clear();
@@ -378,6 +441,8 @@ impl DspState {
         for voice in &mut self.voices {
             voice.osc1 = make_osc(sr);
             voice.osc2 = make_osc(sr);
+            voice.osc1_extra = std::array::from_fn(|_| make_osc(sr));
+            voice.osc2_extra = std::array::from_fn(|_| make_osc(sr));
             voice.xmod1 = 0.0;
             voice.xmod2 = 0.0;
             voice.feedback.clear();
@@ -434,6 +499,32 @@ impl DspState {
             let gain2 = osc_gain(params.osc_2_volume.value());
             let gain_sub = osc_gain(params.sub_volume.value());
             let gain_noise = osc_gain(params.noise_volume.value());
+            let unison_voices1 = unison_voice_count(params.osc_1_unison_voices.value());
+            let unison_voices2 = unison_voice_count(params.osc_2_unison_voices.value());
+            let detune1 = unison_detune_cents(params.osc_1_unison_detune.value());
+            let detune2 = unison_detune_cents(params.osc_2_unison_detune.value());
+            let harmonize1 = unison_harmonize(params.unison_1_harmonize.value());
+            let harmonize2 = unison_harmonize(params.unison_2_harmonize.value());
+            let audible1 = apply_unison_extras(
+                &mut voice.osc1_extra,
+                &voice.osc1,
+                sr,
+                params.osc_1_waveform.value(),
+                unison_voices1,
+                detune1,
+                harmonize1,
+            );
+            let audible2 = apply_unison_extras(
+                &mut voice.osc2_extra,
+                &voice.osc2,
+                sr,
+                params.osc_2_waveform.value(),
+                unison_voices2,
+                detune2,
+                harmonize2,
+            );
+            let unison_scale1 = unison_scale(unison_voices1);
+            let unison_scale2 = unison_scale(unison_voices2);
             let feedback_amount = params.osc_feedback_amount.value();
             let feedback_period = feedback_period(
                 sr,
@@ -446,7 +537,8 @@ impl DspState {
                 let x1 = voice.xmod1;
                 let x2 = voice.xmod2;
                 let amount = params.cross_modulation.value();
-                let (s1, s2) = if !amount.is_finite() || amount <= 0.0 {
+                let mod_active = amount.is_finite() && amount > 0.0;
+                let (mut s1, mut s2) = if !mod_active {
                     voice.xmod1 = 0.0;
                     voice.xmod2 = 0.0;
                     (voice.osc1.next_sample(), voice.osc2.next_sample())
@@ -460,6 +552,44 @@ impl DspState {
                     voice.xmod2 = next_xmod(p2 + x1, amount);
                     (s1, s2)
                 };
+                for (osc, &audible) in voice
+                    .osc1_extra
+                    .iter_mut()
+                    .zip(&audible1)
+                    .take(unison_voices1.saturating_sub(1))
+                {
+                    if !audible {
+                        continue;
+                    }
+                    let sample = if mod_active {
+                        cross_sample(osc, x2)
+                    } else {
+                        osc.next_sample()
+                    };
+                    if sample.is_finite() {
+                        s1 += sample;
+                    }
+                }
+                for (osc, &audible) in voice
+                    .osc2_extra
+                    .iter_mut()
+                    .zip(&audible2)
+                    .take(unison_voices2.saturating_sub(1))
+                {
+                    if !audible {
+                        continue;
+                    }
+                    let sample = if mod_active {
+                        cross_sample(osc, x1)
+                    } else {
+                        osc.next_sample()
+                    };
+                    if sample.is_finite() {
+                        s2 += sample;
+                    }
+                }
+                s1 *= unison_scale1;
+                s2 *= unison_scale2;
                 let mix = s1 * gain1
                     + s2 * gain2
                     + voice.sub.next_sample() * gain_sub
@@ -546,4 +676,41 @@ fn apply_notes(
         apply_event(state, params, ev);
     }
     t0
+}
+
+#[cfg(test)]
+mod unison_formula_tests {
+    use super::{unison_ratio, unison_scale, unison_voice_count};
+
+    #[test]
+    fn scale_matches_helm_integer_half() {
+        assert_eq!(unison_scale(1), 1.0);
+        assert!((unison_scale(2) - 1.0 / 2f32.sqrt()).abs() < 1e-6);
+        assert!((unison_scale(3) - 1.0 / 2f32.sqrt()).abs() < 1e-6);
+        assert!((unison_scale(15) - 1.0 / 8f32.sqrt()).abs() < 1e-6);
+    }
+
+    #[test]
+    fn ratio_center_and_integer_div_detune() {
+        assert_eq!(unison_ratio(0, 5, 100.0, false), 1.0);
+        // C: amount = (100 * ((1+1)/2)) / ((5+1)/2) = 100/3, odd v → negative
+        let amount = -100.0_f32 / 3.0;
+        let expected = 2.0_f32.powf(amount / 1200.0);
+        assert!((unison_ratio(1, 5, 100.0, false) - expected).abs() < 1e-6);
+        // even v keeps positive amount: (100*((2+1)/2))/((5+1)/2)=100/3
+        let expected_even = 2.0_f32.powf((100.0 / 3.0) / 1200.0);
+        assert!((unison_ratio(2, 5, 100.0, false) - expected_even).abs() < 1e-6);
+        // harmonize adds integer harmonic v on top of cents ratio (v=2 → +2)
+        let with_harm = 2.0 + expected_even;
+        assert!((unison_ratio(2, 5, 100.0, true) - with_harm).abs() < 1e-6);
+    }
+
+    #[test]
+    fn voice_count_clamps_and_non_finite() {
+        assert_eq!(unison_voice_count(f32::NAN), 1);
+        assert_eq!(unison_voice_count(0.0), 1);
+        assert_eq!(unison_voice_count(15.4), 15);
+        assert_eq!(unison_voice_count(16.0), 15);
+        assert_eq!(unison_voice_count(7.6), 8);
+    }
 }
