@@ -12,7 +12,8 @@ const FALLBACK_SR: f32 = 44_100.0;
 const FALLBACK_HZ: f32 = 440.0;
 
 struct Voice {
-    osc: Oscillator,
+    osc1: Oscillator,
+    osc2: Oscillator,
     env: Adsr,
     note_id: i32,
     key: i16,
@@ -27,7 +28,8 @@ struct Voice {
 impl Voice {
     fn new(sample_rate: f32) -> Self {
         Self {
-            osc: make_osc(sample_rate),
+            osc1: make_osc(sample_rate),
+            osc2: make_osc(sample_rate),
             env: make_env(sample_rate),
             note_id: -1,
             key: 0,
@@ -50,6 +52,11 @@ impl Voice {
 
 fn make_osc(sample_rate: f32) -> Oscillator {
     Oscillator::from_host(Waveform::Saw, FALLBACK_HZ, sample_rate)
+}
+
+fn osc_gain(stored: f32) -> f32 {
+    let x = stored.clamp(0.0, 1.0);
+    x * x
 }
 
 fn make_env(sample_rate: f32) -> Adsr {
@@ -91,7 +98,9 @@ fn apply_voice_hz(voice: &mut Voice) {
     if !voice.tuning.is_finite() {
         voice.tuning = 0.0;
     }
-    let _ = voice.osc.set_frequency(hz * 2f32.powf(voice.tuning / 12.0));
+    let hz = hz * 2f32.powf(voice.tuning / 12.0);
+    let _ = voice.osc1.set_frequency(hz);
+    let _ = voice.osc2.set_frequency(hz);
 }
 
 fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id: i32, key: i16) {
@@ -102,7 +111,8 @@ fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id
     voice.assigned = true;
     voice.gated = true;
     apply_voice_hz(voice);
-    voice.osc.reset_phase();
+    voice.osc1.reset_phase();
+    voice.osc2.reset_phase();
     apply_amp(params, &mut voice.env);
     voice.env.gate_on();
 }
@@ -198,7 +208,8 @@ impl DspState {
         let sr = sanitize_sr(sample_rate);
         self.sr = sr;
         for voice in &mut self.voices {
-            voice.osc = make_osc(sr);
+            voice.osc1 = make_osc(sr);
+            voice.osc2 = make_osc(sr);
             voice.env = make_env(sr);
             voice.note_id = -1;
             voice.key = 0;
@@ -244,9 +255,10 @@ impl DspState {
             }
             apply_amp(params, &mut voice.env);
             for sample_index in from..to {
-                let env_val = voice.env.next_value();
-                let mono = voice.osc.next_sample()
-                    * env_val
+                let mix = voice.osc1.next_sample() * osc_gain(params.osc_1_volume.value())
+                    + voice.osc2.next_sample() * osc_gain(params.osc_2_volume.value());
+                let mono = mix
+                    * voice.env.next_value()
                     * master
                     * voice.volume.clamp(0.0, 4.0)
                     * voice.pressure.clamp(0.0, 1.0);

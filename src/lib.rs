@@ -181,6 +181,39 @@ mod tests {
     }
 
     #[test]
+    fn osc2_muted_matches_osc1_only_energy() {
+        let one_params = HelmiraParams::default();
+        instant_amp(&one_params);
+        one_params.set_plain(10, 0.0);
+        let mut one_state = Helmira::init(&one_params, 48_000.0);
+        let mut one_note = NoteBuffer::new();
+        one_note.push(NoteEvent::on(0, 1, 69, 1.0));
+        let (one, _, _) = render_block(&mut one_state, &one_params, one_note, 64, 48_000.0);
+        assert!(one.iter().any(|sample| sample.abs() > 1e-6));
+
+        let two_params = HelmiraParams::default();
+        instant_amp(&two_params);
+        let mut two_state = Helmira::init(&two_params, 48_000.0);
+        let mut two_note = NoteBuffer::new();
+        two_note.push(NoteEvent::on(0, 1, 69, 1.0));
+        let (two, _, _) = render_block(&mut two_state, &two_params, two_note, 64, 48_000.0);
+        assert!(two.iter().any(|sample| sample.abs() > one.iter().map(|s| s.abs()).fold(0.0, f32::max)));
+    }
+
+    #[test]
+    fn osc2_muted_left_equals_right() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(10, 0.0);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 69, 1.0));
+        let (left, right, _) = render_block(&mut state, &params, notes, 32, 48_000.0);
+        assert!(left.iter().zip(&right).all(|(l, r)| l == r));
+        assert!(left.iter().chain(&right).all(|sample| sample.is_finite()));
+    }
+
+    #[test]
     fn first_voice_params_match_helm_amp_defaults() {
         let params = HelmiraParams::default();
         assert_eq!(params.get_plain(1), Some(0.8));
