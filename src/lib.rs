@@ -61,8 +61,8 @@ impl PluginLogic for Helmira {
         info.category = PluginCategory::Instrument;
         info.accepts_midi_in = true;
         info.midi_input_dialect = aura::MidiDialect::Clap;
-        info.voice_count = 1;
-        info.voice_capacity = 1;
+        info.voice_count = 32;
+        info.voice_capacity = 32;
         info
     }
 
@@ -309,6 +309,63 @@ mod tests {
         assert_eq!(ends.len(), 1);
         assert_eq!(ends[0].note_id, 7);
         assert_eq!(ends[0].key, 64);
+    }
+
+    // ===== Task 1: 32 Voice Pool =====
+
+    #[test]
+    fn plugin_reports_32_voice_capacity() {
+        let info = Helmira::info();
+        assert_eq!(info.voice_count, 32);
+        assert_eq!(info.voice_capacity, 32);
+    }
+
+    #[test]
+    fn two_note_ids_same_key_mix_independently() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 69, 1.0));
+        notes.push(NoteEvent::on(0, 2, 69, 1.0));
+        let (left, right, _) = render_block(&mut state, &params, notes, 32, 48_000.0);
+        assert!(left.iter().zip(right.iter()).all(|(l, r)| l == r));
+        assert!(left.iter().chain(right.iter()).all(|s| s.is_finite()));
+        assert!(left.iter().any(|s| s.abs() > 1e-6));
+        let mut state_one = Helmira::init(&params, 48_000.0);
+        let mut notes_one = NoteBuffer::new();
+        notes_one.push(NoteEvent::on(0, 1, 69, 1.0));
+        let (left_one, _right_one, _) = render_block(&mut state_one, &params, notes_one, 32, 48_000.0);
+        assert!(left.iter().zip(left_one.iter()).any(|(two, one)| (two - one).abs() > 1e-6));
+        let mut state_off1 = state;
+        let mut notes_off1 = NoteBuffer::new();
+        notes_off1.push(NoteEvent::off(0, 1, 69, 0.0));
+        let (left_off1, _right_off1, _) = render_block(&mut state_off1, &params, notes_off1, 32, 48_000.0);
+        assert!(left_off1.iter().any(|s| s.abs() > 1e-6));
+        let mut notes_off2 = NoteBuffer::new();
+        notes_off2.push(NoteEvent::off(0, 2, 69, 0.0));
+        let (left_final, right_final, _) = render_block(&mut state_off1, &params, notes_off2, 32, 48_000.0);
+        assert!(left_final.iter().chain(right_final.iter()).all(|s| *s == 0.0));
+    }
+
+    #[test]
+    fn second_note_is_silent_before_its_offset() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        let mut state_single = Helmira::init(&params, 48_000.0);
+        let mut notes_single = NoteBuffer::new();
+        notes_single.push(NoteEvent::on(0, 1, 60, 1.0));
+        let (left_single, right_single, _) = render_block(&mut state_single, &params, notes_single, 32, 48_000.0);
+        let mut state_two = Helmira::init(&params, 48_000.0);
+        let mut notes_two = NoteBuffer::new();
+        notes_two.push(NoteEvent::on(0, 1, 60, 1.0));
+        notes_two.push(NoteEvent::on(7, 2, 64, 1.0));
+        let (left_two, right_two, _) = render_block(&mut state_two, &params, notes_two, 32, 48_000.0);
+        for i in 0..7 {
+            assert!((left_single[i] - left_two[i]).abs() < 1e-6);
+            assert!((right_single[i] - right_two[i]).abs() < 1e-6);
+        }
+        assert!(left_single[7..].iter().zip(left_two[7..].iter()).any(|(s, t)| (s - t).abs() > 1e-6));
     }
 }
 
