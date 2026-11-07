@@ -11,8 +11,7 @@ const MAX_VOICES: usize = 32;
 const FALLBACK_SR: f32 = 44_100.0;
 const FALLBACK_HZ: f32 = 440.0;
 
-/// A single voice in the polyphonic pool.
-pub struct Voice {
+struct Voice {
     osc: Oscillator,
     env: Adsr,
     note_id: i32,
@@ -277,14 +276,6 @@ impl DspState {
                     voice.assigned = false;
                     voice.gated = false;
                     break;
-                }
-            }
-        }
-        if outs > 2 {
-            for channel in 2..outs {
-                for sample_index in from..to {
-                    buffer.output(channel)[sample_index] =
-                        buffer.output(0)[sample_index] + buffer.output(1)[sample_index];
                 }
             }
         }
