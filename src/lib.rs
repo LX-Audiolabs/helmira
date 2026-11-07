@@ -335,17 +335,29 @@ mod tests {
         let mut state_one = Helmira::init(&params, 48_000.0);
         let mut notes_one = NoteBuffer::new();
         notes_one.push(NoteEvent::on(0, 1, 69, 1.0));
-        let (left_one, _right_one, _) = render_block(&mut state_one, &params, notes_one, 32, 48_000.0);
-        assert!(left.iter().zip(left_one.iter()).any(|(two, one)| (two - one).abs() > 1e-6));
+        let (left_one, _right_one, _) =
+            render_block(&mut state_one, &params, notes_one, 32, 48_000.0);
+        assert!(
+            left.iter()
+                .zip(left_one.iter())
+                .any(|(two, one)| (two - one).abs() > 1e-6)
+        );
         let mut state_off1 = state;
         let mut notes_off1 = NoteBuffer::new();
         notes_off1.push(NoteEvent::off(0, 1, 69, 0.0));
-        let (left_off1, _right_off1, _) = render_block(&mut state_off1, &params, notes_off1, 32, 48_000.0);
+        let (left_off1, _right_off1, _) =
+            render_block(&mut state_off1, &params, notes_off1, 32, 48_000.0);
         assert!(left_off1.iter().any(|s| s.abs() > 1e-6));
         let mut notes_off2 = NoteBuffer::new();
         notes_off2.push(NoteEvent::off(0, 2, 69, 0.0));
-        let (left_final, right_final, _) = render_block(&mut state_off1, &params, notes_off2, 32, 48_000.0);
-        assert!(left_final.iter().chain(right_final.iter()).all(|s| *s == 0.0));
+        let (left_final, right_final, _) =
+            render_block(&mut state_off1, &params, notes_off2, 32, 48_000.0);
+        assert!(
+            left_final
+                .iter()
+                .chain(right_final.iter())
+                .all(|s| *s == 0.0)
+        );
     }
 
     #[test]
@@ -355,17 +367,24 @@ mod tests {
         let mut state_single = Helmira::init(&params, 48_000.0);
         let mut notes_single = NoteBuffer::new();
         notes_single.push(NoteEvent::on(0, 1, 60, 1.0));
-        let (left_single, right_single, _) = render_block(&mut state_single, &params, notes_single, 32, 48_000.0);
+        let (left_single, right_single, _) =
+            render_block(&mut state_single, &params, notes_single, 32, 48_000.0);
         let mut state_two = Helmira::init(&params, 48_000.0);
         let mut notes_two = NoteBuffer::new();
         notes_two.push(NoteEvent::on(0, 1, 60, 1.0));
         notes_two.push(NoteEvent::on(7, 2, 64, 1.0));
-        let (left_two, right_two, _) = render_block(&mut state_two, &params, notes_two, 32, 48_000.0);
+        let (left_two, right_two, _) =
+            render_block(&mut state_two, &params, notes_two, 32, 48_000.0);
         for i in 0..7 {
             assert!((left_single[i] - left_two[i]).abs() < 1e-6);
             assert!((right_single[i] - right_two[i]).abs() < 1e-6);
         }
-        assert!(left_single[7..].iter().zip(left_two[7..].iter()).any(|(s, t)| (s - t).abs() > 1e-6));
+        assert!(
+            left_single[7..]
+                .iter()
+                .zip(left_two[7..].iter())
+                .any(|(s, t)| (s - t).abs() > 1e-6)
+        );
     }
 
     // ===== Task 2: Steal und freie Slots =====
@@ -384,7 +403,10 @@ mod tests {
         assert!(left[..8].iter().any(|s| s.abs() > 1e-6));
         assert!(left[8..].iter().any(|s| s.abs() > 1e-6));
         assert!(left.iter().chain(right.iter()).all(|s| s.is_finite()));
-        let ends: Vec<_> = notes_out.iter().filter(|ev| matches!(ev.kind, NoteEventKind::End)).collect();
+        let ends: Vec<_> = notes_out
+            .iter()
+            .filter(|ev| matches!(ev.kind, NoteEventKind::End))
+            .collect();
         assert_eq!(ends.len(), 1);
         assert_eq!(ends[0].note_id, 1);
         assert_eq!(ends[0].key, 48);
@@ -407,7 +429,10 @@ mod tests {
         notes.push(NoteEvent::on(4, 33, 90, 1.0));
         let (left, _right, notes_out) = render_block(&mut state, &params, notes, 16, 48_000.0);
         assert!(left.iter().any(|s| s.abs() > 1e-6));
-        let ends: Vec<_> = notes_out.iter().filter(|ev| matches!(ev.kind, NoteEventKind::End)).collect();
+        let ends: Vec<_> = notes_out
+            .iter()
+            .filter(|ev| matches!(ev.kind, NoteEventKind::End))
+            .collect();
         assert_eq!(ends.len(), 1);
         assert_eq!(ends[0].note_id, 1);
         assert_eq!(ends[0].key, 48);
@@ -424,13 +449,19 @@ mod tests {
             notes1.push(NoteEvent::off(4, i + 1, (48 + i) as i16, 0.0));
         }
         let (_, _, notes_out1) = render_block(&mut state, &params, notes1, 16, 48_000.0);
-        let ends1: Vec<_> = notes_out1.iter().filter(|ev| matches!(ev.kind, NoteEventKind::End)).collect();
+        let ends1: Vec<_> = notes_out1
+            .iter()
+            .filter(|ev| matches!(ev.kind, NoteEventKind::End))
+            .collect();
         assert_eq!(ends1.len(), 32);
         let mut notes2 = NoteBuffer::new();
         notes2.push(NoteEvent::on(0, 99, 60, 1.0));
         let (left, _right, notes_out2) = render_block(&mut state, &params, notes2, 16, 48_000.0);
         assert!(left.iter().any(|s| s.abs() > 1e-6));
-        let ends2: Vec<_> = notes_out2.iter().filter(|ev| matches!(ev.kind, NoteEventKind::End)).collect();
+        let ends2: Vec<_> = notes_out2
+            .iter()
+            .filter(|ev| matches!(ev.kind, NoteEventKind::End))
+            .collect();
         assert_eq!(ends2.len(), 0);
     }
 
@@ -461,7 +492,10 @@ mod tests {
         notes.push(NoteEvent::on(0, 7, 60, 1.0));
         notes.push(NoteEvent::on(8, 7, 72, 1.0));
         let (left, right, notes_out) = render_block(&mut state, &params, notes, 16, 48_000.0);
-        let ends: Vec<_> = notes_out.iter().filter(|ev| matches!(ev.kind, NoteEventKind::End)).collect();
+        let ends: Vec<_> = notes_out
+            .iter()
+            .filter(|ev| matches!(ev.kind, NoteEventKind::End))
+            .collect();
         assert_eq!(ends.len(), 0);
         let mut state_60 = Helmira::init(&params, 48_000.0);
         let mut notes_60 = NoteBuffer::new();
@@ -471,7 +505,12 @@ mod tests {
             assert!((left[i] - left_60[i]).abs() < 1e-6);
             assert!((right[i] - right_60[i]).abs() < 1e-6);
         }
-        assert!(left[8..].iter().zip(left_60[8..].iter()).any(|(a, b)| (a - b).abs() > 1e-6));
+        assert!(
+            left[8..]
+                .iter()
+                .zip(left_60[8..].iter())
+                .any(|(a, b)| (a - b).abs() > 1e-6)
+        );
     }
 
     // ===== Task 4: CLAP Note-Expressions =====
@@ -483,7 +522,8 @@ mod tests {
         let mut state_2only = Helmira::init(&params, 48_000.0);
         let mut notes_2only = NoteBuffer::new();
         notes_2only.push(NoteEvent::on(0, 2, 64, 1.0));
-        let (left_2only, _right_2only, _) = render_block(&mut state_2only, &params, notes_2only, 16, 48_000.0);
+        let (left_2only, _right_2only, _) =
+            render_block(&mut state_2only, &params, notes_2only, 16, 48_000.0);
         let mut state_muted = Helmira::init(&params, 48_000.0);
         let mut notes_mute = NoteBuffer::new();
         notes_mute.push(NoteEvent::on(0, 1, 60, 1.0));
@@ -494,11 +534,20 @@ mod tests {
             port_index: 0,
             channel: 0,
             key: 60,
-            kind: NoteEventKind::Expression { id: NoteExpression::Volume, value: 0.0 },
+            kind: NoteEventKind::Expression {
+                id: NoteExpression::Volume,
+                value: 0.0,
+            },
         });
-        let (left_muted, _right_muted, _) = render_block(&mut state_muted, &params, notes_mute, 16, 48_000.0);
+        let (left_muted, _right_muted, _) =
+            render_block(&mut state_muted, &params, notes_mute, 16, 48_000.0);
         assert!(left_muted.iter().any(|s| s.abs() > 1e-6));
-        assert!(left_muted.iter().zip(left_2only.iter()).all(|(a, b)| (a - b).abs() < 1e-4));
+        assert!(
+            left_muted
+                .iter()
+                .zip(left_2only.iter())
+                .all(|(a, b)| (a - b).abs() < 1e-4)
+        );
     }
 
     #[test]
@@ -514,19 +563,34 @@ mod tests {
             port_index: 0,
             channel: 0,
             key: 60,
-            kind: NoteEventKind::Expression { id: NoteExpression::Tuning, value: 12.0 },
+            kind: NoteEventKind::Expression {
+                id: NoteExpression::Tuning,
+                value: 12.0,
+            },
         });
-        let (left_tuning, right_tuning, _) = render_block(&mut state_tuning, &params, notes_tuning, 32, 48_000.0);
+        let (left_tuning, right_tuning, _) =
+            render_block(&mut state_tuning, &params, notes_tuning, 32, 48_000.0);
         let mut state_no_tuning = Helmira::init(&params, 48_000.0);
         let mut notes_no_tuning = NoteBuffer::new();
         notes_no_tuning.push(NoteEvent::on(0, 1, 60, 1.0));
-        let (left_no_tuning, right_no_tuning, _) = render_block(&mut state_no_tuning, &params, notes_no_tuning, 32, 48_000.0);
+        let (left_no_tuning, right_no_tuning, _) =
+            render_block(&mut state_no_tuning, &params, notes_no_tuning, 32, 48_000.0);
         for i in 0..8 {
             assert!((left_tuning[i] - left_no_tuning[i]).abs() < 1e-6);
             assert!((right_tuning[i] - right_no_tuning[i]).abs() < 1e-6);
         }
-        assert!(left_tuning[8..].iter().zip(left_no_tuning[8..].iter()).any(|(a, b)| (a - b).abs() > 1e-6));
-        assert!(left_tuning.iter().chain(right_tuning.iter()).all(|s| s.is_finite()));
+        assert!(
+            left_tuning[8..]
+                .iter()
+                .zip(left_no_tuning[8..].iter())
+                .any(|(a, b)| (a - b).abs() > 1e-6)
+        );
+        assert!(
+            left_tuning
+                .iter()
+                .chain(right_tuning.iter())
+                .all(|s| s.is_finite())
+        );
     }
 
     #[test]
@@ -543,7 +607,10 @@ mod tests {
             port_index: 0,
             channel: 0,
             key: 69,
-            kind: NoteEventKind::Expression { id: NoteExpression::Pan, value: 1.0 },
+            kind: NoteEventKind::Expression {
+                id: NoteExpression::Pan,
+                value: 1.0,
+            },
         });
         let (left, right, _) = render_block(&mut state, &params, notes, 32, 48_000.0);
         assert!(left.iter().all(|s| s.abs() < 1e-7));
@@ -568,10 +635,47 @@ mod tests {
             port_index: 0,
             channel: 0,
             key: -1,
-            kind: NoteEventKind::Expression { id: NoteExpression::Volume, value: 0.0 },
+            kind: NoteEventKind::Expression {
+                id: NoteExpression::Volume,
+                value: 0.0,
+            },
         });
-        let (left_expr, right_expr, _) = render_block(&mut state, &params, notes_expr, 16, 48_000.0);
+        let (left_expr, right_expr, _) =
+            render_block(&mut state, &params, notes_expr, 16, 48_000.0);
         assert!(left_expr.iter().chain(right_expr.iter()).all(|s| *s == 0.0));
+    }
+
+    #[test]
+    fn retrigger_starts_untuned_after_prior_tuning() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        let mut tuned = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 7, 60, 1.0));
+        notes.push(NoteEvent {
+            sample_offset: 0,
+            note_id: 7,
+            port_index: 0,
+            channel: 0,
+            key: 60,
+            kind: NoteEventKind::Expression {
+                id: NoteExpression::Tuning,
+                value: 12.0,
+            },
+        });
+        notes.push(NoteEvent::on(8, 7, 72, 1.0));
+        let (left, _, _) = render_block(&mut tuned, &params, notes, 16, 48_000.0);
+
+        let mut fresh = Helmira::init(&params, 48_000.0);
+        let mut only_72 = NoteBuffer::new();
+        only_72.push(NoteEvent::on(0, 7, 72, 1.0));
+        let (expected, _, _) = render_block(&mut fresh, &params, only_72, 8, 48_000.0);
+        assert!(
+            left[8..]
+                .iter()
+                .zip(expected.iter())
+                .all(|(a, b)| (a - b).abs() < 1e-6)
+        );
     }
 }
 
