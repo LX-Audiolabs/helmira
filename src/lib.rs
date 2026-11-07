@@ -669,15 +669,24 @@ mod tests {
 
     #[test]
     fn feedback_stays_finite_at_plus_minus_one() {
-        for amount in [1.0, -1.0] {
+        let render = |amount: f64| {
             let params = HelmiraParams::default();
             instant_amp(&params);
+            params.set_plain(1, 1.0);
+            params.set_plain(9, 0.0);
+            params.set_plain(13, 0.0);
             params.set_plain(19, amount);
             let mut state = Helmira::init(&params, 48_000.0);
             let mut notes = NoteBuffer::new();
             notes.push(NoteEvent::on(0, 1, 69, 1.0));
-            let (left, right, _) = render_block(&mut state, &params, notes, 64, 48_000.0);
-            assert!(left.iter().chain(&right).all(|sample| sample.is_finite()));
+            render_block(&mut state, &params, notes, 512, 48_000.0).0
+        };
+        let dry = render(0.0);
+
+        for amount in [1.0, -1.0] {
+            let feedback = render(amount);
+            assert!(feedback.iter().all(|sample| sample.is_finite()));
+            assert!(dry.iter().zip(&feedback).any(|(a, b)| (a - b).abs() > 1e-6));
         }
     }
 
