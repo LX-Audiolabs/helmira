@@ -8,14 +8,74 @@ use aura::prelude::*;
 use crate::HelmiraParams;
 
 const MAX_VOICES: usize = 32;
+const FEEDBACK_DELAY_LEN: usize = 8192;
+const MAX_FEEDBACK_SAMPLES: f32 = 8000.0;
 const FALLBACK_SR: f32 = 44_100.0;
 const FALLBACK_HZ: f32 = 440.0;
+
+struct FeedbackDelay {
+    buf: Box<[f32; FEEDBACK_DELAY_LEN]>,
+    offset: usize,
+}
+
+impl FeedbackDelay {
+    fn new() -> Self {
+        Self {
+            buf: Box::new([0.0; FEEDBACK_DELAY_LEN]),
+            offset: 0,
+        }
+    }
+
+    fn clear(&mut self) {
+        self.buf.fill(0.0);
+        self.offset = 0;
+    }
+
+    fn tick(&mut self, audio: f32, period: f32, amount: f32) -> f32 {
+        // shortcut: AURA CombFilter uses different get(N) indexing and clamps to ±0.999; upgrade only if it gains Helm semantics.
+        let audio = if audio.is_finite() { audio } else { 0.0 };
+        if !amount.is_finite() || amount == 0.0 {
+            self.push(audio);
+            return audio;
+        }
+
+        let amount = amount.clamp(-1.0, 1.0);
+        let past = if period.is_finite() {
+            period.clamp(1.0, MAX_FEEDBACK_SAMPLES)
+        } else {
+            1.0
+        };
+        let delayed = self.get(past);
+        let value = audio + delayed * amount;
+        let value = if value.is_finite() { value } else { 0.0 };
+        self.push(value);
+        value
+    }
+
+    fn get(&self, past: f32) -> f32 {
+        let index = (past as usize).max(1);
+        let frac = past - index as f32;
+        let from = self.get_index(index - 1);
+        let to = self.get_index(index);
+        from + (to - from) * frac
+    }
+
+    fn get_index(&self, index: usize) -> f32 {
+        self.buf[self.offset.wrapping_sub(index) & (FEEDBACK_DELAY_LEN - 1)]
+    }
+
+    fn push(&mut self, sample: f32) {
+        self.offset = (self.offset + 1) & (FEEDBACK_DELAY_LEN - 1);
+        self.buf[self.offset] = sample;
+    }
+}
 
 struct Voice {
     osc1: Oscillator,
     osc2: Oscillator,
     xmod1: f32,
     xmod2: f32,
+    feedback: FeedbackDelay,
     sub: Oscillator,
     noise: Oscillator,
     env: Adsr,
@@ -36,6 +96,7 @@ impl Voice {
             osc2: make_osc(sample_rate),
             xmod1: 0.0,
             xmod2: 0.0,
+            feedback: FeedbackDelay::new(),
             sub: make_osc(sample_rate),
             noise: make_noise(sample_rate),
             env: make_env(sample_rate),
@@ -183,6 +244,21 @@ fn apply_sub_hz(voice: &mut Voice, params: &HelmiraParams) {
     apply_osc_hz(&mut voice.sub, voice.key, voice.tuning, -24.0 + extra, 0.0);
 }
 
+fn feedback_period(sr: f32, key: i16, expr_tuning: f32, transpose: f32, tune: f32) -> f32 {
+    let key_u8 = u8::try_from(key.clamp(0, 127)).unwrap_or(69);
+    let hz = midi_note_to_freq(key_u8) * 2f32.powf((expr_tuning + transpose.round() + tune) / 12.0);
+    if !hz.is_finite() || hz <= 0.0 {
+        1.0
+    } else {
+        let period = sr / hz;
+        if period.is_finite() {
+            period.clamp(1.0, MAX_FEEDBACK_SAMPLES)
+        } else {
+            1.0
+        }
+    }
+}
+
 fn apply_voice_wave(voice: &mut Voice, params: &HelmiraParams, sr: f32) {
     apply_osc_wave(&mut voice.osc1, sr, params.osc_1_waveform.value());
     apply_osc_wave(&mut voice.osc2, sr, params.osc_2_waveform.value());
@@ -202,6 +278,7 @@ fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id
     voice.osc2.reset_phase();
     voice.xmod1 = 0.0;
     voice.xmod2 = 0.0;
+    voice.feedback.clear();
     voice.sub.reset_phase();
     voice.noise.reset_phase();
     apply_amp(params, &mut voice.env);
@@ -303,6 +380,7 @@ impl DspState {
             voice.osc2 = make_osc(sr);
             voice.xmod1 = 0.0;
             voice.xmod2 = 0.0;
+            voice.feedback.clear();
             voice.sub = make_osc(sr);
             voice.noise = make_noise(sr);
             voice.env = make_env(sr);
@@ -356,6 +434,14 @@ impl DspState {
             let gain2 = osc_gain(params.osc_2_volume.value());
             let gain_sub = osc_gain(params.sub_volume.value());
             let gain_noise = osc_gain(params.noise_volume.value());
+            let feedback_amount = params.osc_feedback_amount.value();
+            let feedback_period = feedback_period(
+                sr,
+                voice.key,
+                voice.tuning,
+                params.osc_feedback_transpose.value(),
+                params.osc_feedback_tune.value(),
+            );
             for sample_index in from..to {
                 let x1 = voice.xmod1;
                 let x2 = voice.xmod2;
@@ -378,6 +464,7 @@ impl DspState {
                     + s2 * gain2
                     + voice.sub.next_sample() * gain_sub
                     + voice.noise.next_sample() * gain_noise;
+                let mix = voice.feedback.tick(mix, feedback_period, feedback_amount);
                 let mono = mix
                     * voice.env.next_value()
                     * master
