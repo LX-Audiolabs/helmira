@@ -68,7 +68,7 @@ fn make_noise(sample_rate: f32) -> Oscillator {
 }
 
 fn cross_sample(osc: &mut Oscillator, offset: f32) -> f32 {
-    // shortcut: AURA PolyBLEP sees the lookup jump; upgrade when lookup-without-advance exists.
+    // shortcut: AURA PolyBLEP and triangle integrator see the lookup jump; upgrade when lookup-without-advance exists.
     let p = osc.phase();
     let dt = osc.phase_increment();
     let off = if offset.is_finite() { offset } else { 0.0 };

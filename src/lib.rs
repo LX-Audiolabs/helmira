@@ -468,11 +468,41 @@ mod tests {
 
         let unmodulated = render(0.0);
         let modulated = render(0.5);
-        assert!(unmodulated.iter().chain(&modulated).all(|sample| sample.is_finite()));
-        assert!(unmodulated
-            .iter()
-            .zip(&modulated)
-            .any(|(a, b)| (a - b).abs() > 1e-6));
+        assert!(
+            unmodulated
+                .iter()
+                .chain(&modulated)
+                .all(|sample| sample.is_finite())
+        );
+        assert!(
+            unmodulated
+                .iter()
+                .zip(&modulated)
+                .any(|(a, b)| (a - b).abs() > 1e-6)
+        );
+    }
+
+    #[test]
+    fn muted_osc2_transpose_still_modulates_osc1() {
+        let render = |transpose: f64| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(1, 1.0);
+            params.set_plain(10, 0.0);
+            params.set_plain(9, 0.0);
+            params.set_plain(13, 0.0);
+            params.set_plain(11, transpose);
+            params.set_plain(18, 0.5);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 60, 1.0));
+            render_block(&mut state, &params, notes, 256, 48_000.0).0
+        };
+
+        let unison = render(0.0);
+        let fifth = render(7.0);
+        assert!(unison.iter().chain(&fifth).all(|sample| sample.is_finite()));
+        assert!(unison.iter().zip(&fifth).any(|(a, b)| (a - b).abs() > 1e-6));
     }
 
     #[test]
