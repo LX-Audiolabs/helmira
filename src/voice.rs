@@ -1,6 +1,7 @@
 //! 32-voice polyphonic pool: AURA oscillators, Helm-style unison, feedback, and ADSR.
 
 use aura::dsp::envelope::Adsr;
+use aura::dsp::mod_route_table::ModRouteTable;
 use aura::dsp::oscillator::{Oscillator, Waveform};
 use aura::midi::midi_note_to_freq;
 use aura::prelude::*;
@@ -13,6 +14,19 @@ const FEEDBACK_DELAY_LEN: usize = 8192;
 const MAX_FEEDBACK_SAMPLES: f32 = 8000.0;
 const FALLBACK_SR: f32 = 44_100.0;
 const FALLBACK_HZ: f32 = 440.0;
+
+#[allow(dead_code)]
+const SRC_AMP_ENV: u16 = 0;
+#[allow(dead_code)]
+const SRC_MOD_ENV: u16 = 1;
+#[allow(dead_code)]
+const SRC_FIL_ENV: u16 = 2;
+#[allow(dead_code)]
+const DST_PITCH: u16 = 0;
+#[allow(dead_code)]
+const DST_AMP: u16 = 1;
+#[allow(dead_code)]
+const DST_FIL_CUTOFF: u16 = 2;
 
 struct FeedbackDelay {
     buf: Box<[f32; FEEDBACK_DELAY_LEN]>,
@@ -82,6 +96,8 @@ struct Voice {
     sub: Oscillator,
     noise: Oscillator,
     env: Adsr,
+    mod_env: Adsr,
+    fil_env: Adsr,
     note_id: i32,
     key: i16,
     assigned: bool,
@@ -105,6 +121,8 @@ impl Voice {
             sub: make_osc(sample_rate),
             noise: make_noise(sample_rate),
             env: make_env(sample_rate),
+            mod_env: make_env(sample_rate),
+            fil_env: make_env(sample_rate),
             note_id: -1,
             key: 0,
             assigned: false,
@@ -158,6 +176,36 @@ fn apply_amp(params: &HelmiraParams, env: &mut Adsr) {
     env.decay_time = params.amp_decay.value().max(0.0);
     env.sustain_level = params.amp_sustain.value().clamp(0.0, 1.0);
     env.release_time = params.amp_release.value().max(0.0);
+}
+
+fn apply_mod_env(params: &HelmiraParams, env: &mut Adsr) {
+    env.attack_time = finite_time(params.mod_attack.value());
+    env.decay_time = finite_time(params.mod_decay.value());
+    env.sustain_level = finite_sustain(params.mod_sustain.value());
+    env.release_time = finite_time(params.mod_release.value());
+}
+
+fn apply_fil_env(params: &HelmiraParams, env: &mut Adsr) {
+    env.attack_time = finite_time(params.fil_attack.value());
+    env.decay_time = finite_time(params.fil_decay.value());
+    env.sustain_level = finite_sustain(params.fil_sustain.value());
+    env.release_time = finite_time(params.fil_release.value());
+}
+
+fn finite_time(value: f32) -> f32 {
+    if value.is_finite() {
+        value.max(0.0)
+    } else {
+        0.0
+    }
+}
+
+fn finite_sustain(value: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
 }
 
 /// Allocate a slot: same note_id retriggers, then first free, then first ungated, then slot 0.
@@ -346,6 +394,10 @@ fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id
     voice.noise.reset_phase();
     apply_amp(params, &mut voice.env);
     voice.env.gate_on();
+    apply_mod_env(params, &mut voice.mod_env);
+    voice.mod_env.gate_on();
+    apply_fil_env(params, &mut voice.fil_env);
+    voice.fil_env.gate_on();
 }
 
 fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
@@ -365,6 +417,10 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                 if voice.assigned && ev.matches_voice(voice.note_id, voice.key) {
                     apply_amp(params, &mut voice.env);
                     voice.env.gate_off();
+                    apply_mod_env(params, &mut voice.mod_env);
+                    voice.mod_env.gate_off();
+                    apply_fil_env(params, &mut voice.fil_env);
+                    voice.fil_env.gate_off();
                     voice.gated = false;
                 }
             }
@@ -373,6 +429,8 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
             for voice in &mut state.voices {
                 if voice.assigned && ev.matches_voice(voice.note_id, voice.key) {
                     voice.env = make_env(state.sr);
+                    voice.mod_env = make_env(state.sr);
+                    voice.fil_env = make_env(state.sr);
                     voice.assigned = false;
                     voice.gated = false;
                     state.pending_ends.push(NoteEvent::end(
@@ -414,6 +472,8 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
 
 pub struct DspState {
     voices: [Voice; MAX_VOICES],
+    // shortcut: routes stay empty in 3a; populate and evaluate them in later modulation slices.
+    mod_routes: ModRouteTable<64>,
     pending_ends: NoteBuffer,
     inbound: NoteBuffer,
     sr: f32,
@@ -429,6 +489,7 @@ impl DspState {
         let voices = std::array::from_fn(|_| Voice::new(sr));
         Self {
             voices,
+            mod_routes: ModRouteTable::new(),
             pending_ends,
             inbound,
             sr,
@@ -449,6 +510,8 @@ impl DspState {
             voice.sub = make_osc(sr);
             voice.noise = make_noise(sr);
             voice.env = make_env(sr);
+            voice.mod_env = make_env(sr);
+            voice.fil_env = make_env(sr);
             voice.note_id = -1;
             voice.key = 0;
             voice.assigned = false;
@@ -457,6 +520,7 @@ impl DspState {
         }
         self.pending_ends.clear();
         self.inbound.clear();
+        self.mod_routes.clear();
     }
 }
 
@@ -495,6 +559,8 @@ impl DspState {
             apply_voice_wave(voice, params, sr);
             apply_voice_hz(voice, params);
             apply_amp(params, &mut voice.env);
+            apply_mod_env(params, &mut voice.mod_env);
+            apply_fil_env(params, &mut voice.fil_env);
             let gain1 = osc_gain(params.osc_1_volume.value());
             let gain2 = osc_gain(params.osc_2_volume.value());
             let gain_sub = osc_gain(params.sub_volume.value());
@@ -595,6 +661,8 @@ impl DspState {
                     + voice.sub.next_sample() * gain_sub
                     + voice.noise.next_sample() * gain_noise;
                 let mix = voice.feedback.tick(mix, feedback_period, feedback_amount);
+                let _ = voice.mod_env.next_value();
+                let _ = voice.fil_env.next_value();
                 let mono = mix
                     * voice.env.next_value()
                     * master
@@ -676,6 +744,56 @@ fn apply_notes(
         apply_event(state, params, ev);
     }
     t0
+}
+
+#[cfg(test)]
+mod envelope_tests {
+    use super::*;
+    use aura::dsp::envelope::EnvelopeState;
+
+    #[test]
+    fn mod_route_table_starts_empty_and_reset_clears_routes() {
+        let mut state = DspState::new(48_000.0);
+        assert!(state.mod_routes.is_empty());
+        assert!(
+            state
+                .mod_routes
+                .add(aura::dsp::mod_route_table::ModRoute::new(
+                    SRC_MOD_ENV,
+                    DST_FIL_CUTOFF,
+                    0.5,
+                ))
+        );
+
+        state.reset(48_000.0);
+
+        assert!(state.mod_routes.is_empty());
+    }
+
+    #[test]
+    fn mod_fil_envelopes_advance_each_rendered_sample() {
+        let params = HelmiraParams::default();
+        params.set_plain(2, 0.0);
+        params.set_plain(3, 0.0);
+        params.set_plain(4, 1.0);
+        params.set_plain(28, 0.0);
+        params.set_plain(29, 4.0);
+        params.set_plain(30, 0.5);
+        params.set_plain(32, 0.0);
+        params.set_plain(33, 4.0);
+        params.set_plain(34, 0.5);
+
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 69);
+        let mut left = [0.0; 1];
+        let mut right = [0.0; 1];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 1);
+        state.render_range(&params, &mut buffer, 0, 1);
+
+        assert_eq!(state.voices[0].mod_env.state(), EnvelopeState::Decay);
+        assert_eq!(state.voices[0].fil_env.state(), EnvelopeState::Decay);
+    }
 }
 
 #[cfg(test)]

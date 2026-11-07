@@ -1,4 +1,8 @@
-//! Helmira CLAP instrument. Osc1/2 with Helm-style unison, sub, white noise, and oscillator feedback per voice; not Helm-identical.
+//! Helmira CLAP instrument. Osc1/2 with Helm-style unison, sub, white noise,
+//! and oscillator feedback per voice. Per-voice amp, mod, and filter envelopes
+//! follow Helm defaults; mod/filter envelopes currently advance without
+//! affecting the dry mix because the route table is empty and no filter DSP
+//! exists yet. Not Helm-identical.
 
 use std::sync::Arc;
 
@@ -261,7 +265,7 @@ pub struct HelmiraParams {
     )]
     pub fil_release: FloatParam,
 
-    // AURA has no cents unit; raw semitones are stored for the M4 filter path.
+    // shortcut: depth stays stored until M4 adds filter cutoff DSP.
     #[param(
         id = 36,
         name = "Fil Env Depth",
@@ -483,6 +487,60 @@ mod tests {
             assert_eq!(info(id).unit, ParamUnit::Seconds);
         }
         assert_eq!(info(36).unit, ParamUnit::Semitones);
+    }
+
+    #[test]
+    fn mod_fil_envs_do_not_change_mix_at_defaults() {
+        fn render(params: &HelmiraParams) -> Vec<f32> {
+            instant_amp(params);
+            params.set_plain(10, 0.0);
+            let mut state = Helmira::init(params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 69, 1.0));
+            render_block(&mut state, params, notes, 128, 48_000.0).0
+        }
+
+        let defaults = HelmiraParams::default();
+        let extreme = HelmiraParams::default();
+        extreme.set_plain(28, 4.0);
+        extreme.set_plain(29, 0.0);
+        extreme.set_plain(30, 0.0);
+        extreme.set_plain(31, 4.0);
+        extreme.set_plain(32, 4.0);
+        extreme.set_plain(33, 0.0);
+        extreme.set_plain(34, 1.0);
+        extreme.set_plain(35, 4.0);
+
+        let baseline = render(&defaults);
+        let changed_envelopes = render(&extreme);
+        assert!(
+            baseline
+                .iter()
+                .zip(changed_envelopes)
+                .all(|(a, b)| (a - b).abs() < 1e-6)
+        );
+    }
+
+    #[test]
+    fn voice_ends_on_amp_not_mod_env() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(31, 4.0);
+        params.set_plain(35, 4.0);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut on = NoteBuffer::new();
+        on.push(NoteEvent::on(0, 1, 69, 1.0));
+        let _ = render_block(&mut state, &params, on, 8, 48_000.0);
+
+        let mut off = NoteBuffer::new();
+        off.push(NoteEvent::off(0, 1, 69, 0.0));
+        let (audio, _, notes_out) = render_block(&mut state, &params, off, 8, 48_000.0);
+        assert!(audio.iter().all(|sample| sample.abs() < 1e-6));
+        assert!(
+            notes_out
+                .iter()
+                .any(|event| event.kind == NoteEventKind::End)
+        );
     }
 
     #[test]

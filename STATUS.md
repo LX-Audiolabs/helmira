@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-07** (post AURA P0–P2; start M3a)
+Last update: **2026-11-07** (Plan 3a implementation complete; review pending)
 
 ## Mission (short)
 
@@ -39,11 +39,11 @@ Milestone **2 oscillator chain** complete (**1a–1f**):
 
 | Slice | Branch | Plan (local) | IDs |
 | --- | --- | --- | --- |
-| **3a** Mod + Filter envelopes + empty `ModRouteTable<64>` | `feature/mod-filter-envelopes` | `docs/planning/2026-11-07-mod-filter-envelopes-plan.md` | **28–36** (next free after = **37**) |
+| **3a** Mod + Filter envelopes + empty `ModRouteTable<64>` | `feature/mod-filter-envelopes` (implementation complete; review pending) | `docs/planning/2026-11-07-mod-filter-envelopes-plan.md` | **28–36** (next free after = **37**) |
 
 3a scope: per-voice `mod_env`/`fil_env` (`Adsr`), Helm param defaults, `fil_env_depth` **stored only** (no filter DSP), **0** matrix routes → dry mix like 1f. No LFO/tempo/user routes.
 
-Implementer: **Codex**. Reviewer: session agent → fix → push → `tea pr create`.
+Implementer: **Codex**. Reviewer: session agent → fix; integration stays user-controlled.
 
 ## AURA ready (Unreleased on AURA `main`, path-dep)
 
