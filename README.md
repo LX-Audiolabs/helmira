@@ -1,13 +1,19 @@
 # Helmira
 
-Helmira is a planned Rust/CLAP homage to [Helm by Matt Tytel](https://github.com/mtytel/helm), built with [AURA](https://github.com/LX-Audiolabs/aura) and LX Audiolabs' Slint components. The goal is to preserve Helm's recognizable section layout while using the LX color and component system.
+Helmira is an independent **homage** to [Helm](https://github.com/mtytel/helm) by [Matt Tytel](https://github.com/mtytel) ([tytel.org/helm](http://tytel.org/helm)). It is a new Rust/CLAP instrument built with [AURA](https://github.com/LX-Audiolabs/aura) and LX Audiolabs' Slint components. It is **not** Helm, not a fork, and not a wrap of Helm's C++/JUCE plugin binary. The goal is Helm's voice model and recognizable section layout, with LX colors and widgets.
 
-**Current state: up to 32 saw voices.** The CLAP instrument renders a polyphonic pool of up to 32 independent AURA saw voices with Helm amp-envelope defaults, sample-accurate note on/off edges, mixing, voice stealing, MIDI fallback, and CLAP note expressions (Volume, Pan, Tuning, Pressure). It is not Helm-identical (no Helm wavetables, filter, modulation, or preset import). The editor is still a section placeholder.
+**Current state: up to 32 dual-oscillator voices.** Each voice mixes two AURA oscillators with Helm quadratic volume, transpose, tune, and analog waveform indices 0–4 (Sine, Triangle, Square, Pulse, Saw). Digital indices 5–10 use Saw as a stand-in. Also: Helm amp-envelope defaults, sample-accurate note on/off, voice stealing, MIDI fallback, CLAP note expressions (Volume, Pan, Tuning, Pressure). Not Helm-identical: no Helm wavetables, filter, modulation, or preset import yet. The editor is still a section placeholder.
 
-The `crates/lx-ui-slint/` copy is sourced from `L:\LX-Audiolabs\lx-audiolabs-dev\crates\lx-ui-slint`; update it deliberately when the shared library changes. AURA is a path dependency on a sibling `../AURA` checkout (not crates.io), so framework changes are picked up without a publish. `docs/planning/` contains local, Git-ignored migration research and checklists.
+The `crates/lx-ui-slint/` copy is sourced from `L:\LX-Audiolabs\lx-audiolabs-dev\crates\lx-ui-slint`; update it deliberately when the shared library changes. AURA is a path dependency on a sibling `../AURA` checkout (not crates.io). `docs/planning/` is local, Git-ignored migration research.
 
-License: GPL-3.0-or-later. Helm's copyright remains Matt Tytel's; future ports must retain attribution and source notices. See [LICENSE](LICENSE).
+## License
+
+Helmira is licensed under **GPL-3.0-or-later**. See [LICENSE](LICENSE).
+
+[Helm](https://github.com/mtytel/helm) is copyright **Matt Tytel** and licensed under the **GNU General Public License v3.0** (`COPYING` in that repo; GitHub SPDX `GPL-3.0`). Helmira does not copy Helm's C++ sources or binary. If later slices take Helm algorithms or assets, they stay GPL-compatible and keep attribution.
+
+Unmodified Helm factory patches used as **test fixtures** are **CC BY 4.0**, not GPL. They are not shipped in the plugin. Authors and paths: [tests/fixtures/helm/NOTICE.md](tests/fixtures/helm/NOTICE.md).
 
 ## Build
 
-Rust 1.92+ and a working Windows native toolchain are required. Clone [AURA](http://192.168.129.29:3000/LXAudiolabs/aura) next to this repo as `../AURA`. `cargo build --workspace` checks the code; `cargo test --workspace` runs tests. The CLAP binary is produced by AURA's export layer; packaging/host validation is still pending.
+Rust 1.92+ and a working Windows native toolchain are required. Clone AURA next to this repo as `../AURA`. `cargo build --workspace` checks the code; `cargo test --workspace` runs tests. The CLAP binary is produced by AURA's export layer; packaging/host validation is still pending.
