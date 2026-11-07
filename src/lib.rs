@@ -129,6 +129,28 @@ pub struct HelmiraParams {
     // Helm raw value 0–0.5; UI displays ×200, DSP uses the raw value.
     #[param(id = 18, name = "Cross Mod", range = "linear(0, 0.5)", default = 0.0)]
     pub cross_modulation: FloatParam,
+
+    // Helm raw value −1…1; UI displays ×100, DSP uses the raw value.
+    #[param(id = 19, name = "Feedback Amt", range = "linear(-1, 1)", default = 0.0)]
+    pub osc_feedback_amount: FloatParam,
+
+    #[param(
+        id = 20,
+        name = "Feedback Trans",
+        range = "linear(-24, 24)",
+        default = 0.0,
+        unit = "st"
+    )]
+    pub osc_feedback_transpose: FloatParam,
+
+    #[param(
+        id = 21,
+        name = "Feedback Tune",
+        range = "linear(-1, 1)",
+        default = 0.0,
+        unit = "st"
+    )]
+    pub osc_feedback_tune: FloatParam,
 }
 
 pub struct Helmira;
@@ -250,6 +272,26 @@ mod tests {
         assert_eq!(info.name, "Cross Mod");
         assert_eq!(info.range.min(), 0.0);
         assert_eq!(info.range.max(), 0.5);
+    }
+
+    #[test]
+    fn feedback_params_match_helm_defaults() {
+        let params = HelmiraParams::default();
+        for id in [19, 20, 21] {
+            assert_eq!(params.get_plain(id), Some(0.0));
+        }
+
+        let infos = params.param_infos();
+        let info = |id: u32| *infos.iter().find(|info| info.id == id).unwrap();
+        for (id, name, min, max) in [
+            (19, "Feedback Amt", -1.0, 1.0),
+            (20, "Feedback Trans", -24.0, 24.0),
+            (21, "Feedback Tune", -1.0, 1.0),
+        ] {
+            assert_eq!(info(id).name, name);
+            assert_eq!(info(id).range.min(), min);
+            assert_eq!(info(id).range.max(), max);
+        }
     }
 
     #[test]
