@@ -1,4 +1,4 @@
-//! 32-voice polyphonic pool: AURA saw + ADSR, sample-accurate note edges.
+//! 32-voice polyphonic pool: dual AURA oscillators + ADSR.
 
 use aura::dsp::envelope::Adsr;
 use aura::dsp::oscillator::{Oscillator, Waveform};
@@ -117,16 +117,9 @@ fn apply_osc_wave(osc: &mut Oscillator, sr: f32, raw: f32) {
     }
 }
 
-fn apply_osc_hz(
-    osc: &mut Oscillator,
-    key: i16,
-    expr_tuning: f32,
-    transpose: f32,
-    tune: f32,
-) {
+fn apply_osc_hz(osc: &mut Oscillator, key: i16, expr_tuning: f32, transpose: f32, tune: f32) {
     let key_u8 = u8::try_from(key.clamp(0, 127)).unwrap_or(69);
-    let hz = midi_note_to_freq(key_u8)
-        * 2f32.powf((expr_tuning + transpose.round() + tune) / 12.0);
+    let hz = midi_note_to_freq(key_u8) * 2f32.powf((expr_tuning + transpose.round() + tune) / 12.0);
     let _ = osc.set_frequency(hz);
 }
 
@@ -310,9 +303,10 @@ impl DspState {
             apply_voice_wave(voice, params, sr);
             apply_voice_hz(voice, params);
             apply_amp(params, &mut voice.env);
+            let gain1 = osc_gain(params.osc_1_volume.value());
+            let gain2 = osc_gain(params.osc_2_volume.value());
             for sample_index in from..to {
-                let mix = voice.osc1.next_sample() * osc_gain(params.osc_1_volume.value())
-                    + voice.osc2.next_sample() * osc_gain(params.osc_2_volume.value());
+                let mix = voice.osc1.next_sample() * gain1 + voice.osc2.next_sample() * gain2;
                 let mono = mix
                     * voice.env.next_value()
                     * master

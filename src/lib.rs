@@ -1,4 +1,4 @@
-//! Helmira CLAP instrument. One saw voice with an amp envelope; not Helm-identical.
+//! Helmira CLAP instrument. Dual AURA oscillators per voice; not Helm-identical.
 
 use std::sync::Arc;
 
@@ -44,7 +44,12 @@ pub struct HelmiraParams {
     pub amp_release: FloatParam,
 
     // Helm stores quadratic volume; DSP gain x² is applied in the oscillator mix.
-    #[param(id = 6, name = "Osc 1 Volume", range = "linear(0, 1)", default = 0.5477225575)]
+    #[param(
+        id = 6,
+        name = "Osc 1 Volume",
+        range = "linear(0, 1)",
+        default = 0.5477225575
+    )]
     pub osc_1_volume: FloatParam,
 
     #[param(
@@ -65,10 +70,20 @@ pub struct HelmiraParams {
     )]
     pub osc_1_tune: FloatParam,
 
-    #[param(id = 9, name = "Osc 1 Waveform", range = "linear(0, 10)", default = 4.0)]
+    #[param(
+        id = 9,
+        name = "Osc 1 Waveform",
+        range = "linear(0, 10)",
+        default = 4.0
+    )]
     pub osc_1_waveform: FloatParam,
 
-    #[param(id = 10, name = "Osc 2 Volume", range = "linear(0, 1)", default = 0.5477225575)]
+    #[param(
+        id = 10,
+        name = "Osc 2 Volume",
+        range = "linear(0, 1)",
+        default = 0.5477225575
+    )]
     pub osc_2_volume: FloatParam,
 
     #[param(
@@ -89,7 +104,12 @@ pub struct HelmiraParams {
     )]
     pub osc_2_tune: FloatParam,
 
-    #[param(id = 13, name = "Osc 2 Waveform", range = "linear(0, 10)", default = 4.0)]
+    #[param(
+        id = 13,
+        name = "Osc 2 Waveform",
+        range = "linear(0, 10)",
+        default = 4.0
+    )]
     pub osc_2_waveform: FloatParam,
 }
 
@@ -197,7 +217,10 @@ mod tests {
         let mut two_note = NoteBuffer::new();
         two_note.push(NoteEvent::on(0, 1, 69, 1.0));
         let (two, _, _) = render_block(&mut two_state, &two_params, two_note, 64, 48_000.0);
-        assert!(two.iter().any(|sample| sample.abs() > one.iter().map(|s| s.abs()).fold(0.0, f32::max)));
+        assert!(
+            two.iter()
+                .any(|sample| sample.abs() > one.iter().map(|s| s.abs()).fold(0.0, f32::max))
+        );
     }
 
     #[test]
@@ -222,8 +245,13 @@ mod tests {
         let mut transposed_state = Helmira::init(&transposed_params, 48_000.0);
         let mut transposed_note = NoteBuffer::new();
         transposed_note.push(NoteEvent::on(0, 1, 60, 1.0));
-        let (transposed, _, _) =
-            render_block(&mut transposed_state, &transposed_params, transposed_note, 64, 48_000.0);
+        let (transposed, _, _) = render_block(
+            &mut transposed_state,
+            &transposed_params,
+            transposed_note,
+            64,
+            48_000.0,
+        );
 
         let base_params = HelmiraParams::default();
         instant_amp(&base_params);
@@ -232,8 +260,18 @@ mod tests {
         let mut base_note = NoteBuffer::new();
         base_note.push(NoteEvent::on(0, 1, 60, 1.0));
         let (base, _, _) = render_block(&mut base_state, &base_params, base_note, 64, 48_000.0);
-        assert!(transposed.iter().chain(&base).all(|sample| sample.is_finite()));
-        assert!(transposed.iter().zip(&base).any(|(a, b)| (a - b).abs() > 1e-6));
+        assert!(
+            transposed
+                .iter()
+                .chain(&base)
+                .all(|sample| sample.is_finite())
+        );
+        assert!(
+            transposed
+                .iter()
+                .zip(&base)
+                .any(|(a, b)| (a - b).abs() > 1e-6)
+        );
     }
 
     #[test]
@@ -289,7 +327,13 @@ mod tests {
         let mut digital_state = Helmira::init(&digital_params, 48_000.0);
         let mut digital_note = NoteBuffer::new();
         digital_note.push(NoteEvent::on(0, 1, 69, 1.0));
-        let (digital, _, _) = render_block(&mut digital_state, &digital_params, digital_note, 32, 48_000.0);
+        let (digital, _, _) = render_block(
+            &mut digital_state,
+            &digital_params,
+            digital_note,
+            32,
+            48_000.0,
+        );
 
         let saw_params = HelmiraParams::default();
         instant_amp(&saw_params);
