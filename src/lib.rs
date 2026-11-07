@@ -309,8 +309,6 @@ mod tests {
             assert_eq!(info(id).range.min(), min);
             assert_eq!(info(id).range.max(), max);
         }
-        assert_eq!(info(23).unit, ParamUnit::None);
-        assert_eq!(info(26).unit, ParamUnit::None);
     }
 
     #[test]
@@ -373,6 +371,8 @@ mod tests {
             assert_eq!(info(id).range.min(), min);
             assert_eq!(info(id).range.max(), max);
         }
+        assert_eq!(info(23).unit, ParamUnit::None);
+        assert_eq!(info(26).unit, ParamUnit::None);
     }
 
     #[test]

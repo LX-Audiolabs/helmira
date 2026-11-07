@@ -134,13 +134,9 @@ fn make_noise(sample_rate: f32) -> Oscillator {
 }
 
 fn cross_sample(osc: &mut Oscillator, offset: f32) -> f32 {
-    // shortcut: AURA PolyBLEP and triangle integrator see the lookup jump; upgrade when lookup-without-advance exists.
-    let p = osc.phase();
-    let dt = osc.phase_increment();
-    let off = if offset.is_finite() { offset } else { 0.0 };
-    osc.set_phase(p + off);
-    let sample = osc.next_sample();
-    osc.set_phase(p + dt);
+    // Peek at modulated phase, then advance unmodulated (AURA 0.14.3 sample_offset).
+    let sample = osc.sample_offset(offset);
+    let _ = osc.next_sample();
     sample
 }
 
@@ -317,9 +313,8 @@ fn apply_unison_extras(
     harmonize: bool,
 ) -> [bool; MAX_UNISON - 1] {
     // shortcut: AURA UnisonOscillator caps at 8 and uses 1/N without Helm harmonize or Cross-Mod; upgrade only if those semantics land.
-    // shortcut: AURA PolyBLEP sees the Cross-Mod lookup jump on extras; upgrade when lookup can sample without advancing phase.
     let mut audible = [false; MAX_UNISON - 1];
-    for (index, osc) in extras.iter_mut().take(voices - 1).enumerate() {
+    for (index, osc) in extras.iter_mut().take(voices.saturating_sub(1)).enumerate() {
         let v = index + 1;
         apply_osc_wave(osc, sample_rate, waveform);
         audible[index] = osc
@@ -561,14 +556,17 @@ impl DspState {
                     .osc1_extra
                     .iter_mut()
                     .zip(&audible1)
-                    .take(unison_voices1 - 1)
+                    .take(unison_voices1.saturating_sub(1))
                 {
+                    if !audible {
+                        continue;
+                    }
                     let sample = if mod_active {
                         cross_sample(osc, x2)
                     } else {
                         osc.next_sample()
                     };
-                    if audible && sample.is_finite() {
+                    if sample.is_finite() {
                         s1 += sample;
                     }
                 }
@@ -576,14 +574,17 @@ impl DspState {
                     .osc2_extra
                     .iter_mut()
                     .zip(&audible2)
-                    .take(unison_voices2 - 1)
+                    .take(unison_voices2.saturating_sub(1))
                 {
+                    if !audible {
+                        continue;
+                    }
                     let sample = if mod_active {
                         cross_sample(osc, x1)
                     } else {
                         osc.next_sample()
                     };
-                    if audible && sample.is_finite() {
+                    if sample.is_finite() {
                         s2 += sample;
                     }
                 }
@@ -675,4 +676,41 @@ fn apply_notes(
         apply_event(state, params, ev);
     }
     t0
+}
+
+#[cfg(test)]
+mod unison_formula_tests {
+    use super::{unison_ratio, unison_scale, unison_voice_count};
+
+    #[test]
+    fn scale_matches_helm_integer_half() {
+        assert_eq!(unison_scale(1), 1.0);
+        assert!((unison_scale(2) - 1.0 / 2f32.sqrt()).abs() < 1e-6);
+        assert!((unison_scale(3) - 1.0 / 2f32.sqrt()).abs() < 1e-6);
+        assert!((unison_scale(15) - 1.0 / 8f32.sqrt()).abs() < 1e-6);
+    }
+
+    #[test]
+    fn ratio_center_and_integer_div_detune() {
+        assert_eq!(unison_ratio(0, 5, 100.0, false), 1.0);
+        // C: amount = (100 * ((1+1)/2)) / ((5+1)/2) = 100/3, odd v → negative
+        let amount = -100.0_f32 / 3.0;
+        let expected = 2.0_f32.powf(amount / 1200.0);
+        assert!((unison_ratio(1, 5, 100.0, false) - expected).abs() < 1e-6);
+        // even v keeps positive amount: (100*((2+1)/2))/((5+1)/2)=100/3
+        let expected_even = 2.0_f32.powf((100.0 / 3.0) / 1200.0);
+        assert!((unison_ratio(2, 5, 100.0, false) - expected_even).abs() < 1e-6);
+        // harmonize adds integer harmonic v on top of cents ratio (v=2 → +2)
+        let with_harm = 2.0 + expected_even;
+        assert!((unison_ratio(2, 5, 100.0, true) - with_harm).abs() < 1e-6);
+    }
+
+    #[test]
+    fn voice_count_clamps_and_non_finite() {
+        assert_eq!(unison_voice_count(f32::NAN), 1);
+        assert_eq!(unison_voice_count(0.0), 1);
+        assert_eq!(unison_voice_count(15.4), 15);
+        assert_eq!(unison_voice_count(16.0), 15);
+        assert_eq!(unison_voice_count(7.6), 8);
+    }
 }

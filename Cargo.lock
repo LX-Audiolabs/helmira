@@ -2400,7 +2400,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "lx-aura"
-version = "0.14.2"
+version = "0.14.3"
 dependencies = [
  "lx-aura-clap",
  "lx-aura-core",
@@ -2412,7 +2412,7 @@ dependencies = [
 
 [[package]]
 name = "lx-aura-baseview"
-version = "0.14.2"
+version = "0.14.3"
 dependencies = [
  "baseview",
  "copypasta",
@@ -2425,14 +2425,14 @@ dependencies = [
 
 [[package]]
 name = "lx-aura-build"
-version = "0.14.2"
+version = "0.14.3"
 dependencies = [
  "slint-build",
 ]
 
 [[package]]
 name = "lx-aura-clap"
-version = "0.14.2"
+version = "0.14.3"
 dependencies = [
  "clap-sys",
  "lx-aura-core",
@@ -2441,7 +2441,7 @@ dependencies = [
 
 [[package]]
 name = "lx-aura-core"
-version = "0.14.2"
+version = "0.14.3"
 dependencies = [
  "lx-aura-midi",
  "lx-aura-params",
@@ -2449,7 +2449,7 @@ dependencies = [
 
 [[package]]
 name = "lx-aura-derive"
-version = "0.14.2"
+version = "0.14.3"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2458,7 +2458,7 @@ dependencies = [
 
 [[package]]
 name = "lx-aura-dsp"
-version = "0.14.2"
+version = "0.14.3"
 dependencies = [
  "atomic_float",
  "ebur128",
@@ -2474,7 +2474,7 @@ dependencies = [
 
 [[package]]
 name = "lx-aura-editor"
-version = "0.14.2"
+version = "0.14.3"
 dependencies = [
  "baseview",
  "i-slint-common",
@@ -2489,11 +2489,11 @@ dependencies = [
 
 [[package]]
 name = "lx-aura-midi"
-version = "0.14.2"
+version = "0.14.3"
 
 [[package]]
 name = "lx-aura-params"
-version = "0.14.2"
+version = "0.14.3"
 dependencies = [
  "bitflags 2.13.2",
 ]
