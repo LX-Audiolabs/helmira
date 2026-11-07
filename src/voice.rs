@@ -315,15 +315,18 @@ fn apply_unison_extras(
     voices: usize,
     detune_cents: f32,
     harmonize: bool,
-) {
+) -> [bool; MAX_UNISON - 1] {
     // shortcut: AURA UnisonOscillator caps at 8 and uses 1/N without Helm harmonize or Cross-Mod; upgrade only if those semantics land.
     // shortcut: AURA PolyBLEP sees the Cross-Mod lookup jump on extras; upgrade when lookup can sample without advancing phase.
+    let mut audible = [false; MAX_UNISON - 1];
     for (index, osc) in extras.iter_mut().take(voices - 1).enumerate() {
         let v = index + 1;
         apply_osc_wave(osc, sample_rate, waveform);
-        let _ =
-            osc.set_frequency(base.frequency() * unison_ratio(v, voices, detune_cents, harmonize));
+        audible[index] = osc
+            .set_frequency(base.frequency() * unison_ratio(v, voices, detune_cents, harmonize))
+            .is_ok();
     }
+    audible
 }
 
 fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id: i32, key: i16) {
@@ -507,7 +510,7 @@ impl DspState {
             let detune2 = unison_detune_cents(params.osc_2_unison_detune.value());
             let harmonize1 = unison_harmonize(params.unison_1_harmonize.value());
             let harmonize2 = unison_harmonize(params.unison_2_harmonize.value());
-            apply_unison_extras(
+            let audible1 = apply_unison_extras(
                 &mut voice.osc1_extra,
                 &voice.osc1,
                 sr,
@@ -516,7 +519,7 @@ impl DspState {
                 detune1,
                 harmonize1,
             );
-            apply_unison_extras(
+            let audible2 = apply_unison_extras(
                 &mut voice.osc2_extra,
                 &voice.osc2,
                 sr,
@@ -554,23 +557,33 @@ impl DspState {
                     voice.xmod2 = next_xmod(p2 + x1, amount);
                     (s1, s2)
                 };
-                for osc in voice.osc1_extra.iter_mut().take(unison_voices1 - 1) {
+                for (osc, &audible) in voice
+                    .osc1_extra
+                    .iter_mut()
+                    .zip(&audible1)
+                    .take(unison_voices1 - 1)
+                {
                     let sample = if mod_active {
                         cross_sample(osc, x2)
                     } else {
                         osc.next_sample()
                     };
-                    if sample.is_finite() {
+                    if audible && sample.is_finite() {
                         s1 += sample;
                     }
                 }
-                for osc in voice.osc2_extra.iter_mut().take(unison_voices2 - 1) {
+                for (osc, &audible) in voice
+                    .osc2_extra
+                    .iter_mut()
+                    .zip(&audible2)
+                    .take(unison_voices2 - 1)
+                {
                     let sample = if mod_active {
                         cross_sample(osc, x1)
                     } else {
                         osc.next_sample()
                     };
-                    if sample.is_finite() {
+                    if audible && sample.is_finite() {
                         s2 += sample;
                     }
                 }

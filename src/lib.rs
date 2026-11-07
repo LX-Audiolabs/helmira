@@ -880,6 +880,84 @@ mod tests {
     }
 
     #[test]
+    fn unison_osc1_harmonize_high_note_drops_invalid_extras() {
+        let render = |prime_with_low_note: bool| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(1, 1.0);
+            params.set_plain(10, 0.0);
+            params.set_plain(9, 0.0);
+            params.set_plain(13, 0.0);
+            params.set_plain(22, 15.0);
+            params.set_plain(23, 0.0);
+            params.set_plain(24, 1.0);
+            let mut state = Helmira::init(&params, 48_000.0);
+            if prime_with_low_note {
+                let mut low = NoteBuffer::new();
+                low.push(NoteEvent::on(0, 1, 60, 1.0));
+                render_block(&mut state, &params, low, 256, 48_000.0);
+            }
+            let mut high = NoteBuffer::new();
+            high.push(NoteEvent::on(0, 1, 93, 1.0));
+            render_block(&mut state, &params, high, 256, 48_000.0).0
+        };
+
+        let fresh = render(false);
+        let retriggered = render(true);
+        assert!(
+            fresh
+                .iter()
+                .chain(&retriggered)
+                .all(|sample| sample.is_finite())
+        );
+        assert!(
+            fresh
+                .iter()
+                .zip(&retriggered)
+                .all(|(a, b)| (a - b).abs() < 1e-6)
+        );
+    }
+
+    #[test]
+    fn unison_osc2_harmonize_high_note_drops_invalid_extras() {
+        let render = |prime_with_low_note: bool| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(1, 1.0);
+            params.set_plain(6, 0.0);
+            params.set_plain(9, 0.0);
+            params.set_plain(13, 0.0);
+            params.set_plain(25, 15.0);
+            params.set_plain(26, 0.0);
+            params.set_plain(27, 1.0);
+            let mut state = Helmira::init(&params, 48_000.0);
+            if prime_with_low_note {
+                let mut low = NoteBuffer::new();
+                low.push(NoteEvent::on(0, 1, 60, 1.0));
+                render_block(&mut state, &params, low, 256, 48_000.0);
+            }
+            let mut high = NoteBuffer::new();
+            high.push(NoteEvent::on(0, 1, 93, 1.0));
+            render_block(&mut state, &params, high, 256, 48_000.0).0
+        };
+
+        let fresh = render(false);
+        let retriggered = render(true);
+        assert!(
+            fresh
+                .iter()
+                .chain(&retriggered)
+                .all(|sample| sample.is_finite())
+        );
+        assert!(
+            fresh
+                .iter()
+                .zip(&retriggered)
+                .all(|(a, b)| (a - b).abs() < 1e-6)
+        );
+    }
+
+    #[test]
     fn unison_osc2_voices_change_when_osc1_muted() {
         let render = |voices: f64| {
             let params = HelmiraParams::default();
