@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-07**
+Last update: **2026-11-07** (post AURA P0–P2; start M3a)
 
 ## Mission (short)
 
@@ -17,89 +17,66 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | Repo | Remote | Notes |
 | --- | --- | --- |
 | Helmira | `http://192.168.129.29:3000/LXAudiolabs/Helmira.git` | this product |
-| AURA | sibling `../AURA`, Forgejo `LXAudiolabs/aura` | path-dep, now **0.14.3** |
+| AURA | sibling `../AURA`, Forgejo `LXAudiolabs/aura` | path-dep, workspace **0.14.3** + **Unreleased** P0–P2 APIs |
 | Helm reference | `../helm` pin `abdedd527e6e1cf86636f0f1e8a3e75b06ed166a` | analysis only; not a submodule |
 
-## Done (merged on `main` unless noted)
+## Done (merged on `main`)
 
-Milestone **1–2 oscillator chain** (roadmap slices **1a–1f**):
+Milestone **2 oscillator chain** complete (**1a–1f**):
 
-| Slice | What | PR / merge |
-| ---: | --- | --- |
+| Slice | What | PR |
+| ---: | --- | ---: |
 | 1a | 32 voices + note expressions | #3 |
 | 1b | dual osc | #4 |
 | 1c | sub + white noise | #5 |
 | 1d | cross-mod | #6 |
-| 1e | oscillator feedback (Helm comb, not AURA CombFilter) | #7 → `main` @ `a895cb9` |
-| **1f** | **unison 1–15, detune, harmonize; IDs 22–27** | **PR #8 open** — branch `feature/oscillator-unison` @ `5b2230c` |
+| 1e | oscillator feedback | #7 |
+| 1f | unison 1–15, detune, harmonize; IDs 22–27; AURA 0.14.3 `sample_offset` | #8 |
 
-Also on 1f branch: path-dep AURA **0.14.3**, `cross_sample` → `sample_offset` +
-`next_sample`; invalid unison extras skip mix **and** phase advance; pure
-unison formula tests.
+**CLAP IDs on `main`:** **1–27**. Next free = **28**.
 
-**CLAP param IDs in use:** **1–27**. Next free after 1f merge = **28**.
-ID 1 = master (not Helm `volume`). `sub_shuffle` has **no** ID yet.
+## In progress
 
-## Open right now
+| Slice | Branch | Plan (local) | IDs |
+| --- | --- | --- | --- |
+| **3a** Mod + Filter envelopes + empty `ModRouteTable<64>` | `feature/mod-filter-envelopes` | `docs/planning/2026-11-07-mod-filter-envelopes-plan.md` | **28–36** (next free after = **37**) |
 
-1. **Merge PR #8** then local `git checkout main && git pull`.
-2. After merge: Milestone 2 oscillator chain **complete**.
-3. **Not started:** Milestone 3 (envs / LFO / matrix / tempo / random / step-seq).
-4. Later product extra: unison **stereo spread** (new IDs ≥28, default off) — not Helm.
+3a scope: per-voice `mod_env`/`fil_env` (`Adsr`), Helm param defaults, `fil_env_depth` **stored only** (no filter DSP), **0** matrix routes → dry mix like 1f. No LFO/tempo/user routes.
 
-## AURA work (survives in AURA git)
+Implementer: **Codex**. Reviewer: session agent → fix → push → `tea pr create`.
 
-Tracked doc (force-added under ignored `docs/`):
+## AURA ready (Unreleased on AURA `main`, path-dep)
 
-- `../AURA/docs/helmira-driven-gaps.md` — commit `744f26d` on AURA `main`
-- Link from `../AURA/docs/refinement-backlog.md`
-- AURA **CHANGELOG** has **[0.14.3]** (`sample_offset`); gaps doc itself is
-  backlog, not a changelog “feature” line
+See `../AURA/docs/helmira-driven-gaps.md` + CHANGELOG Unreleased:
 
-### AURA P0 before / with Helmira M3 sync slices
+- `tempo::{hz_from_tempo, phase_from_beats}`
+- `Lfo::{phase, set_phase, reset_phase}`
+- `ModRouteTable` / `ModRoute`
+- `blend_svf_outputs`, `unison_voice_pan_gains`, `SmoothRandom`
 
-- Tempo/beat helpers (`bpm → hz`, beats → phase)
-- `Lfo::{reset_phase,set_phase,phase}`
+P0/P1 checklist ticked on AURA side. Helmira 3a uses `Adsr` + empty `ModRouteTable` only.
 
-### AURA P1 after Helmira prototype
+## Later (not 3a)
 
-- Generic RT **N-slot route table** (not expand toy 8×8 `ModMatrix` enums)
-- Decision already: Helmira builds **N-slot matrix from day 1** of M3 (not
-  temporary hardwires)
+- 3b poly LFO freerun + phase reset
+- 3c mono LFO + transport sync
+- 3d user routes / amounts
+- 3e SmoothRandom / step-seq
+- M4 filter + `fil_env_depth` + SVF blend
+- Unison stereo spread (new IDs, default off)
 
-## Local-only (risk on PC death)
+## Local-only risk
 
-| Path | Content | Risk |
-| --- | --- | --- |
-| `docs/planning/*` | roadmap, per-slice plans, param contract | **lost if disk dies** |
-| `AGENTS.md` | agent rules (caveman, ponytail, hard rules) | **lost if disk dies** |
+`docs/planning/*`, `AGENTS.md` — reconstruct from this file + git + AURA gaps doc.
 
-Reconstruct from: this `STATUS.md`, `README.md`, git log/PRs, AURA
-`helmira-driven-gaps.md`, Helm clone pin above.
-
-Optional recovery: re-copy planning from backup or re-derive contract from
-`src/lib.rs` param attrs + tests.
-
-## What we explicitly do **not** keep yet
-
-- No Helmira **CHANGELOG** until a **tagged** release (product decision).
-- No `aura.toml` required for `cargo test` (only aura install/watch).
-- No CHANGELOG spam for every internal slice — git + PRs + this status.
-
-## Next slice hint (after #8 + pause)
-
-Milestone **3a**: second/third envelopes (mod/filter) on existing `Adsr`, still
-mostly AURA-as-is. Parallel optional: AURA P0 tempo + LFO phase in AURA repo.
-
-## Validate commands
+## Validate
 
 ```bash
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-## Agent / process notes
+## Process
 
-- Implementer often **Codex**; this agent reviews/fixes, push, `tea pr create`.
-- German in/out; commits English imperative.
-- Never commit `docs/` or `AGENTS.md` unless policy changes.
+- Commits English imperative. German chat. No commit `docs/` / `AGENTS.md`.
+- No CHANGELOG until tagged release.
