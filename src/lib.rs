@@ -1,4 +1,4 @@
-//! Helmira CLAP instrument. Osc1, osc2, sub, and white noise per voice; not Helm-identical.
+//! Helmira CLAP instrument. Osc1, osc2, sub, white noise, and oscillator feedback per voice; not Helm-identical.
 
 use std::sync::Arc;
 
