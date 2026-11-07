@@ -92,15 +92,67 @@ fn alloc_slot(state: &mut DspState, ev: &NoteEvent) -> usize {
     0
 }
 
-fn apply_voice_hz(voice: &mut Voice) {
-    let key_u8 = u8::try_from(voice.key.clamp(0, 127)).unwrap_or(69);
-    let hz = midi_note_to_freq(key_u8);
+fn helm_waveform(raw: f32) -> Waveform {
+    if !raw.is_finite() {
+        return Waveform::Saw;
+    }
+    match raw.round() as i32 {
+        0 => Waveform::Sine,
+        1 => Waveform::Triangle,
+        2 => Waveform::Square,
+        3 => Waveform::Pulse,
+        4 => Waveform::Saw,
+        // shortcut: digital Helm waves 5–10 use Saw until AURA has a factory wavetable bank.
+        _ => Waveform::Saw,
+    }
+}
+
+fn apply_osc_wave(osc: &mut Oscillator, sr: f32, raw: f32) {
+    let wanted = helm_waveform(raw);
+    if osc.waveform() != wanted {
+        let phase = osc.phase();
+        let frequency = osc.frequency();
+        *osc = Oscillator::from_host(wanted, frequency, sr);
+        osc.set_phase(phase);
+    }
+}
+
+fn apply_osc_hz(
+    osc: &mut Oscillator,
+    key: i16,
+    expr_tuning: f32,
+    transpose: f32,
+    tune: f32,
+) {
+    let key_u8 = u8::try_from(key.clamp(0, 127)).unwrap_or(69);
+    let hz = midi_note_to_freq(key_u8)
+        * 2f32.powf((expr_tuning + transpose.round() + tune) / 12.0);
+    let _ = osc.set_frequency(hz);
+}
+
+fn apply_voice_hz(voice: &mut Voice, params: &HelmiraParams) {
     if !voice.tuning.is_finite() {
         voice.tuning = 0.0;
     }
-    let hz = hz * 2f32.powf(voice.tuning / 12.0);
-    let _ = voice.osc1.set_frequency(hz);
-    let _ = voice.osc2.set_frequency(hz);
+    apply_osc_hz(
+        &mut voice.osc1,
+        voice.key,
+        voice.tuning,
+        params.osc_1_transpose.value(),
+        params.osc_1_tune.value(),
+    );
+    apply_osc_hz(
+        &mut voice.osc2,
+        voice.key,
+        voice.tuning,
+        params.osc_2_transpose.value(),
+        params.osc_2_tune.value(),
+    );
+}
+
+fn apply_voice_wave(voice: &mut Voice, params: &HelmiraParams, sr: f32) {
+    apply_osc_wave(&mut voice.osc1, sr, params.osc_1_waveform.value());
+    apply_osc_wave(&mut voice.osc2, sr, params.osc_2_waveform.value());
 }
 
 fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id: i32, key: i16) {
@@ -110,7 +162,8 @@ fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id
     voice.key = key;
     voice.assigned = true;
     voice.gated = true;
-    apply_voice_hz(voice);
+    apply_voice_wave(voice, params, state.sr);
+    apply_voice_hz(voice, params);
     voice.osc1.reset_phase();
     voice.osc2.reset_phase();
     apply_amp(params, &mut voice.env);
@@ -166,7 +219,7 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                             } else {
                                 0.0
                             };
-                            apply_voice_hz(voice);
+                            apply_voice_hz(voice, params);
                         }
                         NoteExpression::Pressure => voice.pressure = value_f32.clamp(0.0, 1.0),
                         NoteExpression::Vibrato
@@ -249,10 +302,13 @@ impl DspState {
             }
         }
 
+        let sr = self.sr;
         for voice in &mut self.voices {
             if !voice.assigned {
                 continue;
             }
+            apply_voice_wave(voice, params, sr);
+            apply_voice_hz(voice, params);
             apply_amp(params, &mut voice.env);
             for sample_index in from..to {
                 let mix = voice.osc1.next_sample() * osc_gain(params.osc_1_volume.value())
