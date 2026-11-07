@@ -450,6 +450,61 @@ mod tests {
     }
 
     #[test]
+    fn cross_mod_changes_osc1_when_osc2_muted() {
+        let render = |amount: f64| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(1, 1.0);
+            params.set_plain(10, 0.0);
+            params.set_plain(9, 0.0);
+            params.set_plain(13, 0.0);
+            params.set_plain(11, 7.0);
+            params.set_plain(18, amount);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 60, 1.0));
+            render_block(&mut state, &params, notes, 256, 48_000.0).0
+        };
+
+        let unmodulated = render(0.0);
+        let modulated = render(0.5);
+        assert!(unmodulated.iter().chain(&modulated).all(|sample| sample.is_finite()));
+        assert!(unmodulated
+            .iter()
+            .zip(&modulated)
+            .any(|(a, b)| (a - b).abs() > 1e-6));
+    }
+
+    #[test]
+    fn cross_mod_zero_matches_unmodulated() {
+        let render = |set_zero: bool| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            if set_zero {
+                params.set_plain(18, 0.0);
+            }
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 69, 1.0));
+            render_block(&mut state, &params, notes, 64, 48_000.0).0
+        };
+
+        assert_eq!(render(false), render(true));
+    }
+
+    #[test]
+    fn cross_mod_stays_finite_at_max() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(18, 0.5);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 69, 1.0));
+        let (left, right, _) = render_block(&mut state, &params, notes, 64, 48_000.0);
+        assert!(left.iter().chain(&right).all(|sample| sample.is_finite()));
+    }
+
+    #[test]
     fn osc2_muted_left_equals_right() {
         let params = HelmiraParams::default();
         instant_amp(&params);
