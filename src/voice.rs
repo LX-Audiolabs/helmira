@@ -150,18 +150,24 @@ fn apply_voice_hz(voice: &mut Voice, params: &HelmiraParams) {
         params.osc_2_transpose.value(),
         params.osc_2_tune.value(),
     );
-    apply_osc_hz(
-        &mut voice.sub,
-        voice.key,
-        voice.tuning,
-        params.osc_1_transpose.value(),
-        params.osc_1_tune.value(),
-    );
+    apply_sub_hz(voice, params);
+}
+
+fn apply_sub_hz(voice: &mut Voice, params: &HelmiraParams) {
+    // shortcut: Helm sub_shuffle unused until a PWM/phase-warp primitive exists.
+    let octave = params.sub_octave.value();
+    let extra = if octave.is_finite() && octave.round() >= 1.0 {
+        -12.0
+    } else {
+        0.0
+    };
+    apply_osc_hz(&mut voice.sub, voice.key, voice.tuning, -24.0 + extra, 0.0);
 }
 
 fn apply_voice_wave(voice: &mut Voice, params: &HelmiraParams, sr: f32) {
     apply_osc_wave(&mut voice.osc1, sr, params.osc_1_waveform.value());
     apply_osc_wave(&mut voice.osc2, sr, params.osc_2_waveform.value());
+    apply_osc_wave(&mut voice.sub, sr, params.sub_waveform.value());
 }
 
 fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id: i32, key: i16) {

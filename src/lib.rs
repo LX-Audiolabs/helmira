@@ -272,6 +272,96 @@ mod tests {
     }
 
     #[test]
+    fn sub_octave_switch_changes_pitch() {
+        let two_octaves_params = HelmiraParams::default();
+        instant_amp(&two_octaves_params);
+        mute_main_oscs(&two_octaves_params);
+        two_octaves_params.set_plain(14, 0.7);
+        two_octaves_params.set_plain(15, 0.0);
+        two_octaves_params.set_plain(16, 0.0);
+        let mut two_octaves_state = Helmira::init(&two_octaves_params, 48_000.0);
+        let mut two_octaves_note = NoteBuffer::new();
+        two_octaves_note.push(NoteEvent::on(0, 1, 60, 1.0));
+        let (two_octaves, _, _) = render_block(
+            &mut two_octaves_state,
+            &two_octaves_params,
+            two_octaves_note,
+            64,
+            48_000.0,
+        );
+
+        let three_octaves_params = HelmiraParams::default();
+        instant_amp(&three_octaves_params);
+        mute_main_oscs(&three_octaves_params);
+        three_octaves_params.set_plain(14, 0.7);
+        three_octaves_params.set_plain(15, 0.0);
+        three_octaves_params.set_plain(16, 1.0);
+        let mut three_octaves_state = Helmira::init(&three_octaves_params, 48_000.0);
+        let mut three_octaves_note = NoteBuffer::new();
+        three_octaves_note.push(NoteEvent::on(0, 1, 60, 1.0));
+        let (three_octaves, _, _) = render_block(
+            &mut three_octaves_state,
+            &three_octaves_params,
+            three_octaves_note,
+            64,
+            48_000.0,
+        );
+        assert!(
+            two_octaves
+                .iter()
+                .chain(&three_octaves)
+                .all(|sample| sample.is_finite())
+        );
+        assert!(
+            two_octaves
+                .iter()
+                .zip(&three_octaves)
+                .any(|(a, b)| (a - b).abs() > 1e-6)
+        );
+    }
+
+    #[test]
+    fn sub_waveform_sine_differs_from_square() {
+        let sine_params = HelmiraParams::default();
+        instant_amp(&sine_params);
+        mute_main_oscs(&sine_params);
+        sine_params.set_plain(14, 0.7);
+        sine_params.set_plain(15, 0.0);
+        let mut sine_state = Helmira::init(&sine_params, 48_000.0);
+        let mut sine_note = NoteBuffer::new();
+        sine_note.push(NoteEvent::on(0, 1, 60, 1.0));
+        let (sine, _, _) = render_block(&mut sine_state, &sine_params, sine_note, 64, 48_000.0);
+
+        let square_params = HelmiraParams::default();
+        instant_amp(&square_params);
+        mute_main_oscs(&square_params);
+        square_params.set_plain(14, 0.7);
+        square_params.set_plain(15, 2.0);
+        let mut square_state = Helmira::init(&square_params, 48_000.0);
+        let mut square_note = NoteBuffer::new();
+        square_note.push(NoteEvent::on(0, 1, 60, 1.0));
+        let (square, _, _) =
+            render_block(&mut square_state, &square_params, square_note, 64, 48_000.0);
+        assert!(sine.iter().chain(&square).all(|sample| sample.is_finite()));
+        assert!(sine.iter().zip(&square).any(|(a, b)| (a - b).abs() > 1e-6));
+    }
+
+    #[test]
+    fn sub_waveform_digital_index_stays_finite() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        mute_main_oscs(&params);
+        params.set_plain(14, 0.7);
+        params.set_plain(15, 7.0);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 69, 1.0));
+        let (audio, _, _) = render_block(&mut state, &params, notes, 32, 48_000.0);
+        assert!(audio.iter().all(|sample| sample.is_finite()));
+        assert!(audio.iter().map(|sample| sample.abs()).sum::<f32>() > 1e-6);
+    }
+
+    #[test]
     fn osc2_muted_matches_osc1_only_energy() {
         let one_params = HelmiraParams::default();
         instant_amp(&one_params);
