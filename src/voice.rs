@@ -187,8 +187,9 @@ fn poly_lfo_shape(raw: f32) -> LfoShape {
         2 => LfoShape::Square,
         3 => LfoShape::SawDown,
         4 => LfoShape::SawUp,
+        // shortcut: Helm white-noise (11) and smooth-random (12) both use S&H until 3e wires SmoothRandom.
         11 | 12 => LfoShape::SampleAndHold,
-        // shortcut: Helm step/pyramid waves 5–10 and smooth-random 12 use existing LFO shapes until 3e adds product-local DSP.
+        // shortcut: Helm step/pyramid waves 5–10 stay Sine until product-local LFO waves exist.
         _ => LfoShape::Sine,
     }
 }
@@ -668,6 +669,7 @@ impl DspState {
                 src[usize::from(SRC_POLY_LFO)] = lfo_value;
                 self.mod_routes.accumulate(&src, &mut dst);
 
+                // shortcut: ModRoute depth is clamped ±1, so one pitch route is ±1 st at full LFO; stack routes or add dest scale if Helm presets need deeper vibrato.
                 let pitch = finite_mod(dst[usize::from(DST_PITCH)]);
                 let hz_mul = 2.0_f32.powf(pitch / 12.0);
                 let _ = voice.osc1.set_frequency(base_hz1 * hz_mul);
@@ -952,6 +954,50 @@ mod poly_lfo_tests {
         assert!(dry.iter().any(|sample| sample.abs() > 1e-6));
         assert!(routed.iter().zip(dry).any(|(a, b)| (a - b).abs() > 1e-6));
         assert!(routed.iter().all(|sample| sample.is_finite()));
+    }
+
+    #[test]
+    fn poly_lfo_pitch_route_shifts_hz() {
+        // ModRoute::new clamps depth to [-1, 1]. Square LFO at phase 0 → +1.
+        // depth 1 * src +1 → +1 semitone on DST_PITCH.
+        let params = HelmiraParams::default();
+        params.set_plain(2, 0.0);
+        params.set_plain(3, 0.0);
+        params.set_plain(4, 1.0);
+        params.set_plain(9, 0.0); // sine osc
+        params.set_plain(10, 0.0);
+        params.set_plain(37, 1.0);
+        params.set_plain(38, 1.0);
+        params.set_plain(39, 2.0); // square LFO
+
+        let mut dry = DspState::new(48_000.0);
+        start_note(&mut dry, &params, 0, 1, 69);
+        let base_hz = dry.voices[0].osc1.frequency();
+
+        let mut routed = DspState::new(48_000.0);
+        assert!(
+            routed
+                .mod_routes
+                .add(aura::dsp::mod_route_table::ModRoute::new(
+                    SRC_POLY_LFO,
+                    DST_PITCH,
+                    1.0,
+                ))
+        );
+        start_note(&mut routed, &params, 0, 1, 69);
+
+        let mut left = [0.0; 1];
+        let mut right = [0.0; 1];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 1);
+        routed.render_range(&params, &mut buffer, 0, 1);
+
+        let expected = base_hz * 2.0_f32.powf(1.0 / 12.0);
+        assert!(
+            (routed.voices[0].osc1.frequency() - expected).abs() < 1e-3,
+            "got {} want ~{expected}",
+            routed.voices[0].osc1.frequency()
+        );
     }
 }
 

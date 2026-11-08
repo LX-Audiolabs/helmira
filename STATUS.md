@@ -77,4 +77,5 @@ cargo clippy --workspace --all-targets -- -D warnings
 - ID 38 is freerun Hz (0.01–20, default 1); ID 37 scales bipolar output.
 - Wave indices 5–10 fall back to sine; 11 and 12 use sample-and-hold. Sync/tempo IDs 40–41 are stored only until 3c.
 - LFO routes through `ModRouteTable`; empty table remains dry. Pitch routes add semitones; amp routes scale mono level.
+- One pitch route depth max ±1 st (AURA `ModRoute` clamp); deeper vibrato = stacked routes or later dest scale.
 - No mono LFO, filter, step-seq, SmoothRandom, user route UI, unison spread, or Helm frequency converter in 3b.
