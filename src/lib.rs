@@ -1,8 +1,7 @@
 //! Helmira CLAP instrument. Osc1/2 with Helm-style unison, sub, white noise,
-//! and oscillator feedback per voice. Per-voice amp, mod, and filter envelopes
-//! follow Helm defaults; mod/filter envelopes currently advance without
-//! affecting the dry mix because the route table is empty and no filter DSP
-//! exists yet. Not Helm-identical.
+//! oscillator feedback, envelopes, and phase-resetting poly LFO per voice.
+//! Modulation sources feed the route table; its empty default preserves the dry
+//! mix. Filter DSP and user route controls are not available yet. Not Helm-identical.
 
 use std::sync::Arc;
 
@@ -278,16 +277,31 @@ pub struct HelmiraParams {
     #[param(id = 37, name = "Poly LFO Amp", range = "linear(-1, 1)", default = 1.0)]
     pub poly_lfo_amplitude: FloatParam,
 
-    #[param(id = 38, name = "Poly LFO Frequency", range = "linear(0.01, 20)", default = 1.0)]
+    #[param(
+        id = 38,
+        name = "Poly LFO Frequency",
+        range = "linear(0.01, 20)",
+        default = 1.0
+    )]
     pub poly_lfo_frequency: FloatParam,
 
-    #[param(id = 39, name = "Poly LFO Waveform", range = "linear(0, 12)", default = 0.0)]
+    #[param(
+        id = 39,
+        name = "Poly LFO Waveform",
+        range = "linear(0, 12)",
+        default = 0.0
+    )]
     pub poly_lfo_waveform: FloatParam,
 
     #[param(id = 40, name = "Poly LFO Sync", range = "linear(0, 3)", default = 1.0)]
     pub poly_lfo_sync: FloatParam,
 
-    #[param(id = 41, name = "Poly LFO Tempo", range = "linear(0, 11)", default = 7.0)]
+    #[param(
+        id = 41,
+        name = "Poly LFO Tempo",
+        range = "linear(0, 11)",
+        default = 7.0
+    )]
     pub poly_lfo_tempo: FloatParam,
 }
 

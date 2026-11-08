@@ -2,6 +2,7 @@
 
 use aura::dsp::envelope::Adsr;
 use aura::dsp::mod_route_table::ModRouteTable;
+use aura::dsp::modulation::{Lfo, LfoShape};
 use aura::dsp::oscillator::{Oscillator, Waveform};
 use aura::midi::midi_note_to_freq;
 use aura::prelude::*;
@@ -15,15 +16,11 @@ const MAX_FEEDBACK_SAMPLES: f32 = 8000.0;
 const FALLBACK_SR: f32 = 44_100.0;
 const FALLBACK_HZ: f32 = 440.0;
 
-#[allow(dead_code)]
 const SRC_AMP_ENV: u16 = 0;
-#[allow(dead_code)]
 const SRC_MOD_ENV: u16 = 1;
-#[allow(dead_code)]
 const SRC_FIL_ENV: u16 = 2;
-#[allow(dead_code)]
+const SRC_POLY_LFO: u16 = 3;
 const DST_PITCH: u16 = 0;
-#[allow(dead_code)]
 const DST_AMP: u16 = 1;
 #[allow(dead_code)]
 const DST_FIL_CUTOFF: u16 = 2;
@@ -98,6 +95,7 @@ struct Voice {
     env: Adsr,
     mod_env: Adsr,
     fil_env: Adsr,
+    poly_lfo: Lfo,
     note_id: i32,
     key: i16,
     assigned: bool,
@@ -123,6 +121,7 @@ impl Voice {
             env: make_env(sample_rate),
             mod_env: make_env(sample_rate),
             fil_env: make_env(sample_rate),
+            poly_lfo: make_poly_lfo(sample_rate),
             note_id: -1,
             key: 0,
             assigned: false,
@@ -169,6 +168,53 @@ fn osc_gain(stored: f32) -> f32 {
 
 fn make_env(sample_rate: f32) -> Adsr {
     Adsr::from_host(0.0, 0.0, 1.0, 0.0, sample_rate)
+}
+
+fn make_poly_lfo(sample_rate: f32) -> Lfo {
+    let mut lfo = Lfo::new(LfoShape::Sine, 1.0, sample_rate).unwrap_or_else(|_| {
+        Lfo::new(LfoShape::Sine, 1.0, FALLBACK_SR).expect("valid fallback LFO")
+    });
+    lfo.depth = 1.0;
+    lfo
+}
+
+fn poly_lfo_shape(raw: f32) -> LfoShape {
+    if !raw.is_finite() {
+        return LfoShape::Sine;
+    }
+    match raw.round() as i32 {
+        1 => LfoShape::Triangle,
+        2 => LfoShape::Square,
+        3 => LfoShape::SawDown,
+        4 => LfoShape::SawUp,
+        11 | 12 => LfoShape::SampleAndHold,
+        // shortcut: Helm step/pyramid waves 5–10 and smooth-random 12 use existing LFO shapes until 3e adds product-local DSP.
+        _ => LfoShape::Sine,
+    }
+}
+
+fn apply_poly_lfo(params: &HelmiraParams, lfo: &mut Lfo) {
+    lfo.set_shape(poly_lfo_shape(params.poly_lfo_waveform.value()));
+    let raw_frequency = params.poly_lfo_frequency.value();
+    let frequency = if raw_frequency.is_finite() {
+        raw_frequency.clamp(0.01, 20.0)
+    } else {
+        1.0
+    };
+    let _ = lfo.set_frequency(frequency);
+    lfo.depth = 1.0;
+}
+
+fn finite_lfo_amp(raw: f32) -> f32 {
+    if raw.is_finite() {
+        raw.clamp(-1.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+fn finite_mod(raw: f32) -> f32 {
+    if raw.is_finite() { raw } else { 0.0 }
 }
 
 fn apply_amp(params: &HelmiraParams, env: &mut Adsr) {
@@ -398,6 +444,8 @@ fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id
     voice.mod_env.gate_on();
     apply_fil_env(params, &mut voice.fil_env);
     voice.fil_env.gate_on();
+    apply_poly_lfo(params, &mut voice.poly_lfo);
+    voice.poly_lfo.reset_phase();
 }
 
 fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
@@ -431,6 +479,7 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                     voice.env = make_env(state.sr);
                     voice.mod_env = make_env(state.sr);
                     voice.fil_env = make_env(state.sr);
+                    voice.poly_lfo = make_poly_lfo(state.sr);
                     voice.assigned = false;
                     voice.gated = false;
                     state.pending_ends.push(NoteEvent::end(
@@ -512,6 +561,7 @@ impl DspState {
             voice.env = make_env(sr);
             voice.mod_env = make_env(sr);
             voice.fil_env = make_env(sr);
+            voice.poly_lfo = make_poly_lfo(sr);
             voice.note_id = -1;
             voice.key = 0;
             voice.assigned = false;
@@ -589,6 +639,13 @@ impl DspState {
                 detune2,
                 harmonize2,
             );
+            let base_hz1 = voice.osc1.frequency();
+            let base_hz2 = voice.osc2.frequency();
+            let base_hz_sub = voice.sub.frequency();
+            let base_hz1_extra: [f32; MAX_UNISON - 1] =
+                std::array::from_fn(|i| voice.osc1_extra[i].frequency());
+            let base_hz2_extra: [f32; MAX_UNISON - 1] =
+                std::array::from_fn(|i| voice.osc2_extra[i].frequency());
             let unison_scale1 = unison_scale(unison_voices1);
             let unison_scale2 = unison_scale(unison_voices2);
             let feedback_amount = params.osc_feedback_amount.value();
@@ -600,6 +657,29 @@ impl DspState {
                 params.osc_feedback_tune.value(),
             );
             for sample_index in from..to {
+                apply_poly_lfo(params, &mut voice.poly_lfo);
+                let lfo_value =
+                    voice.poly_lfo.next_value() * finite_lfo_amp(params.poly_lfo_amplitude.value());
+                let mut src = [0.0_f32; 4];
+                let mut dst = [0.0_f32; 3];
+                src[usize::from(SRC_AMP_ENV)] = voice.env.next_value();
+                src[usize::from(SRC_MOD_ENV)] = voice.mod_env.next_value();
+                src[usize::from(SRC_FIL_ENV)] = voice.fil_env.next_value();
+                src[usize::from(SRC_POLY_LFO)] = lfo_value;
+                self.mod_routes.accumulate(&src, &mut dst);
+
+                let pitch = finite_mod(dst[usize::from(DST_PITCH)]);
+                let hz_mul = 2.0_f32.powf(pitch / 12.0);
+                let _ = voice.osc1.set_frequency(base_hz1 * hz_mul);
+                let _ = voice.osc2.set_frequency(base_hz2 * hz_mul);
+                let _ = voice.sub.set_frequency(base_hz_sub * hz_mul);
+                for (osc, base_hz) in voice.osc1_extra.iter_mut().zip(base_hz1_extra) {
+                    let _ = osc.set_frequency(base_hz * hz_mul);
+                }
+                for (osc, base_hz) in voice.osc2_extra.iter_mut().zip(base_hz2_extra) {
+                    let _ = osc.set_frequency(base_hz * hz_mul);
+                }
+
                 let x1 = voice.xmod1;
                 let x2 = voice.xmod2;
                 let amount = params.cross_modulation.value();
@@ -661,13 +741,12 @@ impl DspState {
                     + voice.sub.next_sample() * gain_sub
                     + voice.noise.next_sample() * gain_noise;
                 let mix = voice.feedback.tick(mix, feedback_period, feedback_amount);
-                let _ = voice.mod_env.next_value();
-                let _ = voice.fil_env.next_value();
                 let mono = mix
-                    * voice.env.next_value()
+                    * src[usize::from(SRC_AMP_ENV)]
                     * master
                     * voice.volume.clamp(0.0, 4.0)
-                    * voice.pressure.clamp(0.0, 1.0);
+                    * voice.pressure.clamp(0.0, 1.0)
+                    * (1.0 + finite_mod(dst[usize::from(DST_AMP)])).max(0.0);
                 let left_g = if voice.pan <= 0.0 {
                     1.0
                 } else {
@@ -793,6 +872,86 @@ mod envelope_tests {
 
         assert_eq!(state.voices[0].mod_env.state(), EnvelopeState::Decay);
         assert_eq!(state.voices[0].fil_env.state(), EnvelopeState::Decay);
+    }
+}
+
+#[cfg(test)]
+mod poly_lfo_tests {
+    use super::*;
+
+    #[test]
+    fn poly_lfo_resets_phase_on_note_on() {
+        let params = HelmiraParams::default();
+        params.set_plain(38, 5.0);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 69);
+        assert_eq!(state.voices[0].poly_lfo.phase(), 0.0);
+
+        let mut left = [0.0; 64];
+        let mut right = [0.0; 64];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 64);
+        state.render_range(&params, &mut buffer, 0, 64);
+        assert!(state.voices[0].poly_lfo.phase() > 0.0);
+
+        start_note(&mut state, &params, 0, 2, 69);
+        assert_eq!(state.voices[0].poly_lfo.phase(), 0.0);
+    }
+
+    fn render_poly_lfo_params(
+        amplitude: f64,
+        frequency: f64,
+        waveform: f64,
+        route: bool,
+    ) -> Vec<f32> {
+        let params = HelmiraParams::default();
+        params.set_plain(2, 0.0);
+        params.set_plain(3, 0.0);
+        params.set_plain(4, 1.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(37, amplitude);
+        params.set_plain(38, frequency);
+        params.set_plain(39, waveform);
+        let mut state = DspState::new(48_000.0);
+        if route {
+            assert!(
+                state
+                    .mod_routes
+                    .add(aura::dsp::mod_route_table::ModRoute::new(
+                        SRC_POLY_LFO,
+                        DST_AMP,
+                        1.0,
+                    ))
+            );
+        }
+        start_note(&mut state, &params, 0, 1, 69);
+        let mut left = [0.0; 128];
+        let mut right = [0.0; 128];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 128);
+        state.render_range(&params, &mut buffer, 0, 128);
+        left.to_vec()
+    }
+
+    #[test]
+    fn poly_lfo_empty_routes_match_baseline_mix() {
+        let baseline = render_poly_lfo_params(1.0, 1.0, 0.0, false);
+        let changed = render_poly_lfo_params(0.0, 20.0, 2.0, false);
+        assert!(
+            baseline
+                .iter()
+                .zip(changed)
+                .all(|(a, b)| (a - b).abs() < 1e-6)
+        );
+    }
+
+    #[test]
+    fn poly_lfo_amp_route_changes_level() {
+        let dry = render_poly_lfo_params(1.0, 1.0, 2.0, false);
+        let routed = render_poly_lfo_params(1.0, 1.0, 2.0, true);
+        assert!(dry.iter().any(|sample| sample.abs() > 1e-6));
+        assert!(routed.iter().zip(dry).any(|(a, b)| (a - b).abs() > 1e-6));
+        assert!(routed.iter().all(|sample| sample.is_finite()));
     }
 }
 

@@ -6,6 +6,8 @@ Helmira is an independent **homage** to [Helm](https://github.com/mtytel/helm) b
 
 The `crates/lx-ui-slint/` copy is sourced from `L:\LX-Audiolabs\lx-audiolabs-dev\crates\lx-ui-slint`; update it deliberately when the shared library changes. AURA is a path dependency on a sibling `../AURA` checkout (not crates.io). `docs/planning/` is local, Git-ignored migration research.
 
+Each voice also has a poly LFO that resets phase on note-on and runs freely at 0.01–20 Hz (ID 38; default 1 Hz). ID 37 scales its bipolar output. It is a `ModRouteTable` source, with no default route, so it does not alter the default sound. Wave indices 5–10 fall back to sine; 11 and 12 use sample-and-hold. IDs 40–41 store sync and tempo selections for slice 3c. Helm presets use a −7…6 “secs” frequency control; conversion to Hz (working assumption `2^control`) is deferred to preset import and needs verification against a Helm factory preset.
+
 ## License
 
 Helmira is licensed under **GPL-3.0-or-later**. See [LICENSE](LICENSE).

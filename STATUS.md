@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-08** (3b plan + branch `feature/poly-lfo`)
+Last update: **2026-11-08** (slice 3b poly LFO implemented)
 
 ## Mission (short)
 
@@ -34,14 +34,14 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 
 Milestone 2 oscillator chain complete. Milestone 3 started.
 
-**CLAP IDs on `main`:** **1–36**. Next free = **37**.
+**CLAP IDs on `main`:** **1–36**. Feature branch `feature/poly-lfo` adds **37–41**; next free = **42**.
 ID 1 = master. `sub_shuffle` no ID. `fil_env_depth` store-only until M4.
 
 ## Next
 
 | Slice | What | Notes |
 | ---: | --- | --- |
-| **3b** | Poly-LFO freerun Hz + note-on `reset_phase` | **in progress** branch `feature/poly-lfo`; IDs 37–41; matrix `SRC_POLY_LFO`; plan local `docs/planning/2026-11-08-poly-lfo-plan.md` |
+| **3b** | Poly-LFO freerun Hz + note-on `reset_phase` | **implemented** on branch `feature/poly-lfo`; IDs 37–41; matrix source `SRC_POLY_LFO`; Helm −7…6 “secs” control → Hz conversion deferred to preset import (`2^control` working assumption; verify against factory preset) |
 | 3c | Mono-LFO 1/2 + transport tempo-sync | `hz_from_tempo` / `phase_from_beats`; apply stored poly sync/tempo |
 | 3d | User routes / amounts | fill `ModRouteTable` |
 | 3e | SmoothRandom + more dests | |
@@ -70,3 +70,11 @@ cargo clippy --workspace --all-targets -- -D warnings
 - Implementer: Codex. Reviewer: session agent → push → `tea pr create`.
 - Commits English imperative. German chat. No commit `docs/` / `AGENTS.md`.
 - No CHANGELOG until tagged release.
+
+## Slice 3b
+
+- Per-voice AURA LFO. Phase reset on every note start, including retriggers/steals.
+- ID 38 is freerun Hz (0.01–20, default 1); ID 37 scales bipolar output.
+- Wave indices 5–10 fall back to sine; 11 and 12 use sample-and-hold. Sync/tempo IDs 40–41 are stored only until 3c.
+- LFO routes through `ModRouteTable`; empty table remains dry. Pitch routes add semitones; amp routes scale mono level.
+- No mono LFO, filter, step-seq, SmoothRandom, user route UI, unison spread, or Helm frequency converter in 3b.
