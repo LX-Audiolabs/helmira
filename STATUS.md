@@ -87,4 +87,5 @@ cargo clippy --workspace --all-targets -- -D warnings
 - IDs 43/49 use freerun Hz when sync is 0; otherwise Helm division table with dotted 2/3 and triplet 3/2 ratios.
 - Poly sync/tempo IDs 40–41 now set poly LFO tempo rate. Missing or invalid host BPM falls back to 120.
 - Mono retrigger modes: free, reset on note-on, or lock phase to transport playhead. Missing beat position advances freely.
-- No route UI, step-seq, SmoothRandom, filter, or AURA changes in 3c.
+- Playhead lock: tempo-synced uses beat division; freerun uses wall-time × free Hz. Extreme tempo rates clamp at Nyquist.
+- No route UI, step-seq, SmoothRandom, filter, or AURA changes in 3c. Pitch dest still ±1 st until product uses `ModRoute::new_scaled` (AURA scale already merged).

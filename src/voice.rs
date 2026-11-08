@@ -373,10 +373,22 @@ fn tick_mono_lfo(
         && let Some(position_beats) = clock.position_beats
     {
         #[allow(clippy::cast_precision_loss)]
-        let sample_position =
-            position_beats + sample_index as f64 * f64::from(clock.bpm) / (60.0 * f64::from(sr));
-        let beats_per_cycle = f64::from(helm_beats_per_cycle(settings.tempo, settings.sync));
-        lfo.set_phase(phase_from_beats(sample_position, beats_per_cycle));
+        if sync_mode(settings.sync) == 0 {
+            // Freerun lock: phase from wall time × free Hz, not the tempo dial.
+            let free_hz = if settings.free_hz.is_finite() {
+                f64::from(settings.free_hz.clamp(0.01, 20.0))
+            } else {
+                1.0
+            };
+            let seconds =
+                position_beats * 60.0 / f64::from(clock.bpm) + sample_index as f64 / f64::from(sr);
+            lfo.set_phase((seconds * free_hz).rem_euclid(1.0) as f32);
+        } else {
+            let sample_position = position_beats
+                + sample_index as f64 * f64::from(clock.bpm) / (60.0 * f64::from(sr));
+            let beats_per_cycle = f64::from(helm_beats_per_cycle(settings.tempo, settings.sync));
+            lfo.set_phase(phase_from_beats(sample_position, beats_per_cycle));
+        }
     }
     lfo.next_value() * finite_lfo_amp(amplitude)
 }
@@ -1486,6 +1498,49 @@ mod mono_lfo_tempo_tests {
         process(&mut state, &params, &mut buffer, &mut context);
         let expected = 0.25 + 4.0 / 48_000.0;
         assert!((state.mono_lfo_1.phase() - expected).abs() < 1e-7);
+    }
+
+    #[test]
+    fn mono_lfo_freerun_playhead_uses_free_hz() {
+        let params = HelmiraParams::default();
+        params.set_plain(45, 0.0); // freerun
+        params.set_plain(43, 0.5); // 0.5 Hz
+        params.set_plain(47, 2.0); // playhead lock
+        let mut state = DspState::new(48_000.0);
+        let mut left = [0.0; 2];
+        let mut right = [0.0; 2];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 2);
+        let mut context = ProcessContext::new(48_000.0, 2).with_transport(aura::Transport {
+            tempo: Some(120.0),
+            // 0.25 beats @ 120 BPM = 0.125 s → phase 0.125 * 0.5 Hz
+            position_beats: Some(0.25),
+            ..Default::default()
+        });
+        process(&mut state, &params, &mut buffer, &mut context);
+        // set_phase + next_value lead: last sample locks then advances once.
+        let expected = (0.125 + 1.0 / 48_000.0) * 0.5 + 0.5 / 48_000.0;
+        assert!((state.mono_lfo_1.phase() - expected as f32).abs() < 1e-6);
+    }
+
+    #[test]
+    fn mono_lfo_playhead_without_beats_advances_freely() {
+        let params = HelmiraParams::default();
+        params.set_plain(45, 0.0); // freerun
+        params.set_plain(43, 4.0);
+        params.set_plain(47, 2.0); // playhead mode, but no beats
+        let mut state = DspState::new(48_000.0);
+        let mut left = [0.0; 1];
+        let mut right = [0.0; 1];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 1);
+        let mut context = ProcessContext::new(48_000.0, 1).with_transport(aura::Transport {
+            tempo: Some(120.0),
+            position_beats: None,
+            ..Default::default()
+        });
+        process(&mut state, &params, &mut buffer, &mut context);
+        assert!((state.mono_lfo_1.phase() - 4.0 / 48_000.0).abs() < 1e-8);
     }
 }
 
