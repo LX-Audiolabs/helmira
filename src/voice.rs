@@ -41,6 +41,7 @@ const SRC_MONO_LFO_1: u16 = 4;
 const SRC_MONO_LFO_2: u16 = 5;
 const SRC_RANDOM: u16 = 6;
 const SRC_SMOOTH_RANDOM: u16 = 7;
+const SRC_STEP_SEQ: u16 = 8;
 const DST_PITCH: u16 = 0;
 const DST_AMP: u16 = 1;
 #[allow(dead_code)]
@@ -73,7 +74,7 @@ fn rebuild_user_routes(params: &HelmiraParams, routes: &mut ModRouteTable<64>) {
         }
         let src = src.round();
         let dst = dst.round();
-        if !src.is_finite() || !(0.0..=7.0).contains(&src) {
+        if !src.is_finite() || !(0.0..=8.0).contains(&src) {
             continue;
         }
         if !dst.is_finite() || !(0.0..=12.0).contains(&dst) {
@@ -88,6 +89,7 @@ fn rebuild_user_routes(params: &HelmiraParams, routes: &mut ModRouteTable<64>) {
             5.0 => 5,
             6.0 => 6,
             7.0 => 7,
+            8.0 => 8,
             _ => continue,
         };
         let dst = match dst {
@@ -489,6 +491,129 @@ fn finite_mod(raw: f32) -> f32 {
     if raw.is_finite() { raw } else { 0.0 }
 }
 
+fn step_value(params: &HelmiraParams, index: usize) -> f32 {
+    let value = match index {
+        0 => params.step_seq_00.value(),
+        1 => params.step_seq_01.value(),
+        2 => params.step_seq_02.value(),
+        3 => params.step_seq_03.value(),
+        4 => params.step_seq_04.value(),
+        5 => params.step_seq_05.value(),
+        6 => params.step_seq_06.value(),
+        7 => params.step_seq_07.value(),
+        8 => params.step_seq_08.value(),
+        9 => params.step_seq_09.value(),
+        10 => params.step_seq_10.value(),
+        11 => params.step_seq_11.value(),
+        12 => params.step_seq_12.value(),
+        13 => params.step_seq_13.value(),
+        14 => params.step_seq_14.value(),
+        15 => params.step_seq_15.value(),
+        16 => params.step_seq_16.value(),
+        17 => params.step_seq_17.value(),
+        18 => params.step_seq_18.value(),
+        19 => params.step_seq_19.value(),
+        20 => params.step_seq_20.value(),
+        21 => params.step_seq_21.value(),
+        22 => params.step_seq_22.value(),
+        23 => params.step_seq_23.value(),
+        24 => params.step_seq_24.value(),
+        25 => params.step_seq_25.value(),
+        26 => params.step_seq_26.value(),
+        27 => params.step_seq_27.value(),
+        28 => params.step_seq_28.value(),
+        29 => params.step_seq_29.value(),
+        30 => params.step_seq_30.value(),
+        31 => params.step_seq_31.value(),
+        _ => 0.0,
+    };
+    if value.is_finite() {
+        value.clamp(-1.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+fn advance_step_phase(step_index: &mut u32, step_offset: &mut f64, rate: f32, sr: f32, steps: u32) {
+    // Keep per-sample wrap work bounded even for extreme host sample rates.
+    let total = *step_offset + f64::from(rate) / f64::from(sr);
+    if !total.is_finite() {
+        *step_offset = 0.0;
+        return;
+    }
+    let wraps = total.floor().rem_euclid(f64::from(steps));
+    #[allow(clippy::cast_possible_truncation)]
+    let wraps = wraps as u32;
+    *step_index = (*step_index + wraps) % steps;
+    *step_offset = total.fract();
+}
+
+fn tick_step_seq(
+    step_index: &mut u32,
+    step_offset: &mut f64,
+    step_smooth_y: &mut f32,
+    params: &HelmiraParams,
+    clock: TempoContext,
+    sr: f32,
+    sample_index: usize,
+) -> f32 {
+    let steps = params.step_seq_num_steps.value();
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let num_steps = if steps.is_finite() {
+        steps.round().clamp(1.0, 32.0) as u32
+    } else {
+        8
+    };
+    let sync = params.step_seq_sync.value();
+    let tempo = params.step_seq_tempo.value();
+    let rate = bounded_lfo_hz(
+        LfoSettings {
+            waveform: 0.0,
+            free_hz: params.step_seq_rate.value(),
+            sync,
+            tempo,
+        },
+        clock.bpm,
+        sr,
+    );
+    *step_index %= num_steps;
+    let mut playhead_locked = false;
+    if retrigger_mode(params.step_seq_retrigger.value()) == 2
+        && let Some(position_beats) = clock.position_beats.filter(|beats| beats.is_finite())
+    {
+        #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+        let total_steps = if sync_mode(sync) == 0 {
+            let seconds =
+                position_beats * 60.0 / f64::from(clock.bpm) + sample_index as f64 / f64::from(sr);
+            seconds * f64::from(rate)
+        } else {
+            let sample_position = position_beats
+                + sample_index as f64 * f64::from(clock.bpm) / (60.0 * f64::from(sr));
+            sample_position / f64::from(helm_beats_per_cycle(tempo, sync))
+        };
+        if total_steps.is_finite() {
+            let wrapped = total_steps.rem_euclid(f64::from(num_steps));
+            *step_index = wrapped.floor() as u32;
+            *step_offset = wrapped.fract();
+            playhead_locked = true;
+        }
+    }
+    if !playhead_locked {
+        advance_step_phase(step_index, step_offset, rate, sr, num_steps);
+    }
+
+    let target = step_value(params, *step_index as usize);
+    let smooth = params.step_seq_smooth.value();
+    if !smooth.is_finite() || smooth <= 0.0 {
+        *step_smooth_y = target;
+    } else {
+        let half_life = smooth.clamp(0.000_001, 0.5);
+        let coefficient = 0.5_f32.powf(1.0 / (half_life * sr));
+        *step_smooth_y = coefficient.mul_add(*step_smooth_y, (1.0 - coefficient) * target);
+    }
+    *step_smooth_y
+}
+
 fn next_trigger_random(state: &mut u32) -> f32 {
     *state ^= *state << 13;
     *state ^= *state >> 17;
@@ -697,6 +822,11 @@ fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id
     if retrigger_mode(params.mono_lfo_2_retrigger.value()) == 1 {
         state.mono_lfo_2.reset_phase();
     }
+    if retrigger_mode(params.step_seq_retrigger.value()) == 1 {
+        state.step_index = 0;
+        state.step_offset = 0.0;
+        state.step_smooth_y = step_value(params, 0);
+    }
     let note_random = next_trigger_random(&mut state.random_state);
     let sr = state.sr;
     let voice = &mut state.voices[slot];
@@ -832,6 +962,9 @@ pub struct DspState {
     mono_lfo_2: Lfo,
     smooth_random: SmoothRandom,
     random_state: u32,
+    step_offset: f64,
+    step_index: u32,
+    step_smooth_y: f32,
     // Rebuilt from automated CLAP route parameters once per render range.
     mod_routes: ModRouteTable<64>,
     pending_ends: NoteBuffer,
@@ -853,6 +986,9 @@ impl DspState {
             mono_lfo_2: make_poly_lfo(sr),
             smooth_random: SmoothRandom::new(0x6d2b_79f5, 0.9),
             random_state: 0x1a2b_3c4d,
+            step_offset: 0.0,
+            step_index: 0,
+            step_smooth_y: 0.0,
             mod_routes: ModRouteTable::new(),
             pending_ends,
             inbound,
@@ -867,6 +1003,9 @@ impl DspState {
         self.mono_lfo_2 = make_poly_lfo(sr);
         self.smooth_random = SmoothRandom::new(0x6d2b_79f5, 0.9);
         self.random_state = 0x1a2b_3c4d;
+        self.step_offset = 0.0;
+        self.step_index = 0;
+        self.step_smooth_y = 0.0;
         for voice in &mut self.voices {
             voice.osc1 = make_osc(sr);
             voice.osc2 = make_osc(sr);
@@ -1028,6 +1167,15 @@ impl DspState {
                 .set_smoothing(params.smooth_random_smoothing.value());
             let smooth_random = self.smooth_random.next_sample()
                 * finite_lfo_amp(params.smooth_random_amplitude.value());
+            let step_seq = tick_step_seq(
+                &mut self.step_index,
+                &mut self.step_offset,
+                &mut self.step_smooth_y,
+                params,
+                clock,
+                sr,
+                sample_index,
+            );
             for (voice, config) in self.voices.iter_mut().zip(voice_configs.iter().copied()) {
                 let Some(config) = config else {
                     continue;
@@ -1043,7 +1191,7 @@ impl DspState {
                 );
                 let poly_lfo =
                     voice.poly_lfo.next_value() * finite_lfo_amp(params.poly_lfo_amplitude.value());
-                let mut src = [0.0_f32; 8];
+                let mut src = [0.0_f32; 9];
                 let mut dst = [0.0_f32; 13];
                 src[usize::from(SRC_AMP_ENV)] = voice.env.next_value();
                 src[usize::from(SRC_MOD_ENV)] = voice.mod_env.next_value();
@@ -1053,6 +1201,7 @@ impl DspState {
                 src[usize::from(SRC_MONO_LFO_2)] = mono_lfo_2;
                 src[usize::from(SRC_RANDOM)] = voice.note_random;
                 src[usize::from(SRC_SMOOTH_RANDOM)] = smooth_random;
+                src[usize::from(SRC_STEP_SEQ)] = step_seq;
                 routes.accumulate(&src, &mut dst);
 
                 let pitch = finite_mod(dst[usize::from(DST_PITCH)]);
@@ -1684,6 +1833,197 @@ mod destination_tests {
         assert!(!set_routed_frequency(&mut osc, 25_000.0, 48_000.0));
         assert!(set_routed_frequency(&mut osc, 1_760.0, 48_000.0));
         assert_eq!(osc.frequency(), 1_760.0);
+    }
+}
+
+#[cfg(test)]
+mod step_seq_tests {
+    use super::*;
+
+    fn params() -> HelmiraParams {
+        let params = HelmiraParams::default();
+        params.set_plain(1, 1.0);
+        params.set_plain(2, 0.0);
+        params.set_plain(3, 0.0);
+        params.set_plain(4, 1.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(106, 0.0);
+        params.set_plain(108, 0.0);
+        params
+    }
+
+    fn render(
+        params: &HelmiraParams,
+        state: &mut DspState,
+        samples: usize,
+        clock: TempoContext,
+    ) -> Vec<f32> {
+        let mut left = vec![0.0; samples];
+        let mut right = vec![0.0; samples];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, samples);
+        state.render_range(params, &mut buffer, 0, samples, clock);
+        left
+    }
+
+    fn free_clock() -> TempoContext {
+        TempoContext {
+            bpm: FALLBACK_BPM,
+            position_beats: None,
+        }
+    }
+
+    #[test]
+    fn step_seq_empty_routes_stay_dry() {
+        let baseline = params();
+        let changed = params();
+        changed.set_plain(104, 32.0);
+        changed.set_plain(105, 20.0);
+        changed.set_plain(109, 0.5);
+        changed.set_plain(110, 1.0);
+        changed.set_plain(111, -1.0);
+        let mut a = DspState::new(48_000.0);
+        let mut b = DspState::new(48_000.0);
+        start_note(&mut a, &baseline, 0, 1, 69);
+        start_note(&mut b, &changed, 0, 1, 69);
+        let a = render(&baseline, &mut a, 128, free_clock());
+        let b = render(&changed, &mut b, 128, free_clock());
+        assert!(a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits()));
+    }
+
+    #[test]
+    fn step_seq_route_amp_changes_level() {
+        let dry_params = params();
+        let routed_params = params();
+        routed_params.set_plain(110, 1.0);
+        routed_params.set_plain(105, 10.0);
+        routed_params.set_plain(109, 0.0);
+        routed_params.set_plain(54, 8.0);
+        routed_params.set_plain(55, f64::from(DST_AMP));
+        routed_params.set_plain(56, 1.0);
+        let mut dry = DspState::new(48_000.0);
+        let mut routed = DspState::new(48_000.0);
+        start_note(&mut dry, &dry_params, 0, 1, 69);
+        start_note(&mut routed, &routed_params, 0, 1, 69);
+        let dry = render(&dry_params, &mut dry, 64, free_clock());
+        let wet = render(&routed_params, &mut routed, 64, free_clock());
+        assert!(dry.iter().any(|sample| sample.abs() > 1e-6));
+        assert!(wet.iter().zip(dry).any(|(a, b)| (a - b).abs() > 1e-6));
+        assert!(wet.iter().all(|sample| sample.is_finite()));
+    }
+
+    #[test]
+    fn step_seq_advances_once_two_voices() {
+        let params = params();
+        params.set_plain(104, 4.0);
+        params.set_plain(105, 10.0);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60);
+        start_note(&mut state, &params, 1, 2, 64);
+        let _ = render(&params, &mut state, 4_801, free_clock());
+        assert_eq!(state.step_index, 1, "offset {}", state.step_offset);
+        assert!(state.step_offset < 0.001 || state.step_offset > 0.999);
+    }
+
+    #[test]
+    fn step_seq_one_step_stays_on_step_zero() {
+        let params = params();
+        params.set_plain(104, 1.0);
+        params.set_plain(105, 20.0);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60);
+        let _ = render(&params, &mut state, 24_000, free_clock());
+        assert_eq!(state.step_index, 0);
+    }
+
+    #[test]
+    fn step_seq_retrigger_resets_on_note_on() {
+        let params = params();
+        params.set_plain(105, 10.0);
+        params.set_plain(110, -0.5);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60);
+        let _ = render(&params, &mut state, 4_801, free_clock());
+        assert_eq!(state.step_index, 1);
+
+        params.set_plain(108, 1.0);
+        start_note(&mut state, &params, 0, 2, 64);
+        assert_eq!(state.step_index, 0);
+        assert_eq!(state.step_offset, 0.0);
+        assert_eq!(state.step_smooth_y, -0.5);
+    }
+
+    #[test]
+    fn step_seq_playhead_without_beats_advances_freely() {
+        let params = params();
+        params.set_plain(108, 2.0);
+        params.set_plain(105, 10.0);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60);
+        let _ = render(&params, &mut state, 4_801, free_clock());
+        assert_eq!(state.step_index, 1);
+    }
+
+    #[test]
+    fn step_seq_synced_playhead_tracks_beats() {
+        let params = params();
+        params.set_plain(108, 2.0);
+        params.set_plain(106, 1.0);
+        params.set_plain(107, 7.0);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60);
+        let _ = render(
+            &params,
+            &mut state,
+            1,
+            TempoContext {
+                bpm: 120.0,
+                position_beats: Some(2.25),
+            },
+        );
+        assert_eq!(state.step_index, 2);
+        assert!((state.step_offset - 0.25).abs() < 1e-6);
+    }
+
+    #[test]
+    fn step_seq_smoothing_uses_half_life() {
+        let params = params();
+        params.set_plain(105, 0.01);
+        params.set_plain(109, 0.1);
+        params.set_plain(110, 1.0);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60);
+        let _ = render(&params, &mut state, 4_800, free_clock());
+        assert!((state.step_smooth_y - 0.5).abs() < 1e-3);
+    }
+
+    #[test]
+    fn step_phase_wrap_is_bounded_for_low_sample_rates() {
+        let mut index = 0_u32;
+        let mut offset = 0.25_f64;
+        advance_step_phase(&mut index, &mut offset, 0.5, 0.0078125, 8);
+        assert_eq!(index, 0);
+        assert!((offset - 0.25).abs() < 1e-6);
+    }
+
+    #[test]
+    fn slow_step_phase_advances_at_high_sample_rate() {
+        let mut index = 0_u32;
+        let mut offset = 0.5_f64;
+        advance_step_phase(&mut index, &mut offset, 0.01, 384_000.0, 8);
+        assert!(offset > 0.5);
+    }
+
+    #[test]
+    fn step_seq_tempo_rate_matches_lfo_helper() {
+        let params = params();
+        params.set_plain(106, 1.0);
+        params.set_plain(107, 7.0);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60);
+        let _ = render(&params, &mut state, 24_100, free_clock());
+        assert_eq!(state.step_index, 1, "offset {}", state.step_offset);
+        assert!((helm_lfo_hz(4.0, 1.0, 7.0, FALLBACK_BPM) - 2.0).abs() < 1e-6);
     }
 }
 
