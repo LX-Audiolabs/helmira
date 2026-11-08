@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-07** (3a merged #9)
+Last update: **2026-11-08** (3b plan + branch `feature/poly-lfo`)
 
 ## Mission (short)
 
@@ -41,8 +41,8 @@ ID 1 = master. `sub_shuffle` no ID. `fil_env_depth` store-only until M4.
 
 | Slice | What | Notes |
 | ---: | --- | --- |
-| **3b** | Poly-LFO freerun + `reset_phase` | AURA `Lfo` ready; wire source into matrix / hard dest |
-| 3c | Mono-LFO 1/2 + transport tempo-sync | `hz_from_tempo` / `phase_from_beats` |
+| **3b** | Poly-LFO freerun Hz + note-on `reset_phase` | **in progress** branch `feature/poly-lfo`; IDs 37–41; matrix `SRC_POLY_LFO`; plan local `docs/planning/2026-11-08-poly-lfo-plan.md` |
+| 3c | Mono-LFO 1/2 + transport tempo-sync | `hz_from_tempo` / `phase_from_beats`; apply stored poly sync/tempo |
 | 3d | User routes / amounts | fill `ModRouteTable` |
 | 3e | SmoothRandom + more dests | |
 | 3f | Step-Seq (local) | |
