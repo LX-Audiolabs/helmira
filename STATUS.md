@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-08** (slice 3c merged; 3d user routes in progress)
+Last update: **2026-11-08** (slice 3c merged; 3d user routes implemented on branch)
 
 ## Mission (short)
 
@@ -36,14 +36,14 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 
 Milestone 2 oscillator chain complete. Milestone 3 in progress.
 
-**CLAP IDs on `main`:** **1–53**. Next free = **54** (3d takes 54–101 → next 102).
+**CLAP IDs through slice 3d:** **1–101**. Next free = **102**.
 ID 1 = master. `sub_shuffle` no ID. `fil_env_depth` store-only until M4.
 
 ## Next
 
 | Slice | What | Notes |
 | ---: | --- | --- |
-| **3d** | User routes / amounts | **in progress** branch `feature/user-mod-routes`; 16 CLAP slots IDs 54–101; rebuild table each render; pitch `new_scaled` scale 12 |
+| **3d** | User routes / amounts | implemented on `feature/user-mod-routes`; 16 CLAP slots IDs 54–101; rebuild table each render; pitch `new_scaled` scale 12 |
 | 3e | SmoothRandom + more dests | |
 | 3f | Step-Seq (local) | |
 | M4 | Filter + `fil_env_depth` + SVF blend | |
