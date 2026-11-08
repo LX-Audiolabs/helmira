@@ -274,6 +274,21 @@ pub struct HelmiraParams {
         unit = "st"
     )]
     pub fil_env_depth: FloatParam,
+
+    #[param(id = 37, name = "Poly LFO Amp", range = "linear(-1, 1)", default = 1.0)]
+    pub poly_lfo_amplitude: FloatParam,
+
+    #[param(id = 38, name = "Poly LFO Frequency", range = "linear(0.01, 20)", default = 1.0)]
+    pub poly_lfo_frequency: FloatParam,
+
+    #[param(id = 39, name = "Poly LFO Waveform", range = "linear(0, 12)", default = 0.0)]
+    pub poly_lfo_waveform: FloatParam,
+
+    #[param(id = 40, name = "Poly LFO Sync", range = "linear(0, 3)", default = 1.0)]
+    pub poly_lfo_sync: FloatParam,
+
+    #[param(id = 41, name = "Poly LFO Tempo", range = "linear(0, 11)", default = 7.0)]
+    pub poly_lfo_tempo: FloatParam,
 }
 
 pub struct Helmira;
@@ -487,6 +502,28 @@ mod tests {
             assert_eq!(info(id).unit, ParamUnit::Seconds);
         }
         assert_eq!(info(36).unit, ParamUnit::Semitones);
+    }
+
+    #[test]
+    fn poly_lfo_params_match_defaults() {
+        let params = HelmiraParams::default();
+        for (id, default) in [(37, 1.0), (38, 1.0), (39, 0.0), (40, 1.0), (41, 7.0)] {
+            assert_eq!(params.get_plain(id), Some(default));
+        }
+
+        let infos = params.param_infos();
+        let info = |id: u32| *infos.iter().find(|info| info.id == id).unwrap();
+        for (id, name, min, max) in [
+            (37, "Poly LFO Amp", -1.0, 1.0),
+            (38, "Poly LFO Frequency", 0.01, 20.0),
+            (39, "Poly LFO Waveform", 0.0, 12.0),
+            (40, "Poly LFO Sync", 0.0, 3.0),
+            (41, "Poly LFO Tempo", 0.0, 11.0),
+        ] {
+            assert_eq!(info(id).name, name);
+            assert_eq!(info(id).range.min(), min);
+            assert_eq!(info(id).range.max(), max);
+        }
     }
 
     #[test]
