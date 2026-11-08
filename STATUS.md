@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-08** (slice 3b poly LFO implemented)
+Last update: **2026-11-08** (3b merged #10; 3c plan branch `feature/mono-lfo-tempo`)
 
 ## Mission (short)
 
@@ -30,19 +30,20 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | 1d | cross-mod | #6 |
 | 1e | oscillator feedback | #7 |
 | 1f | unison 1–15, detune, harmonize; IDs 22–27 | #8 |
-| **3a** | **mod + fil envelopes; empty `ModRouteTable<64>`; IDs 28–36** | **#9** → `main` @ `2017e17` |
+| **3a** | **mod + fil envelopes; empty `ModRouteTable<64>`; IDs 28–36** | **#9** |
+| **3b** | **poly LFO freerun Hz + note-on reset; IDs 37–41; `SRC_POLY_LFO`** | **#10** → `main` @ `50650fc` |
 
-Milestone 2 oscillator chain complete. Milestone 3 started.
+Milestone 2 oscillator chain complete. Milestone 3 in progress.
 
-**CLAP IDs on `main`:** **1–36**. Feature branch `feature/poly-lfo` adds **37–41**; next free = **42**.
+**CLAP IDs on `main`:** **1–41**. Next free = **42** (3c takes 42–53 → next 54).
 ID 1 = master. `sub_shuffle` no ID. `fil_env_depth` store-only until M4.
+Poly sync/tempo IDs 40–41 store-only until 3c wires them.
 
 ## Next
 
 | Slice | What | Notes |
 | ---: | --- | --- |
-| **3b** | Poly-LFO freerun Hz + note-on `reset_phase` | **implemented** on branch `feature/poly-lfo`; IDs 37–41; matrix source `SRC_POLY_LFO`; Helm −7…6 “secs” control → Hz conversion deferred to preset import (`2^control` working assumption; verify against factory preset) |
-| 3c | Mono-LFO 1/2 + transport tempo-sync | `hz_from_tempo` / `phase_from_beats`; apply stored poly sync/tempo |
+| **3c** | Mono-LFO 1/2 + transport tempo-sync | **in progress** branch `feature/mono-lfo-tempo`; plan local `docs/planning/2026-11-08-mono-lfo-tempo-plan.md`; IDs 42–53; wire poly 40–41 |
 | 3d | User routes / amounts | fill `ModRouteTable` |
 | 3e | SmoothRandom + more dests | |
 | 3f | Step-Seq (local) | |
