@@ -42,6 +42,9 @@ const DST_PITCH: u16 = 0;
 const DST_AMP: u16 = 1;
 #[allow(dead_code)]
 const DST_FIL_CUTOFF: u16 = 2;
+const DST_CROSS_MOD: u16 = 7;
+const DST_OSC1_TRANSPOSE: u16 = 9;
+const DST_OSC2_TRANSPOSE: u16 = 10;
 const USER_ROUTE_COUNT: u32 = 16;
 
 fn rebuild_user_routes(params: &HelmiraParams, routes: &mut ModRouteTable<64>) {
@@ -60,10 +63,10 @@ fn rebuild_user_routes(params: &HelmiraParams, routes: &mut ModRouteTable<64>) {
         }
         let src = src.round();
         let dst = dst.round();
-        if !src.is_finite() || !(0.0..=5.0).contains(&src) {
+        if !src.is_finite() || !(0.0..=7.0).contains(&src) {
             continue;
         }
-        if !dst.is_finite() || !(0.0..=2.0).contains(&dst) {
+        if !dst.is_finite() || !(0.0..=12.0).contains(&dst) {
             continue;
         }
         let src = match src {
@@ -73,15 +76,32 @@ fn rebuild_user_routes(params: &HelmiraParams, routes: &mut ModRouteTable<64>) {
             3.0 => 3,
             4.0 => 4,
             5.0 => 5,
+            6.0 => 6,
+            7.0 => 7,
             _ => continue,
         };
         let dst = match dst {
             0.0 => 0,
             1.0 => 1,
             2.0 => 2,
+            3.0 => 3,
+            4.0 => 4,
+            5.0 => 5,
+            6.0 => 6,
+            7.0 => 7,
+            8.0 => 8,
+            9.0 => 9,
+            10.0 => 10,
+            11.0 => 11,
+            12.0 => 12,
             _ => continue,
         };
-        let scale = if dst == DST_PITCH { 12.0 } else { 1.0 };
+        let scale = match dst {
+            DST_PITCH => 12.0,
+            DST_CROSS_MOD => 0.5,
+            DST_OSC1_TRANSPOSE | DST_OSC2_TRANSPOSE => 48.0,
+            _ => 1.0,
+        };
         #[allow(clippy::cast_possible_truncation)]
         let amount = amount.clamp(-1.0, 1.0) as f32;
         let _ = routes.add(ModRoute::new_scaled(src, dst, amount, scale));
@@ -1198,6 +1218,22 @@ mod envelope_tests {
         state.reset(48_000.0);
 
         assert!(state.mod_routes.is_empty());
+    }
+
+    #[test]
+    fn user_routes_accept_extended_destination_and_scale() {
+        let params = HelmiraParams::default();
+        params.set_plain(54, 0.0);
+        params.set_plain(55, 3.0);
+        params.set_plain(56, 1.0);
+        let mut routes = ModRouteTable::<64>::new();
+
+        rebuild_user_routes(&params, &mut routes);
+
+        assert_eq!(routes.len(), 1);
+        let mut dst = [0.0; 13];
+        routes.accumulate(&[1.0; 8], &mut dst);
+        assert_eq!(dst[3], 1.0);
     }
 
     #[test]
