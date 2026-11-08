@@ -1,7 +1,8 @@
 //! Helmira CLAP instrument. Osc1/2 with Helm-style unison, sub, white noise,
-//! oscillator feedback, envelopes, and phase-resetting poly LFO per voice.
-//! Modulation sources feed the route table; its empty default preserves the dry
-//! mix. Filter DSP and user route controls are not available yet. Not Helm-identical.
+//! oscillator feedback, envelopes, per-voice poly LFO, and two global mono
+//! LFOs. Modulation sources feed the route table; its empty default preserves
+//! the dry mix. Filter DSP and user route controls are not available yet.
+//! Not Helm-identical.
 
 use std::sync::Arc;
 
@@ -305,7 +306,12 @@ pub struct HelmiraParams {
     )]
     pub poly_lfo_tempo: FloatParam,
 
-    #[param(id = 42, name = "Mono LFO 1 Amp", range = "linear(-1, 1)", default = 1.0)]
+    #[param(
+        id = 42,
+        name = "Mono LFO 1 Amp",
+        range = "linear(-1, 1)",
+        default = 1.0
+    )]
     pub mono_lfo_1_amplitude: FloatParam,
 
     #[param(
@@ -317,19 +323,44 @@ pub struct HelmiraParams {
     )]
     pub mono_lfo_1_frequency: FloatParam,
 
-    #[param(id = 44, name = "Mono LFO 1 Waveform", range = "linear(0, 12)", default = 0.0)]
+    #[param(
+        id = 44,
+        name = "Mono LFO 1 Waveform",
+        range = "linear(0, 12)",
+        default = 0.0
+    )]
     pub mono_lfo_1_waveform: FloatParam,
 
-    #[param(id = 45, name = "Mono LFO 1 Sync", range = "linear(0, 3)", default = 1.0)]
+    #[param(
+        id = 45,
+        name = "Mono LFO 1 Sync",
+        range = "linear(0, 3)",
+        default = 1.0
+    )]
     pub mono_lfo_1_sync: FloatParam,
 
-    #[param(id = 46, name = "Mono LFO 1 Tempo", range = "linear(0, 11)", default = 6.0)]
+    #[param(
+        id = 46,
+        name = "Mono LFO 1 Tempo",
+        range = "linear(0, 11)",
+        default = 6.0
+    )]
     pub mono_lfo_1_tempo: FloatParam,
 
-    #[param(id = 47, name = "Mono LFO 1 Retrigger", range = "linear(0, 2)", default = 2.0)]
+    #[param(
+        id = 47,
+        name = "Mono LFO 1 Retrigger",
+        range = "linear(0, 2)",
+        default = 2.0
+    )]
     pub mono_lfo_1_retrigger: FloatParam,
 
-    #[param(id = 48, name = "Mono LFO 2 Amp", range = "linear(-1, 1)", default = 1.0)]
+    #[param(
+        id = 48,
+        name = "Mono LFO 2 Amp",
+        range = "linear(-1, 1)",
+        default = 1.0
+    )]
     pub mono_lfo_2_amplitude: FloatParam,
 
     #[param(
@@ -341,16 +372,36 @@ pub struct HelmiraParams {
     )]
     pub mono_lfo_2_frequency: FloatParam,
 
-    #[param(id = 50, name = "Mono LFO 2 Waveform", range = "linear(0, 12)", default = 0.0)]
+    #[param(
+        id = 50,
+        name = "Mono LFO 2 Waveform",
+        range = "linear(0, 12)",
+        default = 0.0
+    )]
     pub mono_lfo_2_waveform: FloatParam,
 
-    #[param(id = 51, name = "Mono LFO 2 Sync", range = "linear(0, 3)", default = 1.0)]
+    #[param(
+        id = 51,
+        name = "Mono LFO 2 Sync",
+        range = "linear(0, 3)",
+        default = 1.0
+    )]
     pub mono_lfo_2_sync: FloatParam,
 
-    #[param(id = 52, name = "Mono LFO 2 Tempo", range = "linear(0, 11)", default = 7.0)]
+    #[param(
+        id = 52,
+        name = "Mono LFO 2 Tempo",
+        range = "linear(0, 11)",
+        default = 7.0
+    )]
     pub mono_lfo_2_tempo: FloatParam,
 
-    #[param(id = 53, name = "Mono LFO 2 Retrigger", range = "linear(0, 2)", default = 2.0)]
+    #[param(
+        id = 53,
+        name = "Mono LFO 2 Retrigger",
+        range = "linear(0, 2)",
+        default = 2.0
+    )]
     pub mono_lfo_2_retrigger: FloatParam,
 }
 
@@ -594,8 +645,18 @@ mod tests {
     fn mono_lfo_params_match_helm_defaults() {
         let params = HelmiraParams::default();
         for (id, default) in [
-            (42, 1.0), (43, 1.0), (44, 0.0), (45, 1.0), (46, 6.0), (47, 2.0),
-            (48, 1.0), (49, 1.0), (50, 0.0), (51, 1.0), (52, 7.0), (53, 2.0),
+            (42, 1.0),
+            (43, 1.0),
+            (44, 0.0),
+            (45, 1.0),
+            (46, 6.0),
+            (47, 2.0),
+            (48, 1.0),
+            (49, 1.0),
+            (50, 0.0),
+            (51, 1.0),
+            (52, 7.0),
+            (53, 2.0),
         ] {
             assert_eq!(params.get_plain(id), Some(default));
         }

@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-08** (3b merged #10; 3c plan branch `feature/mono-lfo-tempo`)
+Last update: **2026-11-08** (slice 3c mono LFOs and tempo sync implemented)
 
 ## Mission (short)
 
@@ -37,13 +37,13 @@ Milestone 2 oscillator chain complete. Milestone 3 in progress.
 
 **CLAP IDs on `main`:** **1–41**. Next free = **42** (3c takes 42–53 → next 54).
 ID 1 = master. `sub_shuffle` no ID. `fil_env_depth` store-only until M4.
-Poly sync/tempo IDs 40–41 store-only until 3c wires them.
+Feature branch `feature/mono-lfo-tempo` wires poly sync/tempo IDs 40–41 and adds mono LFO IDs 42–53.
 
 ## Next
 
 | Slice | What | Notes |
 | ---: | --- | --- |
-| **3c** | Mono-LFO 1/2 + transport tempo-sync | **in progress** branch `feature/mono-lfo-tempo`; plan local `docs/planning/2026-11-08-mono-lfo-tempo-plan.md`; IDs 42–53; wire poly 40–41 |
+| **3c** | Mono-LFO 1/2 + transport tempo-sync | **implemented** on branch `feature/mono-lfo-tempo`; IDs 42–53; poly sync/tempo 40–41 active; next free ID 54 |
 | 3d | User routes / amounts | fill `ModRouteTable` |
 | 3e | SmoothRandom + more dests | |
 | 3f | Step-Seq (local) | |
@@ -80,3 +80,11 @@ cargo clippy --workspace --all-targets -- -D warnings
 - LFO routes through `ModRouteTable`; empty table remains dry. Pitch routes add semitones; amp routes scale mono level.
 - One pitch route depth max ±1 st (AURA `ModRoute` clamp); deeper vibrato = stacked routes or later dest scale.
 - No mono LFO, filter, step-seq, SmoothRandom, user route UI, unison spread, or Helm frequency converter in 3b.
+
+## Slice 3c
+
+- Two global mono LFOs advance once per sample before voice rendering; source IDs 4 and 5.
+- IDs 43/49 use freerun Hz when sync is 0; otherwise Helm division table with dotted 2/3 and triplet 3/2 ratios.
+- Poly sync/tempo IDs 40–41 now set poly LFO tempo rate. Missing or invalid host BPM falls back to 120.
+- Mono retrigger modes: free, reset on note-on, or lock phase to transport playhead. Missing beat position advances freely.
+- No route UI, step-seq, SmoothRandom, filter, or AURA changes in 3c.
