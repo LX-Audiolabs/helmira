@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-08** (slice 3d merged; 3e SmoothRandom + Tier-A dests in progress)
+Last update: **2026-11-08** (slice 3e SmoothRandom + Tier-A destinations implemented on feature branch)
 
 ## Mission (short)
 
@@ -37,15 +37,15 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 
 Milestone 2 complete. Milestone 3 in progress.
 
-**CLAP IDs on `main`:** **1–101**. Next free = **102** (3e takes 102–103 → next 104).
+**CLAP IDs on `main`:** **1–101**. Slice 3e branch adds **102–103**; next free after merge = **104**.
 ID 1 = master. `sub_shuffle` no ID. `fil_env_depth` store-only until M4.
 
 ## Next
 
 | Slice | What | Notes |
 | ---: | --- | --- |
-| **3e** | SmoothRandom + Tier-A dests | **in progress** `feature/smooth-random-dests`; `SRC_RANDOM` + `SRC_SMOOTH_RANDOM`; dests osc vols/cross/fb/transpose/tune; IDs 102–103 |
-| 3f | Step-Seq (local) | |
+| **3e** | SmoothRandom + Tier-A dests | implemented on `feature/smooth-random-dests`; pending review/merge |
+| **3f** | Step-Seq (local) | next |
 | M4 | Filter + `fil_env_depth` + SVF blend | |
 | later | Unison stereo spread (new IDs, default off); pan/velocity sources | |
 
@@ -82,4 +82,5 @@ cargo clippy --workspace --all-targets -- -D warnings
 - `SRC_SMOOTH_RANDOM=7` mono AURA SmoothRandom; params 102 amp, 103 smooth def 0.9.
 - Route src max 7, dst max 12.
 - Dests 3–12: osc1/2/sub/noise vol; cross (0.5); feedback; osc1/2 transpose (48); osc1/2 tune (1).
-- No filter DSP, pan dest, step-seq, LFO-12 rewrite (stays S&H).
+- Filter cutoff still store-only; no pan dest, step-seq, or LFO-12 rewrite (stays S&H).
+- IDs 1–103 on branch; next free = 104.

@@ -45,9 +45,16 @@ const DST_PITCH: u16 = 0;
 const DST_AMP: u16 = 1;
 #[allow(dead_code)]
 const DST_FIL_CUTOFF: u16 = 2;
+const DST_OSC1_VOLUME: u16 = 3;
+const DST_OSC2_VOLUME: u16 = 4;
+const DST_SUB_VOLUME: u16 = 5;
+const DST_NOISE_VOLUME: u16 = 6;
 const DST_CROSS_MOD: u16 = 7;
+const DST_FEEDBACK: u16 = 8;
 const DST_OSC1_TRANSPOSE: u16 = 9;
 const DST_OSC2_TRANSPOSE: u16 = 10;
+const DST_OSC1_TUNE: u16 = 11;
+const DST_OSC2_TUNE: u16 = 12;
 const USER_ROUTE_COUNT: u32 = 16;
 
 fn rebuild_user_routes(params: &HelmiraParams, routes: &mut ModRouteTable<64>) {
@@ -803,10 +810,10 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
 
 #[derive(Clone, Copy)]
 struct VoiceRenderConfig {
-    gain1: f32,
-    gain2: f32,
-    gain_sub: f32,
-    gain_noise: f32,
+    raw1: f32,
+    raw2: f32,
+    raw_sub: f32,
+    raw_noise: f32,
     unison_voices1: usize,
     unison_voices2: usize,
     audible1: [bool; MAX_UNISON - 1],
@@ -818,6 +825,7 @@ struct VoiceRenderConfig {
     base_hz2_extra: [f32; MAX_UNISON - 1],
     unison_scale1: f32,
     unison_scale2: f32,
+    cross_mod: f32,
     feedback_amount: f32,
     feedback_period: f32,
 }
@@ -944,10 +952,10 @@ impl DspState {
             apply_amp(params, &mut voice.env);
             apply_mod_env(params, &mut voice.mod_env);
             apply_fil_env(params, &mut voice.fil_env);
-            let gain1 = osc_gain(params.osc_1_volume.value());
-            let gain2 = osc_gain(params.osc_2_volume.value());
-            let gain_sub = osc_gain(params.sub_volume.value());
-            let gain_noise = osc_gain(params.noise_volume.value());
+            let raw1 = params.osc_1_volume.value();
+            let raw2 = params.osc_2_volume.value();
+            let raw_sub = params.sub_volume.value();
+            let raw_noise = params.noise_volume.value();
             let unison_voices1 = unison_voice_count(params.osc_1_unison_voices.value());
             let unison_voices2 = unison_voice_count(params.osc_2_unison_voices.value());
             let detune1 = unison_detune_cents(params.osc_1_unison_detune.value());
@@ -973,10 +981,10 @@ impl DspState {
                 harmonize2,
             );
             let config = VoiceRenderConfig {
-                gain1,
-                gain2,
-                gain_sub,
-                gain_noise,
+                raw1,
+                raw2,
+                raw_sub,
+                raw_noise,
                 unison_voices1,
                 unison_voices2,
                 audible1,
@@ -988,6 +996,7 @@ impl DspState {
                 base_hz2_extra: std::array::from_fn(|i| voice.osc2_extra[i].frequency()),
                 unison_scale1: unison_scale(unison_voices1),
                 unison_scale2: unison_scale(unison_voices2),
+                cross_mod: params.cross_modulation.value(),
                 feedback_amount: params.osc_feedback_amount.value(),
                 feedback_period: feedback_period(
                     sr,
@@ -1053,21 +1062,30 @@ impl DspState {
                 routes.accumulate(&src, &mut dst);
 
                 let pitch = finite_mod(dst[usize::from(DST_PITCH)]);
+                let pitch1 = pitch
+                    + finite_mod(dst[usize::from(DST_OSC1_TRANSPOSE)])
+                    + finite_mod(dst[usize::from(DST_OSC1_TUNE)]);
+                let pitch2 = pitch
+                    + finite_mod(dst[usize::from(DST_OSC2_TRANSPOSE)])
+                    + finite_mod(dst[usize::from(DST_OSC2_TUNE)]);
+                let hz_mul1 = 2.0_f32.powf(pitch1 / 12.0);
+                let hz_mul2 = 2.0_f32.powf(pitch2 / 12.0);
                 let hz_mul = 2.0_f32.powf(pitch / 12.0);
-                let _ = voice.osc1.set_frequency(config.base_hz1 * hz_mul);
-                let _ = voice.osc2.set_frequency(config.base_hz2 * hz_mul);
+                let _ = voice.osc1.set_frequency(config.base_hz1 * hz_mul1);
+                let _ = voice.osc2.set_frequency(config.base_hz2 * hz_mul2);
                 let _ = voice.sub.set_frequency(config.base_hz_sub * hz_mul);
                 for (osc, base_hz) in voice.osc1_extra.iter_mut().zip(config.base_hz1_extra) {
-                    let _ = osc.set_frequency(base_hz * hz_mul);
+                    let _ = osc.set_frequency(base_hz * hz_mul1);
                 }
                 for (osc, base_hz) in voice.osc2_extra.iter_mut().zip(config.base_hz2_extra) {
-                    let _ = osc.set_frequency(base_hz * hz_mul);
+                    let _ = osc.set_frequency(base_hz * hz_mul2);
                 }
 
                 let x1 = voice.xmod1;
                 let x2 = voice.xmod2;
-                let amount = params.cross_modulation.value();
-                let mod_active = amount.is_finite() && amount > 0.0;
+                let amount = (config.cross_mod + finite_mod(dst[usize::from(DST_CROSS_MOD)]))
+                    .clamp(0.0, 0.5);
+                let mod_active = amount > 0.0;
                 let (mut s1, mut s2) = if !mod_active {
                     voice.xmod1 = 0.0;
                     voice.xmod2 = 0.0;
@@ -1077,7 +1095,6 @@ impl DspState {
                     let p2 = voice.osc2.phase();
                     let s1 = cross_sample(&mut voice.osc1, x2);
                     let s2 = cross_sample(&mut voice.osc2, x1);
-                    let amount = amount.clamp(0.0, 0.5);
                     voice.xmod1 = next_xmod(p1 + x2, amount);
                     voice.xmod2 = next_xmod(p2 + x1, amount);
                     (s1, s2)
@@ -1120,13 +1137,22 @@ impl DspState {
                 }
                 s1 *= config.unison_scale1;
                 s2 *= config.unison_scale2;
-                let mix = s1 * config.gain1
-                    + s2 * config.gain2
-                    + voice.sub.next_sample() * config.gain_sub
-                    + voice.noise.next_sample() * config.gain_noise;
+                let gain1 = osc_gain(config.raw1 + finite_mod(dst[usize::from(DST_OSC1_VOLUME)]));
+                let gain2 = osc_gain(config.raw2 + finite_mod(dst[usize::from(DST_OSC2_VOLUME)]));
+                let gain_sub =
+                    osc_gain(config.raw_sub + finite_mod(dst[usize::from(DST_SUB_VOLUME)]));
+                let gain_noise =
+                    osc_gain(config.raw_noise + finite_mod(dst[usize::from(DST_NOISE_VOLUME)]));
+                let mix = s1 * gain1
+                    + s2 * gain2
+                    + voice.sub.next_sample() * gain_sub
+                    + voice.noise.next_sample() * gain_noise;
+                let feedback_amount = (config.feedback_amount
+                    + finite_mod(dst[usize::from(DST_FEEDBACK)]))
+                .clamp(-1.0, 1.0);
                 let mix = voice
                     .feedback
-                    .tick(mix, config.feedback_period, config.feedback_amount);
+                    .tick(mix, config.feedback_period, feedback_amount);
                 let mono = mix
                     * src[usize::from(SRC_AMP_ENV)]
                     * master
@@ -1543,6 +1569,73 @@ mod random_source_tests {
 
         assert!(left.iter().all(|sample| sample.is_finite()));
         assert!(left.windows(2).any(|pair| (pair[0] - pair[1]).abs() > 1e-6));
+    }
+}
+
+#[cfg(test)]
+mod destination_tests {
+    use super::*;
+
+    fn route_params(dst: u16) -> HelmiraParams {
+        let params = HelmiraParams::default();
+        params.set_plain(1, 1.0);
+        params.set_plain(2, 0.0);
+        params.set_plain(3, 0.0);
+        params.set_plain(4, 1.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(13, 0.0);
+        params.set_plain(54, f64::from(SRC_AMP_ENV));
+        params.set_plain(55, f64::from(dst));
+        params.set_plain(56, 1.0);
+        params
+    }
+
+    fn render(params: &HelmiraParams, samples: usize) -> (Vec<f32>, DspState) {
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, params, 0, 1, 69);
+        let mut left = vec![0.0; samples];
+        let mut right = vec![0.0; samples];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, samples);
+        state.render_range(
+            params,
+            &mut buffer,
+            0,
+            samples,
+            TempoContext {
+                bpm: FALLBACK_BPM,
+                position_beats: None,
+            },
+        );
+        (left, state)
+    }
+
+    #[test]
+    fn dest_osc1_vol_route_changes_level() {
+        let dry_params = route_params(3);
+        dry_params.set_plain(56, 0.0);
+        let routed_params = route_params(3);
+        let dry = render(&dry_params, 64).0;
+        let wet = render(&routed_params, 64).0;
+        assert!(wet.iter().zip(dry).any(|(a, b)| (a - b).abs() > 1e-6));
+    }
+
+    #[test]
+    fn dest_cross_mod_route_changes_when_osc2_muted() {
+        let dry_params = route_params(7);
+        dry_params.set_plain(56, 0.0);
+        let routed_params = route_params(7);
+        let dry = render(&dry_params, 64).0;
+        let wet = render(&routed_params, 64).0;
+        assert!(wet.iter().zip(dry).any(|(a, b)| (a - b).abs() > 1e-6));
+    }
+
+    #[test]
+    fn dest_osc1_transpose_shifts_hz() {
+        let params = route_params(9);
+        let (_, state) = render(&params, 1);
+        let base = aura::midi::midi_note_to_freq(69);
+        assert!((state.voices[0].osc1.frequency() - base * 16.0).abs() < 1e-2);
     }
 }
 

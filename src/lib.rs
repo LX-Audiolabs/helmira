@@ -1,6 +1,6 @@
 //! Helmira CLAP instrument. Osc1/2 with Helm-style unison, sub, white noise,
 //! oscillator feedback, envelopes, per-voice poly LFO, and two global mono
-//! LFOs. Six modulation sources feed sixteen host-automatable routes; empty
+//! LFOs. Eight modulation sources feed sixteen host-automatable routes; empty
 //! route amounts preserve the dry mix. Filter DSP and route UI are not available.
 //! Not Helm-identical.
 
@@ -902,9 +902,9 @@ mod tests {
             assert_eq!(params.get_plain(dst), Some(0.0));
             assert_eq!(params.get_plain(amount), Some(0.0));
             assert_eq!(info(src).range.min(), 0.0);
-            assert_eq!(info(src).range.max(), 5.0);
+            assert_eq!(info(src).range.max(), 7.0);
             assert_eq!(info(dst).range.min(), 0.0);
-            assert_eq!(info(dst).range.max(), 2.0);
+            assert_eq!(info(dst).range.max(), 12.0);
             assert_eq!(info(amount).range.min(), -1.0);
             assert_eq!(info(amount).range.max(), 1.0);
         }
