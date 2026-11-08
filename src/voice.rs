@@ -261,6 +261,13 @@ fn osc_gain(stored: f32) -> f32 {
     x * x
 }
 
+fn set_routed_frequency(osc: &mut Oscillator, frequency: f32, sample_rate: f32) -> bool {
+    if !frequency.is_finite() || frequency <= 0.0 || frequency >= sample_rate * 0.5 {
+        return false;
+    }
+    osc.set_frequency(frequency).is_ok()
+}
+
 fn make_env(sample_rate: f32) -> Adsr {
     Adsr::from_host(0.0, 0.0, 1.0, 0.0, sample_rate)
 }
@@ -673,23 +680,14 @@ fn apply_voice_wave(voice: &mut Voice, params: &HelmiraParams, sr: f32) {
 
 fn apply_unison_extras(
     extras: &mut [Oscillator; MAX_UNISON - 1],
-    base: &Oscillator,
     sample_rate: f32,
     waveform: f32,
     voices: usize,
-    detune_cents: f32,
-    harmonize: bool,
-) -> [bool; MAX_UNISON - 1] {
+) {
     // shortcut: AURA UnisonOscillator caps at 8 and uses 1/N without Helm harmonize or Cross-Mod; upgrade only if those semantics land.
-    let mut audible = [false; MAX_UNISON - 1];
-    for (index, osc) in extras.iter_mut().take(voices.saturating_sub(1)).enumerate() {
-        let v = index + 1;
+    for osc in extras.iter_mut().take(voices.saturating_sub(1)) {
         apply_osc_wave(osc, sample_rate, waveform);
-        audible[index] = osc
-            .set_frequency(base.frequency() * unison_ratio(v, voices, detune_cents, harmonize))
-            .is_ok();
     }
-    audible
 }
 
 fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id: i32, key: i16) {
@@ -816,8 +814,6 @@ struct VoiceRenderConfig {
     raw_noise: f32,
     unison_voices1: usize,
     unison_voices2: usize,
-    audible1: [bool; MAX_UNISON - 1],
-    audible2: [bool; MAX_UNISON - 1],
     base_hz1: f32,
     base_hz2: f32,
     base_hz_sub: f32,
@@ -962,24 +958,20 @@ impl DspState {
             let detune2 = unison_detune_cents(params.osc_2_unison_detune.value());
             let harmonize1 = unison_harmonize(params.unison_1_harmonize.value());
             let harmonize2 = unison_harmonize(params.unison_2_harmonize.value());
-            let audible1 = apply_unison_extras(
+            apply_unison_extras(
                 &mut voice.osc1_extra,
-                &voice.osc1,
                 sr,
                 params.osc_1_waveform.value(),
                 unison_voices1,
-                detune1,
-                harmonize1,
             );
-            let audible2 = apply_unison_extras(
+            apply_unison_extras(
                 &mut voice.osc2_extra,
-                &voice.osc2,
                 sr,
                 params.osc_2_waveform.value(),
                 unison_voices2,
-                detune2,
-                harmonize2,
             );
+            let base_hz1 = voice.osc1.frequency();
+            let base_hz2 = voice.osc2.frequency();
             let config = VoiceRenderConfig {
                 raw1,
                 raw2,
@@ -987,13 +979,15 @@ impl DspState {
                 raw_noise,
                 unison_voices1,
                 unison_voices2,
-                audible1,
-                audible2,
-                base_hz1: voice.osc1.frequency(),
-                base_hz2: voice.osc2.frequency(),
+                base_hz1,
+                base_hz2,
                 base_hz_sub: voice.sub.frequency(),
-                base_hz1_extra: std::array::from_fn(|i| voice.osc1_extra[i].frequency()),
-                base_hz2_extra: std::array::from_fn(|i| voice.osc2_extra[i].frequency()),
+                base_hz1_extra: std::array::from_fn(|i| {
+                    base_hz1 * unison_ratio(i + 1, unison_voices1, detune1, harmonize1)
+                }),
+                base_hz2_extra: std::array::from_fn(|i| {
+                    base_hz2 * unison_ratio(i + 1, unison_voices2, detune2, harmonize2)
+                }),
                 unison_scale1: unison_scale(unison_voices1),
                 unison_scale2: unison_scale(unison_voices2),
                 cross_mod: params.cross_modulation.value(),
@@ -1071,14 +1065,29 @@ impl DspState {
                 let hz_mul1 = 2.0_f32.powf(pitch1 / 12.0);
                 let hz_mul2 = 2.0_f32.powf(pitch2 / 12.0);
                 let hz_mul = 2.0_f32.powf(pitch / 12.0);
-                let _ = voice.osc1.set_frequency(config.base_hz1 * hz_mul1);
-                let _ = voice.osc2.set_frequency(config.base_hz2 * hz_mul2);
-                let _ = voice.sub.set_frequency(config.base_hz_sub * hz_mul);
-                for (osc, base_hz) in voice.osc1_extra.iter_mut().zip(config.base_hz1_extra) {
-                    let _ = osc.set_frequency(base_hz * hz_mul1);
+                let valid1 = set_routed_frequency(&mut voice.osc1, config.base_hz1 * hz_mul1, sr);
+                let valid2 = set_routed_frequency(&mut voice.osc2, config.base_hz2 * hz_mul2, sr);
+                let valid_sub =
+                    set_routed_frequency(&mut voice.sub, config.base_hz_sub * hz_mul, sr);
+                let mut audible1 = [false; MAX_UNISON - 1];
+                for (index, (osc, base_hz)) in voice
+                    .osc1_extra
+                    .iter_mut()
+                    .zip(config.base_hz1_extra)
+                    .take(config.unison_voices1.saturating_sub(1))
+                    .enumerate()
+                {
+                    audible1[index] = set_routed_frequency(osc, base_hz * hz_mul1, sr);
                 }
-                for (osc, base_hz) in voice.osc2_extra.iter_mut().zip(config.base_hz2_extra) {
-                    let _ = osc.set_frequency(base_hz * hz_mul2);
+                let mut audible2 = [false; MAX_UNISON - 1];
+                for (index, (osc, base_hz)) in voice
+                    .osc2_extra
+                    .iter_mut()
+                    .zip(config.base_hz2_extra)
+                    .take(config.unison_voices2.saturating_sub(1))
+                    .enumerate()
+                {
+                    audible2[index] = set_routed_frequency(osc, base_hz * hz_mul2, sr);
                 }
 
                 let x1 = voice.xmod1;
@@ -1089,20 +1098,40 @@ impl DspState {
                 let (mut s1, mut s2) = if !mod_active {
                     voice.xmod1 = 0.0;
                     voice.xmod2 = 0.0;
-                    (voice.osc1.next_sample(), voice.osc2.next_sample())
+                    let s1 = voice.osc1.next_sample();
+                    let s2 = voice.osc2.next_sample();
+                    (if valid1 { s1 } else { 0.0 }, if valid2 { s2 } else { 0.0 })
                 } else {
                     let p1 = voice.osc1.phase();
                     let p2 = voice.osc2.phase();
-                    let s1 = cross_sample(&mut voice.osc1, x2);
-                    let s2 = cross_sample(&mut voice.osc2, x1);
-                    voice.xmod1 = next_xmod(p1 + x2, amount);
-                    voice.xmod2 = next_xmod(p2 + x1, amount);
+                    let s1 = if valid1 {
+                        cross_sample(&mut voice.osc1, x2)
+                    } else {
+                        let _ = voice.osc1.next_sample();
+                        0.0
+                    };
+                    let s2 = if valid2 {
+                        cross_sample(&mut voice.osc2, x1)
+                    } else {
+                        let _ = voice.osc2.next_sample();
+                        0.0
+                    };
+                    voice.xmod1 = if valid1 {
+                        next_xmod(p1 + x2, amount)
+                    } else {
+                        0.0
+                    };
+                    voice.xmod2 = if valid2 {
+                        next_xmod(p2 + x1, amount)
+                    } else {
+                        0.0
+                    };
                     (s1, s2)
                 };
                 for (osc, &audible) in voice
                     .osc1_extra
                     .iter_mut()
-                    .zip(&config.audible1)
+                    .zip(&audible1)
                     .take(config.unison_voices1.saturating_sub(1))
                 {
                     if !audible {
@@ -1120,7 +1149,7 @@ impl DspState {
                 for (osc, &audible) in voice
                     .osc2_extra
                     .iter_mut()
-                    .zip(&config.audible2)
+                    .zip(&audible2)
                     .take(config.unison_voices2.saturating_sub(1))
                 {
                     if !audible {
@@ -1143,9 +1172,14 @@ impl DspState {
                     osc_gain(config.raw_sub + finite_mod(dst[usize::from(DST_SUB_VOLUME)]));
                 let gain_noise =
                     osc_gain(config.raw_noise + finite_mod(dst[usize::from(DST_NOISE_VOLUME)]));
+                let sub_sample = voice.sub.next_sample();
                 let mix = s1 * gain1
                     + s2 * gain2
-                    + voice.sub.next_sample() * gain_sub
+                    + if valid_sub {
+                        sub_sample * gain_sub
+                    } else {
+                        0.0
+                    }
                     + voice.noise.next_sample() * gain_noise;
                 let feedback_amount = (config.feedback_amount
                     + finite_mod(dst[usize::from(DST_FEEDBACK)]))
@@ -1636,6 +1670,20 @@ mod destination_tests {
         let (_, state) = render(&params, 1);
         let base = aura::midi::midi_note_to_freq(69);
         assert!((state.voices[0].osc1.frequency() - base * 16.0).abs() < 1e-2);
+    }
+
+    #[test]
+    fn routed_frequency_rejects_nyquist_crossings_and_restores() {
+        let mut osc = make_osc(48_000.0);
+        assert!(set_routed_frequency(&mut osc, 440.0, 48_000.0));
+        assert!(!set_routed_frequency(&mut osc, 28_160.0, 48_000.0));
+        assert_eq!(osc.frequency(), 440.0);
+        assert!(set_routed_frequency(&mut osc, 220.0, 48_000.0));
+        assert_eq!(osc.frequency(), 220.0);
+
+        assert!(!set_routed_frequency(&mut osc, 25_000.0, 48_000.0));
+        assert!(set_routed_frequency(&mut osc, 1_760.0, 48_000.0));
+        assert_eq!(osc.frequency(), 1_760.0);
     }
 }
 
