@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-08** (slice 3e SmoothRandom + Tier-A destinations implemented on feature branch)
+Last update: **2026-11-08** (slice 3e merged; 3f step-seq in progress)
 
 ## Mission (short)
 
@@ -17,7 +17,7 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | Repo | Remote | Notes |
 | --- | --- | --- |
 | Helmira | `http://192.168.129.29:3000/LXAudiolabs/Helmira.git` | this product |
-| AURA | sibling `../AURA`, Forgejo `LXAudiolabs/aura` | path-dep, workspace crate **0.14.3** + **Unreleased** APIs (git tag may lag; CHANGELOG `[Unreleased]` has scale/SmoothRandom/tempo) |
+| AURA | sibling `../AURA`, Forgejo `LXAudiolabs/aura` | path-dep, workspace crate **0.14.3** + **Unreleased** |
 | Helm reference | `../helm` pin `abdedd527e6e1cf86636f0f1e8a3e75b06ed166a` | analysis only; not a submodule |
 
 ## Done (merged on `main`)
@@ -33,26 +33,26 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | 3a | mod + fil envelopes; empty `ModRouteTable<64>`; IDs 28–36 | #9 |
 | 3b | poly LFO freerun Hz + note-on reset; IDs 37–41 | #10 |
 | 3c | mono LFO 1/2 + tempo-sync; IDs 42–53 | #11 |
-| **3d** | **16 user route slots IDs 54–101; rebuild table; pitch scale 12** | **#12** → `main` @ `0062dd7` |
+| 3d | 16 user route slots IDs 54–101; pitch scale 12 | #12 |
+| **3e** | **SmoothRandom + Tier-A dests; IDs 102–103; src 6–7 dst 3–12** | **#13** → `main` @ `01a88fe` |
 
-Milestone 2 complete. Milestone 3 in progress.
+Milestone 2 complete. Milestone 3 nearly done (3f last).
 
-**CLAP IDs on `main`:** **1–101**. Slice 3e branch adds **102–103**; next free after merge = **104**.
+**CLAP IDs on `main`:** **1–103**. Next free = **104** (3f takes 104–141 → next 142).
 ID 1 = master. `sub_shuffle` no ID. `fil_env_depth` store-only until M4.
 
 ## Next
 
 | Slice | What | Notes |
 | ---: | --- | --- |
-| **3e** | SmoothRandom + Tier-A dests | implemented on `feature/smooth-random-dests`; pending review/merge |
-| **3f** | Step-Seq (local) | next |
+| **3f** | Step-Seq (local mod source) | **in progress** `feature/step-seq`; no AURA change; `SRC_STEP_SEQ=8`; IDs 104–141 |
 | M4 | Filter + `fil_env_depth` + SVF blend | |
-| later | Unison stereo spread (new IDs, default off); pan/velocity sources | |
+| later | Unison stereo spread; pan/velocity sources; note-out arp | |
 
-## AURA ready (path-dep)
+## AURA for 3f
 
-`0.14.3` workspace + Unreleased: tempo, LFO phase, `ModRouteTable`, `new_scaled`,
-`SmoothRandom`, `blend_svf_outputs`, `unison_voice_pan_gains`.
+**No new AURA APIs.** Use existing tempo helpers + Transport. Step generator stays
+product-local (gaps §10). Note-out sequencer/arp is a different future track.
 
 ## Local-only risk
 
@@ -69,18 +69,15 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 - Implementer: Codex. Reviewer: session agent → push → `tea pr create`.
 - Commits English imperative. German chat. No commit `docs/` / `AGENTS.md`.
-- No CHANGELOG until tagged release. Work on feature branch in-place (no extra worktree).
+- No CHANGELOG until tagged release. Work on feature branch in-place.
 
-## Slice 3d (merged)
+## Slice 3e (merged)
 
-- 16 slots CLAP 54–101; amount 0 = off; rebuild each `render_range`.
-- Pitch `new_scaled` scale 12; amp/fil scale 1.
+- `SRC_RANDOM=6`, `SRC_SMOOTH_RANDOM=7`; params 102–103.
+- Dests 3–12 Tier-A; LFO 11/12 stay S&H.
 
-## Slice 3e (this branch)
+## Slice 3f (this branch)
 
-- `SRC_RANDOM=6` note-on bipolar (Helm TriggerRandom).
-- `SRC_SMOOTH_RANDOM=7` mono AURA SmoothRandom; params 102 amp, 103 smooth def 0.9.
-- Route src max 7, dst max 12.
-- Dests 3–12: osc1/2/sub/noise vol; cross (0.5); feedback; osc1/2 transpose (48); osc1/2 tune (1).
-- Filter cutoff still store-only; no pan dest, step-seq, or LFO-12 rewrite (stays S&H).
-- IDs 1–103 on branch; next free = 104.
+- Mono Helm-style step seq: 32 steps, rate Hz freerun or tempo-sync, smooth, retrigger.
+- `SRC_STEP_SEQ=8`; route src max 8.
+- IDs 104–141. Product-local phasor; no AURA StepGenerator; no note-out.
