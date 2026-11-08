@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-08** (slice 3e merged; 3f step-seq in progress)
+Last update: **2026-11-08** (slice 3f step sequencer implemented on feature branch)
 
 ## Mission (short)
 
@@ -36,16 +36,16 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | 3d | 16 user route slots IDs 54–101; pitch scale 12 | #12 |
 | **3e** | **SmoothRandom + Tier-A dests; IDs 102–103; src 6–7 dst 3–12** | **#13** → `main` @ `01a88fe` |
 
-Milestone 2 complete. Milestone 3 nearly done (3f last).
+Milestone 2 complete. Milestone 3 implemented; 3f pending review/merge.
 
-**CLAP IDs on `main`:** **1–103**. Next free = **104** (3f takes 104–141 → next 142).
+**CLAP IDs on `main`:** **1–103**. Slice 3f branch adds **104–141**; next free after merge = **142**.
 ID 1 = master. `sub_shuffle` no ID. `fil_env_depth` store-only until M4.
 
 ## Next
 
 | Slice | What | Notes |
 | ---: | --- | --- |
-| **3f** | Step-Seq (local mod source) | **in progress** `feature/step-seq`; no AURA change; `SRC_STEP_SEQ=8`; IDs 104–141 |
+| **3f** | Step-Seq (local mod source) | implemented on `feature/step-seq`; pending review/merge |
 | M4 | Filter + `fil_env_depth` + SVF blend | |
 | later | Unison stereo spread; pan/velocity sources; note-out arp | |
 
@@ -80,4 +80,4 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 - Mono Helm-style step seq: 32 steps, rate Hz freerun or tempo-sync, smooth, retrigger.
 - `SRC_STEP_SEQ=8`; route src max 8.
-- IDs 104–141. Product-local phasor; no AURA StepGenerator; no note-out.
+- IDs 104–141; next free = 142. Product-local phasor; no AURA StepGenerator, note-out, or UI.

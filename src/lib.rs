@@ -1,6 +1,6 @@
 //! Helmira CLAP instrument. Osc1/2 with Helm-style unison, sub, white noise,
 //! oscillator feedback, envelopes, per-voice poly LFO, and two global mono
-//! LFOs. Eight modulation sources feed sixteen host-automatable routes; empty
+//! LFOs. Nine modulation sources feed sixteen host-automatable routes; empty
 //! route amounts preserve the dry mix. Filter DSP and route UI are not available.
 //! Not Helm-identical.
 
