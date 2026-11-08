@@ -283,6 +283,27 @@ fn helm_lfo_hz(free_hz: f32, sync: f32, tempo_index: f32, bpm: f32) -> f32 {
     }
 }
 
+fn bounded_lfo_hz(settings: LfoSettings, bpm: f32, sample_rate: f32) -> f32 {
+    let hz = helm_lfo_hz(settings.free_hz, settings.sync, settings.tempo, bpm);
+    let hz = if hz.is_finite() && hz >= 0.0 {
+        hz
+    } else {
+        helm_lfo_hz(
+            settings.free_hz,
+            settings.sync,
+            settings.tempo,
+            FALLBACK_BPM,
+        )
+    };
+    // AURA advances phase with one wrap subtraction; keep even sync rates below half the sample rate.
+    let max_hz = (sample_rate * 0.5).max(0.01);
+    if sync_mode(settings.sync) == 0 {
+        hz.clamp(0.01, 20.0_f32.min(max_hz))
+    } else {
+        hz.clamp(0.0, max_hz)
+    }
+}
+
 #[derive(Clone, Copy)]
 struct LfoSettings {
     waveform: f32,
@@ -297,14 +318,9 @@ struct TempoContext {
     position_beats: Option<f64>,
 }
 
-fn apply_lfo(lfo: &mut Lfo, settings: LfoSettings, bpm: f32) {
+fn apply_lfo(lfo: &mut Lfo, settings: LfoSettings, bpm: f32, sample_rate: f32) {
     lfo.set_shape(poly_lfo_shape(settings.waveform));
-    let _ = lfo.set_frequency(helm_lfo_hz(
-        settings.free_hz,
-        settings.sync,
-        settings.tempo,
-        bpm,
-    ));
+    let _ = lfo.set_frequency(bounded_lfo_hz(settings, bpm, sample_rate));
     lfo.depth = 1.0;
 }
 
@@ -352,7 +368,7 @@ fn tick_mono_lfo(
     sr: f32,
     sample_index: usize,
 ) -> f32 {
-    apply_lfo(lfo, settings, clock.bpm);
+    apply_lfo(lfo, settings, clock.bpm, sr);
     if retrigger_mode(retrigger) == 2
         && let Some(position_beats) = clock.position_beats
     {
@@ -585,6 +601,7 @@ fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id
     if retrigger_mode(params.mono_lfo_2_retrigger.value()) == 1 {
         state.mono_lfo_2.reset_phase();
     }
+    let sr = state.sr;
     let voice = &mut state.voices[slot];
     voice.reset_expressions();
     voice.note_id = note_id;
@@ -610,7 +627,12 @@ fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id
     voice.mod_env.gate_on();
     apply_fil_env(params, &mut voice.fil_env);
     voice.fil_env.gate_on();
-    apply_lfo(&mut voice.poly_lfo, poly_lfo_settings(params), FALLBACK_BPM);
+    apply_lfo(
+        &mut voice.poly_lfo,
+        poly_lfo_settings(params),
+        FALLBACK_BPM,
+        sr,
+    );
     voice.poly_lfo.reset_phase();
 }
 
@@ -904,7 +926,12 @@ impl DspState {
                 if !voice.assigned {
                     continue;
                 }
-                apply_lfo(&mut voice.poly_lfo, poly_lfo_settings(params), clock.bpm);
+                apply_lfo(
+                    &mut voice.poly_lfo,
+                    poly_lfo_settings(params),
+                    clock.bpm,
+                    sr,
+                );
                 let poly_lfo =
                     voice.poly_lfo.next_value() * finite_lfo_amp(params.poly_lfo_amplitude.value());
                 let mut src = [0.0_f32; 6];
@@ -1380,6 +1407,18 @@ mod mono_lfo_tempo_tests {
     fn lfo_tempo_sync_hz_differs_from_free() {
         assert!((helm_lfo_hz(1.0, 0.0, 7.0, 120.0) - 1.0).abs() < 1e-6);
         assert!((helm_lfo_hz(1.0, 1.0, 7.0, 120.0) - 2.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn synced_lfo_rate_is_bounded_for_extreme_tempo() {
+        let settings = LfoSettings {
+            waveform: 0.0,
+            free_hz: 1.0,
+            sync: 3.0,
+            tempo: 11.0,
+        };
+        assert_eq!(bounded_lfo_hz(settings, f32::MAX, 48_000.0), 24_000.0);
+        assert_eq!(bounded_lfo_hz(settings, f32::NAN, 48_000.0), 48.0);
     }
 
     #[test]
