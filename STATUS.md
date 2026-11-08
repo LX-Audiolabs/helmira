@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-08** (slice 3c merged; 3d user routes implemented on branch)
+Last update: **2026-11-08** (slice 3d merged; 3e SmoothRandom + Tier-A dests in progress)
 
 ## Mission (short)
 
@@ -17,7 +17,7 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | Repo | Remote | Notes |
 | --- | --- | --- |
 | Helmira | `http://192.168.129.29:3000/LXAudiolabs/Helmira.git` | this product |
-| AURA | sibling `../AURA`, Forgejo `LXAudiolabs/aura` | path-dep, workspace **0.14.3** + **Unreleased** (`ModRoute.scale`, tempo, …) |
+| AURA | sibling `../AURA`, Forgejo `LXAudiolabs/aura` | path-dep, workspace crate **0.14.3** + **Unreleased** APIs (git tag may lag; CHANGELOG `[Unreleased]` has scale/SmoothRandom/tempo) |
 | Helm reference | `../helm` pin `abdedd527e6e1cf86636f0f1e8a3e75b06ed166a` | analysis only; not a submodule |
 
 ## Done (merged on `main`)
@@ -31,28 +31,28 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | 1e | oscillator feedback | #7 |
 | 1f | unison 1–15, detune, harmonize; IDs 22–27 | #8 |
 | 3a | mod + fil envelopes; empty `ModRouteTable<64>`; IDs 28–36 | #9 |
-| 3b | poly LFO freerun Hz + note-on reset; IDs 37–41; `SRC_POLY_LFO` | #10 |
-| **3c** | **mono LFO 1/2 + tempo-sync (poly 40–41 too); IDs 42–53** | **#11** → `main` @ `a56b18a` |
+| 3b | poly LFO freerun Hz + note-on reset; IDs 37–41 | #10 |
+| 3c | mono LFO 1/2 + tempo-sync; IDs 42–53 | #11 |
+| **3d** | **16 user route slots IDs 54–101; rebuild table; pitch scale 12** | **#12** → `main` @ `0062dd7` |
 
-Milestone 2 oscillator chain complete. Milestone 3 in progress.
+Milestone 2 complete. Milestone 3 in progress.
 
-**CLAP IDs through slice 3d:** **1–101**. Next free = **102**.
+**CLAP IDs on `main`:** **1–101**. Next free = **102** (3e takes 102–103 → next 104).
 ID 1 = master. `sub_shuffle` no ID. `fil_env_depth` store-only until M4.
 
 ## Next
 
 | Slice | What | Notes |
 | ---: | --- | --- |
-| **3d** | User routes / amounts | implemented on `feature/user-mod-routes`; 16 CLAP slots IDs 54–101; rebuild table each render; pitch `new_scaled` scale 12 |
-| 3e | SmoothRandom + more dests | |
+| **3e** | SmoothRandom + Tier-A dests | **in progress** `feature/smooth-random-dests`; `SRC_RANDOM` + `SRC_SMOOTH_RANDOM`; dests osc vols/cross/fb/transpose/tune; IDs 102–103 |
 | 3f | Step-Seq (local) | |
 | M4 | Filter + `fil_env_depth` + SVF blend | |
-| later | Unison stereo spread (new IDs, default off) | |
+| later | Unison stereo spread (new IDs, default off); pan/velocity sources | |
 
-## AURA ready (Unreleased on path-dep)
+## AURA ready (path-dep)
 
-Tempo helpers, LFO phase, `ModRouteTable`, `ModRoute::scale` / `new_scaled`,
-`blend_svf_outputs`, `unison_voice_pan_gains`, `SmoothRandom`.
+`0.14.3` workspace + Unreleased: tempo, LFO phase, `ModRouteTable`, `new_scaled`,
+`SmoothRandom`, `blend_svf_outputs`, `unison_voice_pan_gains`.
 
 ## Local-only risk
 
@@ -69,19 +69,17 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 - Implementer: Codex. Reviewer: session agent → push → `tea pr create`.
 - Commits English imperative. German chat. No commit `docs/` / `AGENTS.md`.
-- No CHANGELOG until tagged release.
-- No extra worktree (work on feature branch in-place).
+- No CHANGELOG until tagged release. Work on feature branch in-place (no extra worktree).
 
-## Slice 3c (merged)
+## Slice 3d (merged)
 
-- Two global mono LFOs; sources 4/5. Poly sync/tempo 40–41 live.
-- Helm division table + dotted/triplet; BPM 120 fallback.
-- Mono retrigger free / note-on / playhead; freerun playhead = wall-time × free Hz.
-- Nyquist bound extreme tempo rates.
+- 16 slots CLAP 54–101; amount 0 = off; rebuild each `render_range`.
+- Pitch `new_scaled` scale 12; amp/fil scale 1.
 
-## Slice 3d (this branch)
+## Slice 3e (this branch)
 
-- 16 user route slots as CLAP params (src/dst/amount); amount 0 = off → dry.
-- Rebuild `ModRouteTable` once per `render_range` from slots.
-- Pitch scale 12 st via `ModRoute::new_scaled`; amp/fil scale 1.
-- No UI, no new sources/dests beyond existing src 0–5 / dst 0–2.
+- `SRC_RANDOM=6` note-on bipolar (Helm TriggerRandom).
+- `SRC_SMOOTH_RANDOM=7` mono AURA SmoothRandom; params 102 amp, 103 smooth def 0.9.
+- Route src max 7, dst max 12.
+- Dests 3–12: osc1/2/sub/noise vol; cross (0.5); feedback; osc1/2 transpose (48); osc1/2 tune (1).
+- No filter DSP, pan dest, step-seq, LFO-12 rewrite (stays S&H).
