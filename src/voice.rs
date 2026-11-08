@@ -3,6 +3,7 @@
 use aura::dsp::envelope::Adsr;
 use aura::dsp::mod_route_table::{ModRoute, ModRouteTable};
 use aura::dsp::modulation::{Lfo, LfoShape};
+use aura::dsp::noise::SmoothRandom;
 use aura::dsp::oscillator::{Oscillator, Waveform};
 use aura::dsp::tempo::{hz_from_tempo, phase_from_beats};
 use aura::midi::midi_note_to_freq;
@@ -38,6 +39,8 @@ const SRC_FIL_ENV: u16 = 2;
 const SRC_POLY_LFO: u16 = 3;
 const SRC_MONO_LFO_1: u16 = 4;
 const SRC_MONO_LFO_2: u16 = 5;
+const SRC_RANDOM: u16 = 6;
+const SRC_SMOOTH_RANDOM: u16 = 7;
 const DST_PITCH: u16 = 0;
 const DST_AMP: u16 = 1;
 #[allow(dead_code)]
@@ -179,6 +182,7 @@ struct Voice {
     mod_env: Adsr,
     fil_env: Adsr,
     poly_lfo: Lfo,
+    note_random: f32,
     note_id: i32,
     key: i16,
     assigned: bool,
@@ -205,6 +209,7 @@ impl Voice {
             mod_env: make_env(sample_rate),
             fil_env: make_env(sample_rate),
             poly_lfo: make_poly_lfo(sample_rate),
+            note_random: 0.0,
             note_id: -1,
             key: 0,
             assigned: false,
@@ -270,7 +275,7 @@ fn poly_lfo_shape(raw: f32) -> LfoShape {
         2 => LfoShape::Square,
         3 => LfoShape::SawDown,
         4 => LfoShape::SawUp,
-        // shortcut: Helm white-noise (11) and smooth-random (12) both use S&H until 3e wires SmoothRandom.
+        // shortcut: Helm white-noise (11) and smooth-random (12) stay S&H; SmoothRandom is a separate matrix source.
         11 | 12 => LfoShape::SampleAndHold,
         // shortcut: Helm step/pyramid waves 5–10 stay Sine until product-local LFO waves exist.
         _ => LfoShape::Sine,
@@ -468,6 +473,15 @@ fn finite_lfo_amp(raw: f32) -> f32 {
 
 fn finite_mod(raw: f32) -> f32 {
     if raw.is_finite() { raw } else { 0.0 }
+}
+
+fn next_trigger_random(state: &mut u32) -> f32 {
+    *state ^= *state << 13;
+    *state ^= *state >> 17;
+    *state ^= *state << 5;
+    #[allow(clippy::cast_possible_truncation)]
+    let unit = (*state >> 8) as f32 / 16_777_216.0;
+    unit.mul_add(2.0, -1.0)
 }
 
 fn apply_amp(params: &HelmiraParams, env: &mut Adsr) {
@@ -678,8 +692,10 @@ fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id
     if retrigger_mode(params.mono_lfo_2_retrigger.value()) == 1 {
         state.mono_lfo_2.reset_phase();
     }
+    let note_random = next_trigger_random(&mut state.random_state);
     let sr = state.sr;
     let voice = &mut state.voices[slot];
+    voice.note_random = note_random;
     voice.reset_expressions();
     voice.note_id = note_id;
     voice.key = key;
@@ -745,6 +761,7 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                     voice.mod_env = make_env(state.sr);
                     voice.fil_env = make_env(state.sr);
                     voice.poly_lfo = make_poly_lfo(state.sr);
+                    voice.note_random = 0.0;
                     voice.assigned = false;
                     voice.gated = false;
                     state.pending_ends.push(NoteEvent::end(
@@ -809,6 +826,8 @@ pub struct DspState {
     voices: [Voice; MAX_VOICES],
     mono_lfo_1: Lfo,
     mono_lfo_2: Lfo,
+    smooth_random: SmoothRandom,
+    random_state: u32,
     // Rebuilt from automated CLAP route parameters once per render range.
     mod_routes: ModRouteTable<64>,
     pending_ends: NoteBuffer,
@@ -828,6 +847,8 @@ impl DspState {
             voices,
             mono_lfo_1: make_poly_lfo(sr),
             mono_lfo_2: make_poly_lfo(sr),
+            smooth_random: SmoothRandom::new(0x6d2b_79f5, 0.9),
+            random_state: 0x1a2b_3c4d,
             mod_routes: ModRouteTable::new(),
             pending_ends,
             inbound,
@@ -840,6 +861,8 @@ impl DspState {
         self.sr = sr;
         self.mono_lfo_1 = make_poly_lfo(sr);
         self.mono_lfo_2 = make_poly_lfo(sr);
+        self.smooth_random = SmoothRandom::new(0x6d2b_79f5, 0.9);
+        self.random_state = 0x1a2b_3c4d;
         for voice in &mut self.voices {
             voice.osc1 = make_osc(sr);
             voice.osc2 = make_osc(sr);
@@ -854,6 +877,7 @@ impl DspState {
             voice.mod_env = make_env(sr);
             voice.fil_env = make_env(sr);
             voice.poly_lfo = make_poly_lfo(sr);
+            voice.note_random = 0.0;
             voice.note_id = -1;
             voice.key = 0;
             voice.assigned = false;
@@ -997,6 +1021,10 @@ impl DspState {
                 sr,
                 sample_index,
             );
+            self.smooth_random
+                .set_smoothing(params.smooth_random_smoothing.value());
+            let smooth_random = self.smooth_random.next_sample()
+                * finite_lfo_amp(params.smooth_random_amplitude.value());
             for (voice, config) in self.voices.iter_mut().zip(voice_configs.iter().copied()) {
                 let Some(config) = config else {
                     continue;
@@ -1012,14 +1040,16 @@ impl DspState {
                 );
                 let poly_lfo =
                     voice.poly_lfo.next_value() * finite_lfo_amp(params.poly_lfo_amplitude.value());
-                let mut src = [0.0_f32; 6];
-                let mut dst = [0.0_f32; 3];
+                let mut src = [0.0_f32; 8];
+                let mut dst = [0.0_f32; 13];
                 src[usize::from(SRC_AMP_ENV)] = voice.env.next_value();
                 src[usize::from(SRC_MOD_ENV)] = voice.mod_env.next_value();
                 src[usize::from(SRC_FIL_ENV)] = voice.fil_env.next_value();
                 src[usize::from(SRC_POLY_LFO)] = poly_lfo;
                 src[usize::from(SRC_MONO_LFO_1)] = mono_lfo_1;
                 src[usize::from(SRC_MONO_LFO_2)] = mono_lfo_2;
+                src[usize::from(SRC_RANDOM)] = voice.note_random;
+                src[usize::from(SRC_SMOOTH_RANDOM)] = smooth_random;
                 routes.accumulate(&src, &mut dst);
 
                 let pitch = finite_mod(dst[usize::from(DST_PITCH)]);
@@ -1460,6 +1490,59 @@ mod poly_lfo_tests {
             "got {} want ~{expected}",
             routed.voices[0].osc1.frequency()
         );
+    }
+}
+
+#[cfg(test)]
+mod random_source_tests {
+    use super::*;
+
+    #[test]
+    fn trigger_random_is_stable_within_note_and_changes_on_retrigger() {
+        let params = HelmiraParams::default();
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 69);
+        let first = state.voices[0].note_random;
+        assert!(first.is_finite() && (-1.0..=1.0).contains(&first));
+        assert_eq!(state.voices[0].note_random, first);
+
+        start_note(&mut state, &params, 0, 2, 69);
+        assert_ne!(state.voices[0].note_random, first);
+    }
+
+    #[test]
+    fn smooth_random_route_changes_level_with_multiple_voices() {
+        let params = HelmiraParams::default();
+        params.set_plain(2, 0.0);
+        params.set_plain(3, 0.0);
+        params.set_plain(4, 1.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(102, 1.0);
+        params.set_plain(103, 0.0);
+        params.set_plain(54, 7.0);
+        params.set_plain(55, f64::from(DST_AMP));
+        params.set_plain(56, 1.0);
+
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60);
+        start_note(&mut state, &params, 1, 2, 64);
+        let mut left = [0.0; 128];
+        let mut right = [0.0; 128];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 128);
+        state.render_range(
+            &params,
+            &mut buffer,
+            0,
+            128,
+            TempoContext {
+                bpm: FALLBACK_BPM,
+                position_beats: None,
+            },
+        );
+
+        assert!(left.iter().all(|sample| sample.is_finite()));
+        assert!(left.windows(2).any(|pair| (pair[0] - pair[1]).abs() > 1e-6));
     }
 }
 
