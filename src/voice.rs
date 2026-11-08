@@ -1,7 +1,7 @@
 //! 32-voice polyphonic pool: AURA oscillators, Helm-style unison, feedback, and ADSR.
 
 use aura::dsp::envelope::Adsr;
-use aura::dsp::mod_route_table::ModRouteTable;
+use aura::dsp::mod_route_table::{ModRoute, ModRouteTable};
 use aura::dsp::modulation::{Lfo, LfoShape};
 use aura::dsp::oscillator::{Oscillator, Waveform};
 use aura::dsp::tempo::{hz_from_tempo, phase_from_beats};
@@ -42,6 +42,51 @@ const DST_PITCH: u16 = 0;
 const DST_AMP: u16 = 1;
 #[allow(dead_code)]
 const DST_FIL_CUTOFF: u16 = 2;
+const USER_ROUTE_COUNT: u32 = 16;
+
+fn rebuild_user_routes(params: &HelmiraParams, routes: &mut ModRouteTable<64>) {
+    routes.clear();
+    for slot in 0..USER_ROUTE_COUNT {
+        let id = 54 + slot * 3;
+        let (Some(src), Some(dst), Some(amount)) = (
+            params.get_plain(id),
+            params.get_plain(id + 1),
+            params.get_plain(id + 2),
+        ) else {
+            continue;
+        };
+        if !amount.is_finite() || amount == 0.0 {
+            continue;
+        }
+        let src = src.round();
+        let dst = dst.round();
+        if !src.is_finite() || !(0.0..=5.0).contains(&src) {
+            continue;
+        }
+        if !dst.is_finite() || !(0.0..=2.0).contains(&dst) {
+            continue;
+        }
+        let src = match src {
+            0.0 => 0,
+            1.0 => 1,
+            2.0 => 2,
+            3.0 => 3,
+            4.0 => 4,
+            5.0 => 5,
+            _ => continue,
+        };
+        let dst = match dst {
+            0.0 => 0,
+            1.0 => 1,
+            2.0 => 2,
+            _ => continue,
+        };
+        let scale = if dst == DST_PITCH { 12.0 } else { 1.0 };
+        #[allow(clippy::cast_possible_truncation)]
+        let amount = amount.clamp(-1.0, 1.0) as f32;
+        let _ = routes.add(ModRoute::new_scaled(src, dst, amount, scale));
+    }
+}
 
 struct FeedbackDelay {
     buf: Box<[f32; FEEDBACK_DELAY_LEN]>,
@@ -744,7 +789,7 @@ pub struct DspState {
     voices: [Voice; MAX_VOICES],
     mono_lfo_1: Lfo,
     mono_lfo_2: Lfo,
-    // shortcut: routes stay empty in 3a; populate and evaluate them in later modulation slices.
+    // Rebuilt from automated CLAP route parameters once per render range.
     mod_routes: ModRouteTable<64>,
     pending_ends: NoteBuffer,
     inbound: NoteBuffer,
@@ -835,6 +880,7 @@ impl DspState {
     ) {
         let master = params.master.value();
         let outs = buffer.num_outputs();
+        rebuild_user_routes(params, &mut self.mod_routes);
         let routes = &self.mod_routes;
 
         for channel in 0..outs {
@@ -1127,17 +1173,27 @@ mod envelope_tests {
 
     #[test]
     fn mod_route_table_starts_empty_and_reset_clears_routes() {
+        let params = HelmiraParams::default();
+        params.set_plain(54, f64::from(SRC_MOD_ENV));
+        params.set_plain(55, f64::from(DST_FIL_CUTOFF));
+        params.set_plain(56, 0.5);
         let mut state = DspState::new(48_000.0);
         assert!(state.mod_routes.is_empty());
-        assert!(
-            state
-                .mod_routes
-                .add(aura::dsp::mod_route_table::ModRoute::new(
-                    SRC_MOD_ENV,
-                    DST_FIL_CUTOFF,
-                    0.5,
-                ))
+        let mut left = [0.0; 1];
+        let mut right = [0.0; 1];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 1);
+        state.render_range(
+            &params,
+            &mut buffer,
+            0,
+            1,
+            TempoContext {
+                bpm: FALLBACK_BPM,
+                position_beats: None,
+            },
         );
+        assert_eq!(state.mod_routes.len(), 1);
 
         state.reset(48_000.0);
 
@@ -1225,18 +1281,12 @@ mod poly_lfo_tests {
         params.set_plain(37, amplitude);
         params.set_plain(38, frequency);
         params.set_plain(39, waveform);
-        let mut state = DspState::new(48_000.0);
         if route {
-            assert!(
-                state
-                    .mod_routes
-                    .add(aura::dsp::mod_route_table::ModRoute::new(
-                        SRC_POLY_LFO,
-                        DST_AMP,
-                        1.0,
-                    ))
-            );
+            params.set_plain(54, f64::from(SRC_POLY_LFO));
+            params.set_plain(55, f64::from(DST_AMP));
+            params.set_plain(56, 1.0);
         }
+        let mut state = DspState::new(48_000.0);
         start_note(&mut state, &params, 0, 1, 69);
         let mut left = [0.0; 128];
         let mut right = [0.0; 128];
@@ -1256,19 +1306,19 @@ mod poly_lfo_tests {
     }
 
     #[test]
-    fn poly_lfo_empty_routes_match_baseline_mix() {
+    fn user_routes_default_match_dry_mix() {
         let baseline = render_poly_lfo_params(1.0, 1.0, 0.0, false);
         let changed = render_poly_lfo_params(0.0, 20.0, 2.0, false);
         assert!(
             baseline
                 .iter()
                 .zip(changed)
-                .all(|(a, b)| (a - b).abs() < 1e-6)
+                .all(|(a, b)| a.to_bits() == b.to_bits())
         );
     }
 
     #[test]
-    fn poly_lfo_amp_route_changes_level() {
+    fn user_route_amp_changes_level() {
         let dry = render_poly_lfo_params(1.0, 1.0, 2.0, false);
         let routed = render_poly_lfo_params(1.0, 1.0, 2.0, true);
         assert!(dry.iter().any(|sample| sample.abs() > 1e-6));
@@ -1277,9 +1327,62 @@ mod poly_lfo_tests {
     }
 
     #[test]
-    fn poly_lfo_pitch_route_shifts_hz() {
-        // ModRoute::new clamps depth to [-1, 1]. Square LFO at phase 0 → +1.
-        // depth 1 * src +1 → +1 semitone on DST_PITCH.
+    fn user_route_amount_zero_disables() {
+        let params = HelmiraParams::default();
+        params.set_plain(2, 0.0);
+        params.set_plain(3, 0.0);
+        params.set_plain(4, 1.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(37, 1.0);
+        params.set_plain(38, 1.0);
+        params.set_plain(39, 2.0);
+        params.set_plain(54, f64::from(SRC_POLY_LFO));
+        params.set_plain(55, f64::from(DST_AMP));
+        params.set_plain(56, 1.0);
+
+        let mut routed = DspState::new(48_000.0);
+        start_note(&mut routed, &params, 0, 1, 69);
+        let mut left = [0.0; 32];
+        let mut right = [0.0; 32];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 32);
+        let clock = TempoContext {
+            bpm: FALLBACK_BPM,
+            position_beats: None,
+        };
+        routed.render_range(&params, &mut buffer, 0, 32, clock);
+        params.set_plain(56, 0.0);
+        routed.render_range(&params, &mut buffer, 0, 32, clock);
+        let after_disable = left;
+
+        let dry_params = HelmiraParams::default();
+        dry_params.set_plain(2, 0.0);
+        dry_params.set_plain(3, 0.0);
+        dry_params.set_plain(4, 1.0);
+        dry_params.set_plain(10, 0.0);
+        dry_params.set_plain(37, 1.0);
+        dry_params.set_plain(38, 1.0);
+        dry_params.set_plain(39, 2.0);
+        let mut dry = DspState::new(48_000.0);
+        start_note(&mut dry, &dry_params, 0, 1, 69);
+        let mut dry_left = [0.0; 32];
+        let mut dry_right = [0.0; 32];
+        let mut dry_outputs = [&mut dry_left[..], &mut dry_right[..]];
+        let mut dry_buffer = AudioBuffer::from_slices_checked(&[], &mut dry_outputs, 32);
+        dry.render_range(&dry_params, &mut dry_buffer, 0, 32, clock);
+        dry.render_range(&dry_params, &mut dry_buffer, 0, 32, clock);
+
+        assert!(
+            after_disable
+                .iter()
+                .zip(dry_left)
+                .all(|(a, b)| (a - b).abs() < 1e-6)
+        );
+    }
+
+    #[test]
+    fn user_route_pitch_scaled_twelve_st() {
+        // Square LFO at phase 0 → +1; scale 12 gives +12 semitones.
         let params = HelmiraParams::default();
         params.set_plain(2, 0.0);
         params.set_plain(3, 0.0);
@@ -1294,16 +1397,10 @@ mod poly_lfo_tests {
         start_note(&mut dry, &params, 0, 1, 69);
         let base_hz = dry.voices[0].osc1.frequency();
 
+        params.set_plain(54, f64::from(SRC_POLY_LFO));
+        params.set_plain(55, f64::from(DST_PITCH));
+        params.set_plain(56, 1.0);
         let mut routed = DspState::new(48_000.0);
-        assert!(
-            routed
-                .mod_routes
-                .add(aura::dsp::mod_route_table::ModRoute::new(
-                    SRC_POLY_LFO,
-                    DST_PITCH,
-                    1.0,
-                ))
-        );
         start_note(&mut routed, &params, 0, 1, 69);
 
         let mut left = [0.0; 1];
@@ -1321,7 +1418,7 @@ mod poly_lfo_tests {
             },
         );
 
-        let expected = base_hz * 2.0_f32.powf(1.0 / 12.0);
+        let expected = base_hz * 2.0;
         assert!(
             (routed.voices[0].osc1.frequency() - expected).abs() < 1e-3,
             "got {} want ~{expected}",
@@ -1333,7 +1430,6 @@ mod poly_lfo_tests {
 #[cfg(test)]
 mod mono_lfo_tempo_tests {
     use super::*;
-    use aura::dsp::mod_route_table::ModRoute;
 
     #[test]
     fn synced_ratio_table_matches_helm() {
@@ -1399,16 +1495,15 @@ mod mono_lfo_tempo_tests {
     #[test]
     fn mono_lfo_amp_route_changes_level() {
         let params = routed_params();
+        params.set_plain(54, f64::from(SRC_MONO_LFO_1));
+        params.set_plain(55, f64::from(DST_AMP));
+        params.set_plain(56, 1.0);
+        let dry_params = routed_params();
         let mut dry = DspState::new(48_000.0);
         let mut routed = DspState::new(48_000.0);
-        assert!(
-            routed
-                .mod_routes
-                .add(ModRoute::new(SRC_MONO_LFO_1, DST_AMP, 1.0))
-        );
-        start_note(&mut dry, &params, 0, 1, 69);
+        start_note(&mut dry, &dry_params, 0, 1, 69);
         start_note(&mut routed, &params, 0, 1, 69);
-        let dry = render(&params, &mut dry, 8);
+        let dry = render(&dry_params, &mut dry, 8);
         let wet = render(&params, &mut routed, 8);
         assert!(dry.iter().any(|sample| sample.abs() > 1e-6));
         assert!(wet.iter().zip(dry).any(|(a, b)| (a - b).abs() > 1e-6));
