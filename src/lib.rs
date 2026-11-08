@@ -304,6 +304,54 @@ pub struct HelmiraParams {
         default = 7.0
     )]
     pub poly_lfo_tempo: FloatParam,
+
+    #[param(id = 42, name = "Mono LFO 1 Amp", range = "linear(-1, 1)", default = 1.0)]
+    pub mono_lfo_1_amplitude: FloatParam,
+
+    #[param(
+        id = 43,
+        name = "Mono LFO 1 Frequency",
+        range = "linear(0.01, 20)",
+        default = 1.0,
+        unit = "Hz"
+    )]
+    pub mono_lfo_1_frequency: FloatParam,
+
+    #[param(id = 44, name = "Mono LFO 1 Waveform", range = "linear(0, 12)", default = 0.0)]
+    pub mono_lfo_1_waveform: FloatParam,
+
+    #[param(id = 45, name = "Mono LFO 1 Sync", range = "linear(0, 3)", default = 1.0)]
+    pub mono_lfo_1_sync: FloatParam,
+
+    #[param(id = 46, name = "Mono LFO 1 Tempo", range = "linear(0, 11)", default = 6.0)]
+    pub mono_lfo_1_tempo: FloatParam,
+
+    #[param(id = 47, name = "Mono LFO 1 Retrigger", range = "linear(0, 2)", default = 2.0)]
+    pub mono_lfo_1_retrigger: FloatParam,
+
+    #[param(id = 48, name = "Mono LFO 2 Amp", range = "linear(-1, 1)", default = 1.0)]
+    pub mono_lfo_2_amplitude: FloatParam,
+
+    #[param(
+        id = 49,
+        name = "Mono LFO 2 Frequency",
+        range = "linear(0.01, 20)",
+        default = 1.0,
+        unit = "Hz"
+    )]
+    pub mono_lfo_2_frequency: FloatParam,
+
+    #[param(id = 50, name = "Mono LFO 2 Waveform", range = "linear(0, 12)", default = 0.0)]
+    pub mono_lfo_2_waveform: FloatParam,
+
+    #[param(id = 51, name = "Mono LFO 2 Sync", range = "linear(0, 3)", default = 1.0)]
+    pub mono_lfo_2_sync: FloatParam,
+
+    #[param(id = 52, name = "Mono LFO 2 Tempo", range = "linear(0, 11)", default = 7.0)]
+    pub mono_lfo_2_tempo: FloatParam,
+
+    #[param(id = 53, name = "Mono LFO 2 Retrigger", range = "linear(0, 2)", default = 2.0)]
+    pub mono_lfo_2_retrigger: FloatParam,
 }
 
 pub struct Helmira;
@@ -540,6 +588,40 @@ mod tests {
             assert_eq!(info(id).range.max(), max);
         }
         assert_eq!(info(38).unit, ParamUnit::Hz);
+    }
+
+    #[test]
+    fn mono_lfo_params_match_helm_defaults() {
+        let params = HelmiraParams::default();
+        for (id, default) in [
+            (42, 1.0), (43, 1.0), (44, 0.0), (45, 1.0), (46, 6.0), (47, 2.0),
+            (48, 1.0), (49, 1.0), (50, 0.0), (51, 1.0), (52, 7.0), (53, 2.0),
+        ] {
+            assert_eq!(params.get_plain(id), Some(default));
+        }
+
+        let infos = params.param_infos();
+        let info = |id: u32| *infos.iter().find(|info| info.id == id).unwrap();
+        for (id, name, min, max) in [
+            (42, "Mono LFO 1 Amp", -1.0, 1.0),
+            (43, "Mono LFO 1 Frequency", 0.01, 20.0),
+            (44, "Mono LFO 1 Waveform", 0.0, 12.0),
+            (45, "Mono LFO 1 Sync", 0.0, 3.0),
+            (46, "Mono LFO 1 Tempo", 0.0, 11.0),
+            (47, "Mono LFO 1 Retrigger", 0.0, 2.0),
+            (48, "Mono LFO 2 Amp", -1.0, 1.0),
+            (49, "Mono LFO 2 Frequency", 0.01, 20.0),
+            (50, "Mono LFO 2 Waveform", 0.0, 12.0),
+            (51, "Mono LFO 2 Sync", 0.0, 3.0),
+            (52, "Mono LFO 2 Tempo", 0.0, 11.0),
+            (53, "Mono LFO 2 Retrigger", 0.0, 2.0),
+        ] {
+            assert_eq!(info(id).name, name);
+            assert_eq!(info(id).range.min(), min);
+            assert_eq!(info(id).range.max(), max);
+        }
+        assert_eq!(info(43).unit, ParamUnit::Hz);
+        assert_eq!(info(49).unit, ParamUnit::Hz);
     }
 
     #[test]
