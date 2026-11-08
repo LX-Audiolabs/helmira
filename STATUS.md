@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-08** (slice 3f step sequencer implemented on feature branch)
+Last update: **2026-11-09** (3f merged; Milestone 3 complete; M4 next)
 
 ## Mission (short)
 
@@ -34,25 +34,42 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | 3b | poly LFO freerun Hz + note-on reset; IDs 37–41 | #10 |
 | 3c | mono LFO 1/2 + tempo-sync; IDs 42–53 | #11 |
 | 3d | 16 user route slots IDs 54–101; pitch scale 12 | #12 |
-| **3e** | **SmoothRandom + Tier-A dests; IDs 102–103; src 6–7 dst 3–12** | **#13** → `main` @ `01a88fe` |
+| 3e | SmoothRandom + Tier-A dests; IDs 102–103; src 6–7 dst 3–12 | #13 |
+| **3f** | **mono step-seq mod source; IDs 104–141; `SRC_STEP_SEQ=8`** | **#14** → `main` @ `996c863` |
 
-Milestone 2 complete. Milestone 3 implemented; 3f pending review/merge.
+**Milestone 2 complete. Milestone 3 complete.**
 
-**CLAP IDs on `main`:** **1–103**. Slice 3f branch adds **104–141**; next free after merge = **142**.
-ID 1 = master. `sub_shuffle` no ID. `fil_env_depth` store-only until M4.
+**CLAP IDs on `main`:** **1–141**. Next free = **142**.
+ID 1 = master. `sub_shuffle` no ID. `fil_env_depth` store-only until M4 filter DSP.
+
+### Src / dst after 3f
+
+**Sources (9):** 0 amp env, 1 mod env, 2 fil env, 3 poly LFO, 4/5 mono LFO 1/2,
+6 random, 7 smooth random, **8 step seq**. Route `src` max **8**.
+
+**Dests (13):** 0 pitch (×12), 1 amp, **2 fil cutoff (store until M4)**, 3–6
+osc1/2/sub/noise vol, 7 cross (×0.5), 8 feedback, 9–10 osc transpose (×48),
+11–12 osc tune. Route `dst` max **12**.
 
 ## Next
 
 | Slice | What | Notes |
 | ---: | --- | --- |
-| **3f** | Step-Seq (local mod source) | implemented on `feature/step-seq`; pending review/merge |
-| M4 | Filter + `fil_env_depth` + SVF blend | |
-| later | Unison stereo spread; pan/velocity sources; note-out arp | |
+| **4a** | SVF live: on / cutoff / res / keytrack / `fil_env_depth` / blend + dest **2** | start here; AURA ready |
+| **4b** | `filter_drive` + style 12/24 dB + shelf | 2× SVF cascade product-side first |
+| **4c** | formant on/x/y | AURA formant helpers OK; Helm morph tables product |
+| **4d** | distortion bus | map `effects::Distortion`; types after A/B |
+| **4e** | delay (tempo/sync) | `DelayLine` + existing tempo helpers |
+| **4f** | reverb + DC + master path | existing reverb; DC local 1-pole OK |
+| later | unison stereo spread (default off); pan/velocity sources; note-out arp | |
 
-## AURA for 3f
+M4 full = filter + FX chain (roadmap §4). Stutter stays product-local if/when.
 
-**No new AURA APIs.** Use existing tempo helpers + Transport. Step generator stays
-product-local (gaps §10). Note-out sequencer/arp is a different future track.
+## AURA for M4
+
+**4a needs no AURA PR.** Use `StateVariableFilter`, `blend_svf_outputs`, `Adsr`.
+Evidence backlog: `../AURA/docs/helmira-driven-gaps.md` **§ M4**. Promote only after
+failing product A/B — no mopo SVF dump, no Helm IDs in framework.
 
 ## Local-only risk
 
@@ -71,13 +88,10 @@ cargo clippy --workspace --all-targets -- -D warnings
 - Commits English imperative. German chat. No commit `docs/` / `AGENTS.md`.
 - No CHANGELOG until tagged release. Work on feature branch in-place.
 
-## Slice 3e (merged)
+## Slice 3f (merged)
 
-- `SRC_RANDOM=6`, `SRC_SMOOTH_RANDOM=7`; params 102–103.
-- Dests 3–12 Tier-A; LFO 11/12 stay S&H.
-
-## Slice 3f (this branch)
-
-- Mono Helm-style step seq: 32 steps, rate Hz freerun or tempo-sync, smooth, retrigger.
-- `SRC_STEP_SEQ=8`; route src max 8.
-- IDs 104–141; next free = 142. Product-local phasor; no AURA StepGenerator, note-out, or UI.
+- Mono Helm-style step seq: 32 steps, rate = **steps/sec** (not full-pattern Hz).
+- Freerun Hz or tempo-sync via same Helm division table as LFO; BPM 120 fallback.
+- Retrigger free / note-on / playhead; half-life smooth; `step_offset` **f64**.
+- `SRC_STEP_SEQ=8`; IDs **104–141**; product-local phasor.
+- No AURA StepGenerator; no note-out/arp in this slice.
