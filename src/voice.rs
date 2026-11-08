@@ -534,9 +534,9 @@ fn step_value(params: &HelmiraParams, index: usize) -> f32 {
     }
 }
 
-fn advance_step_phase(step_index: &mut u32, step_offset: &mut f32, rate: f32, sr: f32, steps: u32) {
+fn advance_step_phase(step_index: &mut u32, step_offset: &mut f64, rate: f32, sr: f32, steps: u32) {
     // Keep per-sample wrap work bounded even for extreme host sample rates.
-    let total = f64::from(*step_offset) + f64::from(rate) / f64::from(sr);
+    let total = *step_offset + f64::from(rate) / f64::from(sr);
     if !total.is_finite() {
         *step_offset = 0.0;
         return;
@@ -545,15 +545,12 @@ fn advance_step_phase(step_index: &mut u32, step_offset: &mut f32, rate: f32, sr
     #[allow(clippy::cast_possible_truncation)]
     let wraps = wraps as u32;
     *step_index = (*step_index + wraps) % steps;
-    #[allow(clippy::cast_possible_truncation)]
-    {
-        *step_offset = total.fract() as f32;
-    }
+    *step_offset = total.fract();
 }
 
 fn tick_step_seq(
     step_index: &mut u32,
-    step_offset: &mut f32,
+    step_offset: &mut f64,
     step_smooth_y: &mut f32,
     params: &HelmiraParams,
     clock: TempoContext,
@@ -597,7 +594,7 @@ fn tick_step_seq(
         if total_steps.is_finite() {
             let wrapped = total_steps.rem_euclid(f64::from(num_steps));
             *step_index = wrapped.floor() as u32;
-            *step_offset = wrapped.fract() as f32;
+            *step_offset = wrapped.fract();
             playhead_locked = true;
         }
     }
@@ -965,7 +962,7 @@ pub struct DspState {
     mono_lfo_2: Lfo,
     smooth_random: SmoothRandom,
     random_state: u32,
-    step_offset: f32,
+    step_offset: f64,
     step_index: u32,
     step_smooth_y: f32,
     // Rebuilt from automated CLAP route parameters once per render range.
@@ -2003,10 +2000,18 @@ mod step_seq_tests {
     #[test]
     fn step_phase_wrap_is_bounded_for_low_sample_rates() {
         let mut index = 0_u32;
-        let mut offset = 0.25_f32;
+        let mut offset = 0.25_f64;
         advance_step_phase(&mut index, &mut offset, 0.5, 0.0078125, 8);
         assert_eq!(index, 0);
         assert!((offset - 0.25).abs() < 1e-6);
+    }
+
+    #[test]
+    fn slow_step_phase_advances_at_high_sample_rate() {
+        let mut index = 0_u32;
+        let mut offset = 0.5_f64;
+        advance_step_phase(&mut index, &mut offset, 0.01, 384_000.0, 8);
+        assert!(offset > 0.5);
     }
 
     #[test]
