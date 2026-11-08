@@ -1313,7 +1313,7 @@ mod poly_lfo_tests {
             baseline
                 .iter()
                 .zip(changed)
-                .all(|(a, b)| (a - b).abs() < 1e-6)
+                .all(|(a, b)| a.to_bits() == b.to_bits())
         );
     }
 
