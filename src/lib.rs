@@ -281,7 +281,8 @@ pub struct HelmiraParams {
         id = 38,
         name = "Poly LFO Frequency",
         range = "linear(0.01, 20)",
-        default = 1.0
+        default = 1.0,
+        unit = "Hz"
     )]
     pub poly_lfo_frequency: FloatParam,
 
@@ -538,6 +539,7 @@ mod tests {
             assert_eq!(info(id).range.min(), min);
             assert_eq!(info(id).range.max(), max);
         }
+        assert_eq!(info(38).unit, ParamUnit::Hz);
     }
 
     #[test]
