@@ -1457,6 +1457,84 @@ mod tests {
         );
     }
 
+    fn render_arp_chord(arp_on: f64, keys: &[i16], frames: usize) -> (Vec<f32>, Vec<f32>) {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(6, 1.0);
+        params.set_plain(9, 4.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(14, 0.0);
+        params.set_plain(17, 0.0);
+        params.set_plain(178, arp_on);
+        params.set_plain(179, 4.0);
+        params.set_plain(180, 0.0);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        for &key in keys {
+            notes.push(NoteEvent::on(0, i32::from(key), key, 1.0));
+        }
+        let (left, right, _) = render_block(&mut state, &params, notes, frames, 48_000.0);
+        (left, right)
+    }
+
+    #[test]
+    fn arp_off_keeps_direct_note_polyphony() {
+        let chord = render_arp_chord(0.0, &[60, 64], 1024);
+        let single = render_arp_chord(0.0, &[60], 1024);
+        assert!(
+            chord
+                .0
+                .iter()
+                .zip(single.0)
+                .any(|(chord, single)| (chord - single).abs() > 1e-6)
+        );
+    }
+
+    #[test]
+    fn arp_on_does_not_hold_host_chord_as_poly() {
+        let chord = render_arp_chord(0.0, &[60, 64], 4096);
+        let arpeggiated = render_arp_chord(1.0, &[60, 64], 4096);
+        assert!(arpeggiated.0.iter().any(|sample| sample.abs() > 1e-6));
+        assert!(
+            chord
+                .0
+                .iter()
+                .zip(arpeggiated.0)
+                .any(|(chord, arp)| (chord - arp).abs() > 1e-6)
+        );
+    }
+
+    #[test]
+    fn arp_on_with_one_key_is_audible() {
+        let (left, right) = render_arp_chord(1.0, &[60], 1024);
+        assert!(
+            left.iter()
+                .chain(right.iter())
+                .any(|sample| sample.abs() > 1e-6)
+        );
+    }
+
+    #[test]
+    fn arp_off_edge_silences_arp_voice() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(6, 1.0);
+        params.set_plain(9, 4.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(14, 0.0);
+        params.set_plain(17, 0.0);
+        params.set_plain(178, 1.0);
+        params.set_plain(179, 4.0);
+        params.set_plain(180, 0.0);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        let _ = render_block(&mut state, &params, notes, 1024, 48_000.0);
+        params.set_plain(178, 0.0);
+        let (left, right, _) = render_block(&mut state, &params, NoteBuffer::new(), 1024, 48_000.0);
+        assert!(left.iter().chain(right.iter()).all(|sample| *sample == 0.0));
+    }
+
     fn render_filter_case(params: &HelmiraParams) -> Vec<f32> {
         instant_amp(params);
         params.set_plain(6, 1.0);
