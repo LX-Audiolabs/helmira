@@ -1,7 +1,8 @@
 //! 32-voice polyphonic pool: AURA oscillators, Helm-style unison, feedback, and ADSR.
 
 use aura::dsp::envelope::Adsr;
-use aura::dsp::filter::{StateVariableFilter, SvfOutput};
+use aura::dsp::dsp_util::{db_to_amplitude, soft_clip_tanh};
+use aura::dsp::filter::{BiquadFilter, FilterType, StateVariableFilter, SvfOutput};
 use aura::dsp::mod_route_table::{ModRoute, ModRouteTable};
 use aura::dsp::modulation::{Lfo, LfoShape};
 use aura::dsp::noise::SmoothRandom;
@@ -62,6 +63,36 @@ fn make_filter(sample_rate: f32) -> StateVariableFilter {
     let frequency = (sample_rate * 0.1).min(1000.0);
     StateVariableFilter::new(frequency, 0.707, sample_rate)
         .unwrap_or_else(|_| unreachable!("sanitized sample rate permits valid SVF parameters"))
+}
+
+fn make_shelf_type(filter_type: FilterType, sample_rate: f32) -> BiquadFilter {
+    BiquadFilter::new(filter_type, sample_rate, (sample_rate * 0.1).min(1000.0), 1.0)
+        .unwrap_or_else(|_| unreachable!("sanitized sample rate permits valid biquad parameters"))
+}
+
+fn filter_drive_lin(drive_db: f32) -> f32 {
+    let drive_db = if drive_db.is_finite() { drive_db } else { 0.0 };
+    db_to_amplitude(drive_db.clamp(-60.0, 24.0))
+}
+
+fn style_index(raw: f32) -> u8 {
+    match if raw.is_finite() {
+        raw.round().clamp(0.0, 2.0)
+    } else {
+        0.0
+    } {
+        0.0 => 0,
+        1.0 => 1,
+        _ => 2,
+    }
+}
+
+fn shelf_index(raw: f32) -> u8 {
+    style_index(raw)
+}
+
+fn cascade_q(q: f32) -> f32 {
+    q.sqrt().clamp(0.1, 16.0)
 }
 
 fn resonance_to_q(magnitude: f32) -> f32 {
@@ -263,6 +294,8 @@ struct Voice {
     mod_env: Adsr,
     fil_env: Adsr,
     filter: StateVariableFilter,
+    filter2: StateVariableFilter,
+    shelves: [BiquadFilter; 3],
     poly_lfo: Lfo,
     note_random: f32,
     note_id: i32,
@@ -291,6 +324,12 @@ impl Voice {
             mod_env: make_env(sample_rate),
             fil_env: make_env(sample_rate),
             filter: make_filter(sample_rate),
+            filter2: make_filter(sample_rate),
+            shelves: [
+                make_shelf_type(FilterType::LowShelf, sample_rate),
+                make_shelf_type(FilterType::Peak, sample_rate),
+                make_shelf_type(FilterType::HighShelf, sample_rate),
+            ],
             poly_lfo: make_poly_lfo(sample_rate),
             note_random: 0.0,
             note_id: -1,
@@ -922,6 +961,10 @@ fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id
     voice.xmod2 = 0.0;
     voice.feedback.clear();
     voice.filter.reset();
+    voice.filter2.reset();
+    for shelf in &mut voice.shelves {
+        shelf.reset();
+    }
     voice.sub.reset_phase();
     voice.noise.reset_phase();
     apply_amp(params, &mut voice.env);
@@ -971,6 +1014,10 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                     voice.mod_env = make_env(state.sr);
                     voice.fil_env = make_env(state.sr);
                     voice.filter.reset();
+                    voice.filter2.reset();
+                    for shelf in &mut voice.shelves {
+                        shelf.reset();
+                    }
                     voice.poly_lfo = make_poly_lfo(state.sr);
                     voice.note_random = 0.0;
                     voice.assigned = false;
@@ -1096,6 +1143,12 @@ impl DspState {
             voice.mod_env = make_env(sr);
             voice.fil_env = make_env(sr);
             voice.filter = make_filter(sr);
+            voice.filter2 = make_filter(sr);
+            voice.shelves = [
+                make_shelf_type(FilterType::LowShelf, sr),
+                make_shelf_type(FilterType::Peak, sr),
+                make_shelf_type(FilterType::HighShelf, sr),
+            ];
             voice.poly_lfo = make_poly_lfo(sr);
             voice.note_random = 0.0;
             voice.note_id = -1;
@@ -1425,12 +1478,41 @@ impl DspState {
                         finite_mod(dst[usize::from(DST_FIL_CUTOFF)]),
                         sr,
                     );
-                    let _ = voice
-                        .filter
-                        .set_params(cutoff, resonance_to_q(params.resonance.value()));
+                    let q = resonance_to_q(params.resonance.value());
+                    let drive_db = if params.filter_drive.value().is_finite() {
+                        params.filter_drive.value().clamp(-60.0, 24.0)
+                    } else {
+                        0.0
+                    };
+                    let drive = filter_drive_lin(drive_db);
                     let input = if mix.is_finite() { mix } else { 0.0 };
-                    let output = voice.filter.process_sample(input);
-                    mix = mix_svf_helm(&output, input, params.filter_blend.value());
+                    match style_index(params.filter_style.value()) {
+                        0 => {
+                            let input = soft_clip_tanh(input, drive);
+                            let _ = voice.filter.set_params(cutoff, q);
+                            let output = voice.filter.process_sample(input);
+                            mix = mix_svf_helm(&output, input, params.filter_blend.value());
+                        }
+                        1 => {
+                            let input = soft_clip_tanh(input, drive);
+                            let q = cascade_q(q);
+                            let _ = voice.filter.set_params(cutoff, q);
+                            let _ = voice.filter2.set_params(cutoff, q);
+                            let first = voice.filter.process_sample(input);
+                            let middle = soft_clip_tanh(
+                                mix_svf_helm(&first, input, params.filter_blend.value()),
+                                1.0,
+                            );
+                            let second = voice.filter2.process_sample(middle);
+                            mix = mix_svf_helm(&second, middle, params.filter_blend.value());
+                        }
+                        _ => {
+                            let shelf_index = usize::from(shelf_index(params.filter_shelf.value()));
+                            let shelf = &mut voice.shelves[shelf_index];
+                            let _ = shelf.set_params(cutoff, q, drive_db);
+                            mix = shelf.process_sample(soft_clip_tanh(input, drive));
+                        }
+                    }
                 }
                 let mono = mix
                     * src[usize::from(SRC_AMP_ENV)]
@@ -1464,6 +1546,10 @@ impl DspState {
                     voice.assigned = false;
                     voice.gated = false;
                     voice.filter.reset();
+                    voice.filter2.reset();
+                    for shelf in &mut voice.shelves {
+                        shelf.reset();
+                    }
                 }
             }
         }

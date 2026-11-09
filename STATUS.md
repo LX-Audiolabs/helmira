@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-09** (4a on main; M4 4b–4g plan ready — stutter in scope)
+Last update: **2026-11-09** (4a on main; 4b live on `feat/m4-fx-chain`)
 
 ## Mission (short)
 
@@ -37,8 +37,9 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | 3e | SmoothRandom + Tier-A dests; IDs 102–103; src 6–7 dst 3–12 | #13 |
 | **3f** | **mono step-seq mod source; IDs 104–141; `SRC_STEP_SEQ=8`** | **#14** → `main` @ `996c863` |
 | **4a** | **Per-voice SVF: IDs 142–146; cutoff route dest 2 live (×64)** | local merge @ `f2ea43f` |
+| **4b** | **Filter drive, 12/24 dB cascade, and shelf: IDs 147–149** | live on `feat/m4-fx-chain` |
 
-**Milestone 2 complete. Milestone 3 complete. Slice 4a on `main`.**
+**Milestone 2 complete. Milestone 3 complete. Slice 4a on `main`; 4b on branch.**
 
 **CLAP IDs on `main`:** **1–146**. Next free = **147**.
 ID 1 = master. `sub_shuffle` no ID. `fil_env_depth` drives filter cutoff.
@@ -56,7 +57,6 @@ osc1/2/sub/noise vol, 7 cross (×0.5), 8 feedback, 9–10 osc transpose (×48),
 
 | Slice | What | IDs | Notes |
 | ---: | --- | ---: | --- |
-| **4b** | drive + style 12/24 + shelf | 147–149 | 2× SVF product; Biquad shelf; drive dB = shelf gain |
 | **4c** | stutter (per-voice) | 150–157 | product buffer max 96k; before formant |
 | **4d** | formant on/x/y | 158–160 | bilinear vowels; 3× BP |
 | **4e** | distortion bus | 161–164 | AURA Soft/Hard/WaveFold; type3→WaveFold |

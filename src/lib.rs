@@ -1,8 +1,8 @@
 //! Helmira CLAP instrument. Osc1/2 with Helm-style unison, sub, white noise,
 //! oscillator feedback, envelopes, per-voice poly LFO, and two global mono
 //! LFOs. Nine modulation sources feed sixteen host-automatable routes; empty
-//! route amounts preserve the dry mix. Per-voice SVF filter is available; M4 FX
-//! params are registered, with DSP slices 4b–4g pending.
+//! route amounts preserve the dry mix. Per-voice SVF filter with drive, cascade,
+//! and shelf styles is live; stutter, formant, and bus FX are pending.
 //! Not Helm-identical.
 
 use std::sync::Arc;
@@ -1255,6 +1255,54 @@ mod tests {
         let high = render_filter_case(&high);
         assert!(low.iter().all(|sample| sample.is_finite()));
         assert!(differentiated_energy(&low) < differentiated_energy(&high));
+    }
+
+    fn render_filter_style(style: f64, drive: f64, shelf: f64) -> Vec<f32> {
+        let params = HelmiraParams::default();
+        params.set_plain(142, 1.0);
+        params.set_plain(143, 64.0);
+        params.set_plain(144, 0.35);
+        params.set_plain(146, 0.5);
+        params.set_plain(147, drive);
+        params.set_plain(148, style);
+        params.set_plain(149, shelf);
+        render_filter_case(&params)
+    }
+
+    #[test]
+    fn filter_drive_changes_timbre() {
+        let clean = render_filter_style(0.0, 0.0, 0.0);
+        let driven = render_filter_style(0.0, 12.0, 0.0);
+        assert!(clean.iter().zip(driven).any(|(a, b)| (a - b).abs() > 1e-6));
+    }
+
+    #[test]
+    fn filter_style_24db_differs_from_12db() {
+        let twelve = render_filter_style(0.0, 0.0, 0.0);
+        let twenty_four = render_filter_style(1.0, 0.0, 0.0);
+        assert!(twelve
+            .iter()
+            .zip(twenty_four)
+            .any(|(a, b)| (a - b).abs() > 1e-6));
+    }
+
+    #[test]
+    fn filter_shelf_modes_run_finite_and_differ() {
+        let modes: Vec<_> = (0..=2)
+            .map(|shelf| render_filter_style(2.0, 8.0, f64::from(shelf)))
+            .collect();
+        for samples in &modes {
+            assert!(samples.iter().all(|sample| sample.is_finite()));
+            assert!(samples.iter().any(|sample| sample.abs() > 1e-6));
+        }
+        assert!(modes[0]
+            .iter()
+            .zip(&modes[1])
+            .any(|(a, b)| (a - b).abs() > 1e-6));
+        assert!(modes[1]
+            .iter()
+            .zip(&modes[2])
+            .any(|(a, b)| (a - b).abs() > 1e-6));
     }
 
     #[test]
