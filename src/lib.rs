@@ -936,6 +936,29 @@ impl PluginLogic for Helmira {
         }
     }
 
+    fn factory_presets() -> &'static [FactoryPreset] {
+        static PRESETS: &[FactoryPreset] = &[
+            FactoryPreset {
+                key: "init",
+                name: "Init",
+                state: FactoryPresetState::Values(&[]),
+            },
+            FactoryPreset {
+                key: "basic-saw",
+                name: "Basic Saw",
+                state: FactoryPresetState::Values(&[
+                    (9, 4.0),
+                    (6, 0.7),
+                    (142, 1.0),
+                    (143, 90.0),
+                    (2, 0.01),
+                    (5, 0.2),
+                ]),
+            },
+        ];
+        PRESETS
+    }
+
     fn bus_layouts() -> Vec<BusLayout> {
         vec![BusLayout::output_only(ChannelConfig::Stereo)]
     }
@@ -979,6 +1002,32 @@ mod tests {
     #[test]
     fn plugin_info_supports_tuning() {
         assert!(Helmira::info().supports_tuning);
+    }
+
+    #[test]
+    fn basic_saw_factory_preset_sets_playable_values() {
+        let params = HelmiraParams::default();
+        let preset = Helmira::factory_presets()
+            .iter()
+            .find(|preset| preset.key == "basic-saw")
+            .expect("Basic Saw preset");
+        assert!(aura::apply_factory_preset(&params, preset));
+        assert_eq!(params.get_plain(9), Some(4.0));
+        assert_eq!(params.get_plain(6), Some(0.7));
+        assert_eq!(params.get_plain(142), Some(1.0));
+        assert_eq!(params.get_plain(143), Some(90.0));
+        assert_eq!(params.get_plain(2), Some(0.01));
+        assert_eq!(params.get_plain(5), Some(0.2));
+    }
+
+    #[test]
+    fn encode_decode_roundtrip_master() {
+        let source = HelmiraParams::default();
+        source.set_plain(1, 0.37);
+        let blob = encode_state(&source);
+        let destination = HelmiraParams::default();
+        assert!(decode_state(&destination, &blob));
+        assert_eq!(destination.get_plain(1), Some(0.37));
     }
 
     #[test]
