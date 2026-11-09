@@ -1,6 +1,7 @@
 //! 32-voice polyphonic pool: AURA oscillators, Helm-style unison, feedback, and ADSR.
 
 use aura::dsp::envelope::Adsr;
+use aura::dsp::filter::SvfOutput;
 use aura::dsp::mod_route_table::{ModRoute, ModRouteTable};
 use aura::dsp::modulation::{Lfo, LfoShape};
 use aura::dsp::noise::SmoothRandom;
@@ -57,6 +58,69 @@ const DST_OSC2_TRANSPOSE: u16 = 10;
 const DST_OSC1_TUNE: u16 = 11;
 const DST_OSC2_TUNE: u16 = 12;
 const USER_ROUTE_COUNT: u32 = 16;
+
+fn resonance_to_q(magnitude: f32) -> f32 {
+    let magnitude = if magnitude.is_finite() {
+        magnitude.clamp(0.0, 1.0)
+    } else {
+        0.5
+    };
+    (2.0_f32.powf(-1.0 + 5.0 * magnitude)).clamp(0.1, 16.0)
+}
+
+fn midi_note_hz(note: f32) -> f32 {
+    if note.is_finite() {
+        440.0 * 2.0_f32.powf((note - 69.0) / 12.0)
+    } else {
+        440.0
+    }
+}
+
+fn filter_cutoff_hz(
+    cutoff_midi: f32,
+    keytrack: f32,
+    key: i16,
+    tuning: f32,
+    fil_env: f32,
+    fil_env_depth: f32,
+    route_cutoff: f32,
+    sample_rate: f32,
+) -> f32 {
+    let finite_or_zero = |value: f32| if value.is_finite() { value } else { 0.0 };
+    let keytrack = finite_or_zero(keytrack).clamp(-1.0, 1.0);
+    let midi = finite_or_zero(cutoff_midi)
+        + keytrack * (f32::from(key) + finite_or_zero(tuning) - 64.0)
+        + finite_or_zero(fil_env) * finite_or_zero(fil_env_depth)
+        + finite_or_zero(route_cutoff);
+    let sample_rate = if sample_rate.is_finite() && sample_rate > 2.0 {
+        sample_rate
+    } else {
+        FALLBACK_SR
+    };
+    midi_note_hz(midi).clamp(1.0, sample_rate * 0.49)
+}
+
+fn svf_pass_blend_weights(blend: f32) -> (f32, f32, f32) {
+    let blend = if blend.is_finite() { blend } else { 0.0 };
+    (
+        (1.0 - blend).clamp(0.0, 1.0).sqrt(),
+        (1.0 - (blend - 1.0).abs()).clamp(0.0, 1.0).sqrt(),
+        (blend - 1.0).clamp(0.0, 1.0).sqrt(),
+    )
+}
+
+fn mix_svf_helm(out: &SvfOutput, audio: f32, blend: f32) -> f32 {
+    if !audio.is_finite()
+        || !out.low_pass.is_finite()
+        || !out.band_pass.is_finite()
+        || !out.high_pass.is_finite()
+    {
+        return 0.0;
+    }
+    let (low, band, high) = svf_pass_blend_weights(blend);
+    let mixed = low * out.low_pass + band * out.band_pass + high * out.high_pass;
+    if mixed.is_finite() { mixed } else { 0.0 }
+}
 
 fn rebuild_user_routes(params: &HelmiraParams, routes: &mut ModRouteTable<64>) {
     routes.clear();
@@ -2273,5 +2337,51 @@ mod unison_formula_tests {
         assert_eq!(unison_voice_count(15.4), 15);
         assert_eq!(unison_voice_count(16.0), 15);
         assert_eq!(unison_voice_count(7.6), 8);
+    }
+}
+
+#[cfg(test)]
+mod filter_math_tests {
+    use super::*;
+
+    #[test]
+    fn resonance_to_q_matches_helm_midpoint() {
+        let q = resonance_to_q(0.5);
+        assert!((q - 2.828_427).abs() < 1e-3);
+        assert!((resonance_to_q(0.0) - 0.5).abs() < 1e-5);
+        assert!((resonance_to_q(1.0) - 16.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn filter_cutoff_hz_keytrack_and_center() {
+        let hz = filter_cutoff_hz(80.0, 1.0, 64, 0.0, 0.0, 0.0, 0.0, 48_000.0);
+        let expected = midi_note_hz(80.0);
+        assert!((hz - expected).abs() < 1e-3);
+        let hz2 = filter_cutoff_hz(80.0, 1.0, 76, 0.0, 0.0, 0.0, 0.0, 48_000.0);
+        assert!((hz2 - midi_note_hz(92.0)).abs() < 1e-2);
+    }
+
+    #[test]
+    fn svf_blend_weights_pure_corners() {
+        let (l, b, h) = svf_pass_blend_weights(0.0);
+        assert!((l - 1.0).abs() < 1e-6 && b.abs() < 1e-6 && h.abs() < 1e-6);
+        let (l, b, h) = svf_pass_blend_weights(1.0);
+        assert!(l.abs() < 1e-6 && (b - 1.0).abs() < 1e-6 && h.abs() < 1e-6);
+        let (l, b, h) = svf_pass_blend_weights(2.0);
+        assert!(l.abs() < 1e-6 && b.abs() < 1e-6 && (h - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn svf_mix_matches_helm_weights_and_sanitizes() {
+        let out = SvfOutput {
+            low_pass: 1.0,
+            band_pass: 2.0,
+            high_pass: 3.0,
+            notch: 0.0,
+        };
+        assert_eq!(mix_svf_helm(&out, 0.0, 0.0), 1.0);
+        assert_eq!(mix_svf_helm(&out, 0.0, 1.0), 2.0);
+        assert_eq!(mix_svf_helm(&out, 0.0, 2.0), 3.0);
+        assert_eq!(mix_svf_helm(&out, f32::NAN, 1.0), 0.0);
     }
 }
