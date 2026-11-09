@@ -265,7 +265,7 @@ pub struct HelmiraParams {
     )]
     pub fil_release: FloatParam,
 
-    // shortcut: depth stays stored until M4 adds filter cutoff DSP.
+    // Filter cutoff depth is applied in the 4a voice path.
     #[param(
         id = 36,
         name = "Fil Env Depth",
@@ -693,6 +693,17 @@ pub struct HelmiraParams {
     pub step_seq_30: FloatParam,
     #[param(id = 141, name = "Step 32", range = "linear(-1, 1)", default = 0.0)]
     pub step_seq_31: FloatParam,
+
+    #[param(id = 142, name = "Filter On", range = "linear(0, 1)", default = 0.0)]
+    pub filter_on: FloatParam,
+    #[param(id = 143, name = "Cutoff", range = "linear(28, 127)", default = 80.0)]
+    pub cutoff: FloatParam,
+    #[param(id = 144, name = "Resonance", range = "linear(0, 1)", default = 0.5)]
+    pub resonance: FloatParam,
+    #[param(id = 145, name = "Keytrack", range = "linear(-1, 1)", default = 0.0)]
+    pub keytrack: FloatParam,
+    #[param(id = 146, name = "Filter Blend", range = "linear(0, 2)", default = 0.0)]
+    pub filter_blend: FloatParam,
 }
 
 pub struct Helmira;
@@ -1068,6 +1079,34 @@ mod tests {
             assert_eq!(info(id).range.min(), -1.0);
             assert_eq!(info(id).range.max(), 1.0);
         }
+    }
+
+    #[test]
+    fn filter_core_params_match_helm_defaults() {
+        let params = HelmiraParams::default();
+        for (id, default) in [
+            (142, 0.0),
+            (143, 80.0),
+            (144, 0.5),
+            (145, 0.0),
+            (146, 0.0),
+        ] {
+            assert_eq!(params.get_plain(id), Some(default));
+        }
+        let infos = params.param_infos();
+        let info = |id: u32| *infos.iter().find(|info| info.id == id).unwrap();
+        for (id, name, min, max) in [
+            (142, "Filter On", 0.0, 1.0),
+            (143, "Cutoff", 28.0, 127.0),
+            (144, "Resonance", 0.0, 1.0),
+            (145, "Keytrack", -1.0, 1.0),
+            (146, "Filter Blend", 0.0, 2.0),
+        ] {
+            assert_eq!(info(id).name, name);
+            assert_eq!(info(id).range.min(), min);
+            assert_eq!(info(id).range.max(), max);
+        }
+        assert_eq!(params.get_plain(36), Some(0.0));
     }
 
     #[test]
