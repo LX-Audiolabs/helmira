@@ -1567,6 +1567,8 @@ pub struct DspState {
     arp_was_on: bool,
     arp_active_note_id: i32,
     arp_active_key: i16,
+    pub(crate) delay_on_cached: bool,
+    pub(crate) reverb_on_cached: bool,
     sr: f32,
 }
 
@@ -1612,6 +1614,8 @@ impl DspState {
             arp_was_on: false,
             arp_active_note_id: -1,
             arp_active_key: 0,
+            delay_on_cached: false,
+            reverb_on_cached: false,
             sr,
         }
     }
@@ -1638,6 +1642,8 @@ impl DspState {
         self.step_offset = 0.0;
         self.step_index = 0;
         self.step_smooth_y = 0.0;
+        self.delay_on_cached = false;
+        self.reverb_on_cached = false;
         self.delay_l.clear();
         self.delay_r.clear();
         self.dc_l.reset();
@@ -2403,6 +2409,8 @@ pub fn process(
     buffer: &mut AudioBuffer<'_, f32>,
     context: &mut ProcessContext,
 ) -> ProcessStatus {
+    state.delay_on_cached = params.delay_on.value() >= 0.5;
+    state.reverb_on_cached = params.reverb_on.value() >= 0.5;
     let n = buffer.num_samples();
     let mut t0 = 0usize;
     let transport = context.transport;

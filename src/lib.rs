@@ -17,7 +17,13 @@ mod voice;
 #[derive(Params)]
 pub struct HelmiraParams {
     // Reserved output scaler. Not Helm `volume` (quadratic 0..1.4143, default 0.707).
-    #[param(id = 1, name = "Master", range = "linear(0, 1)", default = 0.8)]
+    #[param(
+        id = 1,
+        name = "Master",
+        range = "linear(0, 1)",
+        default = 0.8,
+        flags = "automatable | modulatable | modulatable_per_note"
+    )]
     pub master: FloatParam,
 
     #[param(
@@ -64,7 +70,8 @@ pub struct HelmiraParams {
         name = "Osc 1 Transpose",
         range = "linear(-48, 48)",
         default = 0.0,
-        unit = "st"
+        unit = "st",
+        flags = "automatable | modulatable | modulatable_per_note"
     )]
     pub osc_1_transpose: FloatParam,
 
@@ -73,7 +80,8 @@ pub struct HelmiraParams {
         name = "Osc 1 Tune",
         range = "linear(-1, 1)",
         default = 0.0,
-        unit = "st"
+        unit = "st",
+        flags = "automatable | modulatable | modulatable_per_note"
     )]
     pub osc_1_tune: FloatParam,
 
@@ -98,7 +106,8 @@ pub struct HelmiraParams {
         name = "Osc 2 Transpose",
         range = "linear(-48, 48)",
         default = 0.0,
-        unit = "st"
+        unit = "st",
+        flags = "automatable | modulatable | modulatable_per_note"
     )]
     pub osc_2_transpose: FloatParam,
 
@@ -699,9 +708,21 @@ pub struct HelmiraParams {
 
     #[param(id = 142, name = "Filter On", range = "linear(0, 1)", default = 0.0)]
     pub filter_on: FloatParam,
-    #[param(id = 143, name = "Cutoff", range = "linear(28, 127)", default = 80.0)]
+    #[param(
+        id = 143,
+        name = "Cutoff",
+        range = "linear(28, 127)",
+        default = 80.0,
+        flags = "automatable | modulatable | modulatable_per_note"
+    )]
     pub cutoff: FloatParam,
-    #[param(id = 144, name = "Resonance", range = "linear(0, 1)", default = 0.5)]
+    #[param(
+        id = 144,
+        name = "Resonance",
+        range = "linear(0, 1)",
+        default = 0.5,
+        flags = "automatable | modulatable | modulatable_per_note"
+    )]
     pub resonance: FloatParam,
     #[param(id = 145, name = "Keytrack", range = "linear(-1, 1)", default = 0.0)]
     pub keytrack: FloatParam,
@@ -712,7 +733,8 @@ pub struct HelmiraParams {
         name = "Filter Drive",
         range = "linear(-12, 20)",
         default = 0.0,
-        unit = "dB"
+        unit = "dB",
+        flags = "automatable | modulatable | modulatable_per_note"
     )]
     pub filter_drive: FloatParam,
     #[param(id = 148, name = "Filter Style", range = "linear(0, 2)", default = 0.0)]
@@ -902,7 +924,16 @@ impl PluginLogic for Helmira {
         info.midi_input_dialect = aura::MidiDialect::Clap;
         info.voice_count = 32;
         info.voice_capacity = 32;
+        info.supports_tuning = true;
         info
+    }
+
+    fn tail_length(state: &Self::DspState) -> u32 {
+        if state.delay_on_cached || state.reverb_on_cached {
+            u32::MAX
+        } else {
+            0
+        }
     }
 
     fn bus_layouts() -> Vec<BusLayout> {
@@ -934,6 +965,38 @@ impl PluginLogic for Helmira {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn per_note_modulatable_flags_on_core_targets() {
+        let params = HelmiraParams::default();
+        for info in params.param_infos() {
+            if [1, 7, 11, 143, 144, 147].contains(&info.id) {
+                assert!(info.flags.contains(ParamFlags::MODULATABLE_PER_NOTE));
+            }
+        }
+    }
+
+    #[test]
+    fn plugin_info_supports_tuning() {
+        assert!(Helmira::info().supports_tuning);
+    }
+
+    #[test]
+    fn tail_length_zero_when_fx_off() {
+        let params = HelmiraParams::default();
+        let mut state = Helmira::init(&params, 48_000.0);
+        let _ = render_block(&mut state, &params, NoteBuffer::new(), 1, 48_000.0);
+        assert_eq!(Helmira::tail_length(&state), 0);
+    }
+
+    #[test]
+    fn tail_length_max_when_reverb_cached_on() {
+        let params = HelmiraParams::default();
+        params.set_plain(171, 1.0);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let _ = render_block(&mut state, &params, NoteBuffer::new(), 1, 48_000.0);
+        assert_eq!(Helmira::tail_length(&state), u32::MAX);
+    }
 
     #[test]
     fn osc_params_match_helm_mix_defaults() {
