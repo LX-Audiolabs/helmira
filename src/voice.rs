@@ -1,7 +1,7 @@
 //! 32-voice polyphonic pool: AURA oscillators, Helm-style unison, feedback, and ADSR.
 
 use aura::dsp::envelope::Adsr;
-use aura::dsp::filter::SvfOutput;
+use aura::dsp::filter::{StateVariableFilter, SvfOutput};
 use aura::dsp::mod_route_table::{ModRoute, ModRouteTable};
 use aura::dsp::modulation::{Lfo, LfoShape};
 use aura::dsp::noise::SmoothRandom;
@@ -45,7 +45,6 @@ const SRC_SMOOTH_RANDOM: u16 = 7;
 const SRC_STEP_SEQ: u16 = 8;
 const DST_PITCH: u16 = 0;
 const DST_AMP: u16 = 1;
-#[allow(dead_code)]
 const DST_FIL_CUTOFF: u16 = 2;
 const DST_OSC1_VOLUME: u16 = 3;
 const DST_OSC2_VOLUME: u16 = 4;
@@ -58,6 +57,12 @@ const DST_OSC2_TRANSPOSE: u16 = 10;
 const DST_OSC1_TUNE: u16 = 11;
 const DST_OSC2_TUNE: u16 = 12;
 const USER_ROUTE_COUNT: u32 = 16;
+
+fn make_filter(sample_rate: f32) -> StateVariableFilter {
+    let frequency = (sample_rate * 0.1).min(1000.0);
+    StateVariableFilter::new(frequency, 0.707, sample_rate)
+        .unwrap_or_else(|_| unreachable!("sanitized sample rate permits valid SVF parameters"))
+}
 
 fn resonance_to_q(magnitude: f32) -> f32 {
     let magnitude = if magnitude.is_finite() {
@@ -76,6 +81,7 @@ fn midi_note_hz(note: f32) -> f32 {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn filter_cutoff_hz(
     cutoff_midi: f32,
     keytrack: f32,
@@ -88,11 +94,11 @@ fn filter_cutoff_hz(
 ) -> f32 {
     let finite_or_zero = |value: f32| if value.is_finite() { value } else { 0.0 };
     let keytrack = finite_or_zero(keytrack).clamp(-1.0, 1.0);
-    let midi = finite_or_zero(cutoff_midi)
+    let midi = cutoff_midi
         + keytrack * (f32::from(key) + finite_or_zero(tuning) - 64.0)
         + finite_or_zero(fil_env) * finite_or_zero(fil_env_depth)
         + finite_or_zero(route_cutoff);
-    let sample_rate = if sample_rate.is_finite() && sample_rate > 2.0 {
+    let sample_rate = if sample_rate.is_finite() && sample_rate > 2.1 {
         sample_rate
     } else {
         FALLBACK_SR
@@ -174,6 +180,8 @@ fn rebuild_user_routes(params: &HelmiraParams, routes: &mut ModRouteTable<64>) {
         };
         let scale = match dst {
             DST_PITCH => 12.0,
+            // shortcut: scale 64 until preset-import measures Helm mod amount on cutoff.
+            DST_FIL_CUTOFF => 64.0,
             DST_CROSS_MOD => 0.5,
             DST_OSC1_TRANSPOSE | DST_OSC2_TRANSPOSE => 48.0,
             _ => 1.0,
@@ -254,6 +262,7 @@ struct Voice {
     env: Adsr,
     mod_env: Adsr,
     fil_env: Adsr,
+    filter: StateVariableFilter,
     poly_lfo: Lfo,
     note_random: f32,
     note_id: i32,
@@ -281,6 +290,7 @@ impl Voice {
             env: make_env(sample_rate),
             mod_env: make_env(sample_rate),
             fil_env: make_env(sample_rate),
+            filter: make_filter(sample_rate),
             poly_lfo: make_poly_lfo(sample_rate),
             note_random: 0.0,
             note_id: -1,
@@ -911,6 +921,7 @@ fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id
     voice.xmod1 = 0.0;
     voice.xmod2 = 0.0;
     voice.feedback.clear();
+    voice.filter.reset();
     voice.sub.reset_phase();
     voice.noise.reset_phase();
     apply_amp(params, &mut voice.env);
@@ -959,6 +970,7 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                     voice.env = make_env(state.sr);
                     voice.mod_env = make_env(state.sr);
                     voice.fil_env = make_env(state.sr);
+                    voice.filter.reset();
                     voice.poly_lfo = make_poly_lfo(state.sr);
                     voice.note_random = 0.0;
                     voice.assigned = false;
@@ -1083,6 +1095,7 @@ impl DspState {
             voice.env = make_env(sr);
             voice.mod_env = make_env(sr);
             voice.fil_env = make_env(sr);
+            voice.filter = make_filter(sr);
             voice.poly_lfo = make_poly_lfo(sr);
             voice.note_random = 0.0;
             voice.note_id = -1;
@@ -1100,7 +1113,7 @@ impl DspState {
 fn sanitize_sr(sample_rate: f64) -> f32 {
     #[allow(clippy::cast_possible_truncation)]
     let sr = sample_rate as f32;
-    if sr.is_finite() && sr > 0.0 {
+    if sr.is_finite() && sr > 2.1 {
         sr
     } else {
         FALLBACK_SR
@@ -1400,6 +1413,25 @@ impl DspState {
                 let mix = voice
                     .feedback
                     .tick(mix, config.feedback_period, feedback_amount);
+                let mut mix = mix;
+                if params.filter_on.value() >= 0.5 {
+                    let cutoff = filter_cutoff_hz(
+                        params.cutoff.value(),
+                        params.keytrack.value(),
+                        voice.key,
+                        voice.tuning,
+                        src[usize::from(SRC_FIL_ENV)],
+                        params.fil_env_depth.value(),
+                        finite_mod(dst[usize::from(DST_FIL_CUTOFF)]),
+                        sr,
+                    );
+                    let _ = voice
+                        .filter
+                        .set_params(cutoff, resonance_to_q(params.resonance.value()));
+                    let input = if mix.is_finite() { mix } else { 0.0 };
+                    let output = voice.filter.process_sample(input);
+                    mix = mix_svf_helm(&output, input, params.filter_blend.value());
+                }
                 let mono = mix
                     * src[usize::from(SRC_AMP_ENV)]
                     * master
@@ -1431,6 +1463,7 @@ impl DspState {
                     ));
                     voice.assigned = false;
                     voice.gated = false;
+                    voice.filter.reset();
                 }
             }
         }
@@ -2359,6 +2392,10 @@ mod filter_math_tests {
         assert!((hz - expected).abs() < 1e-3);
         let hz2 = filter_cutoff_hz(80.0, 1.0, 76, 0.0, 0.0, 0.0, 0.0, 48_000.0);
         assert!((hz2 - midi_note_hz(92.0)).abs() < 1e-2);
+        assert_eq!(
+            filter_cutoff_hz(f32::NAN, 0.0, 64, 0.0, 0.0, 0.0, 0.0, 48_000.0),
+            440.0
+        );
     }
 
     #[test]

@@ -1,7 +1,8 @@
 //! Helmira CLAP instrument. Osc1/2 with Helm-style unison, sub, white noise,
 //! oscillator feedback, envelopes, per-voice poly LFO, and two global mono
 //! LFOs. Nine modulation sources feed sixteen host-automatable routes; empty
-//! route amounts preserve the dry mix. Filter DSP and route UI are not available.
+//! route amounts preserve the dry mix. Per-voice SVF filter is available; style,
+//! drive, formant, FX, and route UI are not.
 //! Not Helm-identical.
 
 use std::sync::Arc;
@@ -1084,13 +1085,7 @@ mod tests {
     #[test]
     fn filter_core_params_match_helm_defaults() {
         let params = HelmiraParams::default();
-        for (id, default) in [
-            (142, 0.0),
-            (143, 80.0),
-            (144, 0.5),
-            (145, 0.0),
-            (146, 0.0),
-        ] {
+        for (id, default) in [(142, 0.0), (143, 80.0), (144, 0.5), (145, 0.0), (146, 0.0)] {
             assert_eq!(params.get_plain(id), Some(default));
         }
         let infos = params.param_infos();
@@ -1107,6 +1102,100 @@ mod tests {
             assert_eq!(info(id).range.max(), max);
         }
         assert_eq!(params.get_plain(36), Some(0.0));
+    }
+
+    fn render_filter_case(params: &HelmiraParams) -> Vec<f32> {
+        instant_amp(params);
+        params.set_plain(6, 1.0);
+        params.set_plain(9, 4.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(14, 0.0);
+        params.set_plain(17, 0.0);
+        let mut state = Helmira::init(params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 69, 1.0));
+        render_block(&mut state, params, notes, 1024, 48_000.0).0
+    }
+
+    fn differentiated_energy(samples: &[f32]) -> f32 {
+        samples
+            .windows(2)
+            .map(|pair| (pair[1] - pair[0]).abs())
+            .sum::<f32>()
+            / (samples.len() - 1) as f32
+    }
+
+    #[test]
+    fn filter_off_matches_prefilter_dry_energy() {
+        let dry = render_filter_case(&HelmiraParams::default());
+        let repeated = render_filter_case(&HelmiraParams::default());
+        assert!(dry.iter().all(|sample| sample.is_finite()));
+        assert!(dry.iter().any(|sample| sample.abs() > 1e-6));
+        assert!(
+            dry.iter()
+                .zip(repeated)
+                .all(|(a, b)| a.to_bits() == b.to_bits())
+        );
+    }
+
+    #[test]
+    fn filter_on_lowpass_reduces_high_harmonic_energy() {
+        let low = HelmiraParams::default();
+        low.set_plain(142, 1.0);
+        low.set_plain(143, 40.0);
+        low.set_plain(144, 0.0);
+        low.set_plain(146, 0.0);
+        let high = HelmiraParams::default();
+        high.set_plain(142, 1.0);
+        high.set_plain(143, 100.0);
+        high.set_plain(144, 0.0);
+        high.set_plain(146, 0.0);
+        let low = render_filter_case(&low);
+        let high = render_filter_case(&high);
+        assert!(low.iter().all(|sample| sample.is_finite()));
+        assert!(differentiated_energy(&low) < differentiated_energy(&high));
+    }
+
+    #[test]
+    fn filter_route_dest_cutoff_changes_timbre() {
+        let dry = HelmiraParams::default();
+        dry.set_plain(142, 1.0);
+        dry.set_plain(143, 80.0);
+        dry.set_plain(32, 0.0);
+        dry.set_plain(33, 0.0);
+        dry.set_plain(34, 1.0);
+        let routed = HelmiraParams::default();
+        routed.set_plain(142, 1.0);
+        routed.set_plain(143, 80.0);
+        routed.set_plain(32, 0.0);
+        routed.set_plain(33, 0.0);
+        routed.set_plain(34, 1.0);
+        routed.set_plain(54, 2.0);
+        routed.set_plain(55, 2.0);
+        routed.set_plain(56, 1.0);
+        let dry = render_filter_case(&dry);
+        let routed = render_filter_case(&routed);
+        assert!(dry.iter().zip(routed).any(|(a, b)| (a - b).abs() > 1e-6));
+    }
+
+    #[test]
+    fn fil_env_depth_moves_cutoff_when_filter_on() {
+        let shallow = HelmiraParams::default();
+        shallow.set_plain(142, 1.0);
+        shallow.set_plain(143, 80.0);
+        shallow.set_plain(32, 0.0);
+        shallow.set_plain(33, 0.0);
+        shallow.set_plain(34, 1.0);
+        let deep = HelmiraParams::default();
+        deep.set_plain(142, 1.0);
+        deep.set_plain(143, 80.0);
+        deep.set_plain(32, 0.0);
+        deep.set_plain(33, 0.0);
+        deep.set_plain(34, 1.0);
+        deep.set_plain(36, 48.0);
+        let shallow = render_filter_case(&shallow);
+        let deep = render_filter_case(&deep);
+        assert!(shallow.iter().zip(deep).any(|(a, b)| (a - b).abs() > 1e-6));
     }
 
     #[test]

@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-09** (3f merged; Milestone 3 complete; M4 next)
+Last update: **2026-11-09** (4a SVF filter implemented; M4 FX remain)
 
 ## Mission (short)
 
@@ -20,7 +20,7 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | AURA | sibling `../AURA`, Forgejo `LXAudiolabs/aura` | path-dep, workspace crate **0.14.3** + **Unreleased** |
 | Helm reference | `../helm` pin `abdedd527e6e1cf86636f0f1e8a3e75b06ed166a` | analysis only; not a submodule |
 
-## Done (merged on `main`)
+## Done (merged on `main`, plus current branch)
 
 | Slice | What | PR |
 | ---: | --- | ---: |
@@ -36,18 +36,19 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | 3d | 16 user route slots IDs 54–101; pitch scale 12 | #12 |
 | 3e | SmoothRandom + Tier-A dests; IDs 102–103; src 6–7 dst 3–12 | #13 |
 | **3f** | **mono step-seq mod source; IDs 104–141; `SRC_STEP_SEQ=8`** | **#14** → `main` @ `996c863` |
+| **4a** | **Per-voice SVF: IDs 142–146; cutoff route dest 2 live** | feature branch |
 
-**Milestone 2 complete. Milestone 3 complete.**
+**Milestone 2 complete. Milestone 3 complete. Slice 4a implemented.**
 
-**CLAP IDs on `main`:** **1–141**. Next free = **142**.
-ID 1 = master. `sub_shuffle` no ID. `fil_env_depth` store-only until M4 filter DSP.
+**CLAP IDs on `main`:** **1–141**. On 4a branch: **1–146**. Next free = **147**.
+ID 1 = master. `sub_shuffle` no ID. `fil_env_depth` drives filter cutoff in 4a.
 
 ### Src / dst after 3f
 
 **Sources (9):** 0 amp env, 1 mod env, 2 fil env, 3 poly LFO, 4/5 mono LFO 1/2,
 6 random, 7 smooth random, **8 step seq**. Route `src` max **8**.
 
-**Dests (13):** 0 pitch (×12), 1 amp, **2 fil cutoff (store until M4)**, 3–6
+**Dests (13):** 0 pitch (×12), 1 amp, **2 fil cutoff (live in 4a, ×64)**, 3–6
 osc1/2/sub/noise vol, 7 cross (×0.5), 8 feedback, 9–10 osc transpose (×48),
 11–12 osc tune. Route `dst` max **12**.
 
@@ -55,7 +56,7 @@ osc1/2/sub/noise vol, 7 cross (×0.5), 8 feedback, 9–10 osc transpose (×48),
 
 | Slice | What | Notes |
 | ---: | --- | --- |
-| **4a** | SVF live: on / cutoff / res / keytrack / `fil_env_depth` / blend + dest **2** | start here; AURA ready |
+| **4a** | SVF live: on / cutoff / res / keytrack / `fil_env_depth` / blend + dest **2** | implemented on `feat/m4-4a-svf-filter`; AURA ready |
 | **4b** | `filter_drive` + style 12/24 dB + shelf | 2× SVF cascade product-side first |
 | **4c** | formant on/x/y | AURA formant helpers OK; Helm morph tables product |
 | **4d** | distortion bus | map `effects::Distortion`; types after A/B |
