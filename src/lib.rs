@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use aura::prelude::*;
 
+pub(crate) mod arp;
 mod editor;
 mod voice;
 
