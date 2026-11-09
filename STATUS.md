@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-09** (4a on main; 4b–4g live on `feat/m4-fx-chain`)
+Last update: **2026-11-09** (M4 4a–4g on `main`)
 
 ## Mission (short)
 
@@ -37,16 +37,16 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | 3e | SmoothRandom + Tier-A dests; IDs 102–103; src 6–7 dst 3–12 | #13 |
 | **3f** | **mono step-seq mod source; IDs 104–141; `SRC_STEP_SEQ=8`** | **#14** → `main` @ `996c863` |
 | **4a** | **Per-voice SVF: IDs 142–146; cutoff route dest 2 live (×64)** | local merge @ `f2ea43f` |
-| **4b** | **Filter drive, 12/24 dB cascade, and shelf: IDs 147–149** | live on `feat/m4-fx-chain` |
-| **4c** | **Per-voice stutter: IDs 150–157; 96k sample product buffer** | live on `feat/m4-fx-chain` |
-| **4d** | **Per-voice formant morph: IDs 158–160; A/E/O/I bilinear bank** | live on `feat/m4-fx-chain` |
-| **4e** | **Bus distortion: IDs 161–164; type 3 maps to WaveFold** | live on `feat/m4-fx-chain` |
-| **4f** | **Stereo bus delay: IDs 165–170; 300k samples per channel** | live on `feat/m4-fx-chain` |
-| **4g** | **Always-on DC blocker + bus reverb: IDs 171–174** | live on `feat/m4-fx-chain` |
+| **4b** | **Filter drive, 12/24 dB cascade, and shelf: IDs 147–149** | local merge M4 |
+| **4c** | **Per-voice stutter: IDs 150–157; 96k sample product buffer** | local merge M4 |
+| **4d** | **Per-voice formant morph: IDs 158–160; A/E/O/I bilinear bank** | local merge M4 |
+| **4e** | **Bus distortion: IDs 161–164; type 3 maps to WaveFold** | local merge M4 |
+| **4f** | **Stereo bus delay: IDs 165–170; 300k samples per channel** | local merge M4 |
+| **4g** | **Always-on DC blocker + bus reverb: IDs 171–174** | local merge M4 |
 
-**Milestone 2 complete. Milestone 3 complete. Slice 4a on `main`; 4b–4g on branch.**
+**Milestone 2 complete. Milestone 3 complete. Milestone 4 complete on `main`.**
 
-**CLAP IDs on `main`:** **1–146**. On `feat/m4-fx-chain`: **1–174**, next free = **175**.
+**CLAP IDs on `main`:** **1–174**, next free = **175**.
 ID 1 = master. `sub_shuffle` no ID. `fil_env_depth` drives filter cutoff.
 
 ### Src / dst after 3f
@@ -64,19 +64,22 @@ osc1/2/sub/noise vol, 7 cross (×0.5), 8 feedback, 9–10 osc transpose (×48),
 | ---: | --- | ---: | --- |
 | later | unison stereo spread; pan/velocity sources; note-out arp | | |
 
-**Path:** voice filter→stutter→formant→amp; bus dist→delay→DC→reverb→out.
-After M4 next free ID **175**.
+**Path (live):** voice filter→stutter→formant→amp; bus dist→delay→DC→reverb→out.
+Next free ID **175**. Later: unison stereo spread; pan/velocity sources; note-out arp.
 
 **Plan (gitignored docs):** `docs/superpowers/plans/2026-11-09-m4-fx-chain.md`  
 **Spec:** `docs/superpowers/specs/2026-11-09-m4-fx-chain-design.md`
 
-## AURA for M4
+## AURA after M4
 
-**No AURA PR to start 4b–4g.** Primitives ready: SVF, Biquad shelf, `soft_clip_tanh`,
+No AURA PR required for M4 ship. Primitives used: SVF, Biquad shelf, `soft_clip_tanh`,
 `db_to_amplitude`, FormantFilter/Vowel, Distortion, DelayLine, tempo helpers, Reverb.
-Stutter product-local forever in M4. Promote only after failing product A/B —
-`../AURA/docs/helmira-driven-gaps.md` § M4 12–20.
-Reverb damping/feedback have no live setters; Helmira applies them at init/reset.
+Stutter product-local. Known product shortcuts (not merge-blockers):
+- distortion type 3 SinFold → WaveFold
+- reverb damp/decay only at init/reset (AURA has no live setters; `mix` is pub)
+- local always-on 1-pole DC with exact-zero snap for dry silence tests
+Promote only after failing product A/B — `../AURA/docs/helmira-driven-gaps.md` § M4 12–20.
+Nice later AURA: `Reverb::set_decay/set_damping`, optional `DcBlocker`, SinFold if A/B fails.
 
 ## Local-only risk
 

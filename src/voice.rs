@@ -276,8 +276,11 @@ impl DcBlocker {
 
     fn process(&mut self, input: f32) -> f32 {
         let input = if input.is_finite() { input } else { 0.0 };
+        // Always-on bus DC would ring on true silence and break dry == 0.0
+        // expectations. Exact 0.0 (post amp / empty voice write) snaps clean.
+        // shortcut: rare intentional exact-zero samples click; upgrade to a
+        // properly initialized AURA DcBlocker + denormal floor if measured.
         if input == 0.0 {
-            // shortcut: clear at exact zero to prevent silence tails; upgrade if zero-crossing artifacts measure.
             self.reset();
             return 0.0;
         }
@@ -2103,8 +2106,9 @@ pub fn process(
     }
     if t0 < n {
         state.render_range(params, buffer, t0, n, clock);
-        state.apply_bus_fx(params, buffer, t0, n, clock.bpm);
     }
+    // Bus FX once per sample across the whole block. Segment-local bus would
+    // double-process when combined with a final full-buffer pass.
     state.apply_bus_fx(params, buffer, 0, n, clock.bpm);
     for ev in state.pending_ends.iter() {
         context.notes_out.push(ev);
@@ -2125,7 +2129,6 @@ fn apply_notes(
         let offset = (ev.sample_offset as usize).min(n);
         if offset > t0 {
             state.render_range(params, buffer, t0, offset, clock);
-            state.apply_bus_fx(params, buffer, t0, offset, clock.bpm);
             t0 = offset;
         }
         apply_event(state, params, ev);

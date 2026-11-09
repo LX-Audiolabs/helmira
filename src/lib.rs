@@ -1550,16 +1550,57 @@ mod tests {
         assert!(dry.iter().zip(wet).any(|(a, b)| (a - b).abs() > 1e-6));
     }
 
+    fn render_stutter_rates(on: f64, freq: f64, resample: f64) -> Vec<f32> {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(6, 1.0);
+        params.set_plain(9, 4.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(14, 0.0);
+        params.set_plain(17, 0.0);
+        params.set_plain(150, on);
+        params.set_plain(151, freq);
+        params.set_plain(152, 0.0);
+        params.set_plain(154, resample);
+        params.set_plain(155, 0.0);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 69, 1.0));
+        render_block(&mut state, &params, notes, 4096, 48_000.0).0
+    }
+
     #[test]
-    fn stutter_off_matches_bypass() {
-        let bypass = render_stutter_case(0.0);
-        let off = render_stutter_case(0.0);
-        assert!(
-            bypass
-                .iter()
-                .zip(off)
-                .all(|(a, b)| a.to_bits() == b.to_bits())
-        );
+    fn stutter_off_ignores_rate_params() {
+        let a = render_stutter_rates(0.0, 0.0, -7.0);
+        let b = render_stutter_rates(0.0, 7.0, 4.0);
+        assert!(a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits()));
+    }
+
+    #[test]
+    fn mid_block_note_with_delay_is_deterministic() {
+        // Guard the single full-buffer bus path with a mid-block note-on (the
+        // shape that used to pair segment bus + full-buffer bus).
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(6, 1.0);
+        params.set_plain(9, 4.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(14, 0.0);
+        params.set_plain(17, 0.0);
+        params.set_plain(165, 1.0);
+        params.set_plain(166, 0.5);
+        params.set_plain(167, 0.5);
+        params.set_plain(168, 5.0);
+        params.set_plain(169, 0.0);
+        let mut state_a = Helmira::init(&params, 48_000.0);
+        let mut state_b = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(64, 1, 69, 1.0));
+        let a = render_block(&mut state_a, &params, notes.clone(), 256, 48_000.0).0;
+        let b = render_block(&mut state_b, &params, notes, 256, 48_000.0).0;
+        assert!(a.iter().all(|s| s.is_finite()));
+        assert!(a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits()));
+        assert!(a.iter().skip(64).any(|s| s.abs() > 1e-6));
     }
 
     #[test]
