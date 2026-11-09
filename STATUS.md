@@ -77,14 +77,14 @@ osc1/2/sub/noise vol, 7 cross (×0.5), 8 feedback, 9–10 osc transpose (×48),
 
 | Slice | What | IDs | Notes |
 | ---: | --- | ---: | --- |
-| **M5b** | FX/Arp/Step UI; Helm preset import; portamento | | |
-| later | Remaining CLAP checklist polish | | |
+| **M5b** | FX/Arp/Step/Vel knobs only (no import/portamento) | | plan ready |
+| later | Helm import; portamento; LFO/matrix UI; CLAP polish | | |
 
 **Path (live):** per-osc spread → voice filter→stutter→formant→velocity/amp; bus dist→delay→DC→reverb→out. Mono arp feeds voice notes.
 Next free ID **185**.
 
-**Plan (gitignored docs):** `docs/superpowers/plans/2026-11-09-m5a-ui-clap.md`  
-**Spec:** `docs/superpowers/specs/2026-11-09-m5a-ui-clap-design.md`
+**Plan (gitignored docs):** `docs/superpowers/plans/2026-11-09-m5b-fx-arp-step-ui.md`  
+**Spec:** `docs/superpowers/specs/2026-11-09-m5b-fx-arp-step-ui-design.md`
 
 ## AURA after M4.5
 
