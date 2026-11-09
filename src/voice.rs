@@ -7,6 +7,7 @@ use aura::dsp::mod_route_table::{ModRoute, ModRouteTable};
 use aura::dsp::modulation::{Lfo, LfoShape};
 use aura::dsp::noise::SmoothRandom;
 use aura::dsp::oscillator::{Oscillator, Waveform};
+use aura::dsp::synth::formant::Vowel;
 use aura::dsp::tempo::{hz_from_tempo, phase_from_beats};
 use aura::midi::midi_note_to_freq;
 use aura::prelude::*;
@@ -95,6 +96,33 @@ fn shelf_index(raw: f32) -> u8 {
 
 fn cascade_q(q: f32) -> f32 {
     q.sqrt().clamp(0.1, 16.0)
+}
+
+fn formant_corner_params(x: f32, y: f32) -> [(f32, f32, f32); 3] {
+    let x = if x.is_finite() { x.clamp(0.0, 1.0) } else { 0.5 };
+    let y = if y.is_finite() { y.clamp(0.0, 1.0) } else { 0.5 };
+    let vowels = [Vowel::A.formants(), Vowel::E.formants(), Vowel::O.formants(), Vowel::I.formants()];
+    let weights = [(1.0 - x) * (1.0 - y), x * (1.0 - y), (1.0 - x) * y, x * y];
+    std::array::from_fn(|formant| {
+        let mut params = (0.0, 0.0, 0.0);
+        for (vowel, weight) in vowels.iter().zip(weights) {
+            params.0 += vowel[formant].0 * weight;
+            params.1 += vowel[formant].1 * weight;
+            params.2 += vowel[formant].2 * weight;
+        }
+        params
+    })
+}
+
+fn make_formant_filters(sample_rate: f32) -> ([BiquadFilter; 3], [f32; 3]) {
+    let params = formant_corner_params(0.5, 0.5);
+    let filters = std::array::from_fn(|index| {
+        let frequency = params[index].0.min(sample_rate * 0.49).max(0.1);
+        let q = (frequency / params[index].1).clamp(0.1, 64.0);
+        BiquadFilter::new(FilterType::BandPass, sample_rate, frequency, q)
+            .unwrap_or_else(|_| unreachable!("sanitized sample rate permits valid formant parameters"))
+    });
+    (filters, std::array::from_fn(|index| params[index].2))
 }
 
 fn resonance_to_q(magnitude: f32) -> f32 {
@@ -400,6 +428,8 @@ struct Voice {
     filter2: StateVariableFilter,
     shelves: [BiquadFilter; 3],
     stutter: StutterState,
+    formant_filters: [BiquadFilter; 3],
+    formant_amps: [f32; 3],
     poly_lfo: Lfo,
     note_random: f32,
     note_id: i32,
@@ -414,6 +444,7 @@ struct Voice {
 
 impl Voice {
     fn new(sample_rate: f32) -> Self {
+        let (formant_filters, formant_amps) = make_formant_filters(sample_rate);
         Self {
             osc1: make_osc(sample_rate),
             osc2: make_osc(sample_rate),
@@ -435,6 +466,8 @@ impl Voice {
                 make_shelf_type(FilterType::HighShelf, sample_rate),
             ],
             stutter: StutterState::new(),
+            formant_filters,
+            formant_amps,
             poly_lfo: make_poly_lfo(sample_rate),
             note_random: 0.0,
             note_id: -1,
@@ -1090,6 +1123,9 @@ fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id
     voice.filter.reset();
     voice.filter2.reset();
     voice.stutter.clear();
+    for filter in &mut voice.formant_filters {
+        filter.reset();
+    }
     for shelf in &mut voice.shelves {
         shelf.reset();
     }
@@ -1144,6 +1180,9 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                     voice.filter.reset();
                     voice.filter2.reset();
                     voice.stutter.clear();
+                    for filter in &mut voice.formant_filters {
+                        filter.reset();
+                    }
                     for shelf in &mut voice.shelves {
                         shelf.reset();
                     }
@@ -1279,6 +1318,7 @@ impl DspState {
                 make_shelf_type(FilterType::HighShelf, sr),
             ];
             voice.stutter.clear();
+            (voice.formant_filters, voice.formant_amps) = make_formant_filters(sr);
             voice.poly_lfo = make_poly_lfo(sr);
             voice.note_random = 0.0;
             voice.note_id = -1;
@@ -1665,6 +1705,26 @@ impl DspState {
                         sr,
                     );
                 }
+                if params.formant_on.value() >= 0.5 {
+                    let formants = formant_corner_params(
+                        params.formant_x.value(),
+                        params.formant_y.value(),
+                    );
+                    let mut output = 0.0;
+                    for ((filter, params), amplitude) in voice
+                        .formant_filters
+                        .iter_mut()
+                        .zip(formants)
+                        .zip(&mut voice.formant_amps)
+                    {
+                        let frequency = params.0.min(sr * 0.49).max(0.1);
+                        let q = (frequency / params.1).clamp(0.1, 64.0);
+                        let _ = filter.set_params(frequency, q, 0.0);
+                        *amplitude = params.2;
+                        output += filter.process_sample(mix) * *amplitude;
+                    }
+                    mix = if output.is_finite() { output } else { 0.0 };
+                }
                 let mono = mix
                     * src[usize::from(SRC_AMP_ENV)]
                     * master
@@ -1699,6 +1759,9 @@ impl DspState {
                     voice.filter.reset();
                     voice.filter2.reset();
                     voice.stutter.clear();
+                    for filter in &mut voice.formant_filters {
+                        filter.reset();
+                    }
                     for shelf in &mut voice.shelves {
                         shelf.reset();
                     }
@@ -2682,6 +2745,32 @@ mod stutter_tests {
                     sample_rate,
                 );
                 assert!(output.is_finite());
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod formant_tests {
+    use super::*;
+    use aura::dsp::synth::formant::Vowel;
+
+    #[test]
+    fn formant_corner_params_match_locked_vowels_and_stay_finite() {
+        let corners = [
+            ((0.0, 0.0), Vowel::A),
+            ((1.0, 0.0), Vowel::E),
+            ((0.0, 1.0), Vowel::O),
+            ((1.0, 1.0), Vowel::I),
+        ];
+        for ((x, y), vowel) in corners {
+            assert_eq!(formant_corner_params(x, y), vowel.formants());
+        }
+        for (x, y) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0), (0.5, 0.5)] {
+            for (frequency, bandwidth, amplitude) in formant_corner_params(x, y) {
+                assert!(frequency.is_finite() && frequency > 0.0);
+                assert!(bandwidth.is_finite() && bandwidth > 0.0);
+                assert!(amplitude.is_finite() && amplitude >= 0.0);
             }
         }
     }

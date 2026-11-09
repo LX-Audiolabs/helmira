@@ -1324,6 +1324,37 @@ mod tests {
         render_block(&mut state, &params, notes, 4096, 48_000.0).0
     }
 
+    fn render_formant_case(on: f64, x: f64, y: f64) -> Vec<f32> {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(6, 1.0);
+        params.set_plain(9, 4.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(14, 0.0);
+        params.set_plain(17, 0.0);
+        params.set_plain(158, on);
+        params.set_plain(159, x);
+        params.set_plain(160, y);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 69, 1.0));
+        render_block(&mut state, &params, notes, 4096, 48_000.0).0
+    }
+
+    #[test]
+    fn formant_on_changes_timbre() {
+        let dry = render_formant_case(0.0, 0.5, 0.5);
+        let wet = render_formant_case(1.0, 0.0, 0.0);
+        assert!(dry.iter().zip(wet).any(|(a, b)| (a - b).abs() > 1e-6));
+    }
+
+    #[test]
+    fn formant_off_bypasses_processing() {
+        let a = render_formant_case(0.0, 0.0, 0.0);
+        let b = render_formant_case(0.0, 1.0, 1.0);
+        assert!(a.iter().zip(b).all(|(a, b)| a.to_bits() == b.to_bits()));
+    }
+
     #[test]
     fn stutter_off_matches_bypass() {
         let bypass = render_stutter_case(0.0);
