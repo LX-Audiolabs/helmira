@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-09** (M4 4a–4g on `main`)
+Last update: **2026-11-09** (M4.5 DSP leftovers on `feat/m4-dsp-leftovers`)
 
 ## Mission (short)
 
@@ -43,16 +43,19 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | **4e** | **Bus distortion: IDs 161–164; type 3 maps to WaveFold** | local merge M4 |
 | **4f** | **Stereo bus delay: IDs 165–170; 300k samples per channel** | local merge M4 |
 | **4g** | **Always-on DC blocker + bus reverb: IDs 171–174** | local merge M4 |
+| **M4.5a** | **Per-oscillator unison stereo spread: IDs 175–176** | `feat/m4-dsp-leftovers` |
+| **M4.5b** | **Velocity source 9 + bipolar velocity tracking: ID 177** | `feat/m4-dsp-leftovers` |
+| **M4.5c** | **Product-local mono arpeggiator: IDs 178–184** | `feat/m4-dsp-leftovers` |
 
-**Milestone 2 complete. Milestone 3 complete. Milestone 4 complete on `main`.**
+**Milestones 2–4 complete on `main`. M4.5 complete on `feat/m4-dsp-leftovers`.**
 
-**CLAP IDs on `main`:** **1–174**, next free = **175**.
+**CLAP IDs on this branch:** **1–184**, next free = **185**. `main` remains at 1–174 until local merge.
 ID 1 = master. `sub_shuffle` no ID. `fil_env_depth` drives filter cutoff.
 
-### Src / dst after 3f
+### Src / dst after M4.5
 
-**Sources (9):** 0 amp env, 1 mod env, 2 fil env, 3 poly LFO, 4/5 mono LFO 1/2,
-6 random, 7 smooth random, **8 step seq**. Route `src` max **8**.
+**Sources (10):** 0 amp env, 1 mod env, 2 fil env, 3 poly LFO, 4/5 mono LFO 1/2,
+6 random, 7 smooth random, 8 step seq, **9 note velocity**. Route `src` max **9**.
 
 **Dests (13):** 0 pitch (×12), 1 amp, **2 fil cutoff (live in 4a, ×64)**, 3–6
 osc1/2/sub/noise vol, 7 cross (×0.5), 8 feedback, 9–10 osc transpose (×48),
@@ -62,16 +65,15 @@ osc1/2/sub/noise vol, 7 cross (×0.5), 8 feedback, 9–10 osc transpose (×48),
 
 | Slice | What | IDs | Notes |
 | ---: | --- | ---: | --- |
-| **M4.5** | unison stereo spread; velocity src+track; mono arp | **175–184** | plan ready; no AURA PR |
 | later | portamento/legato; wheels/aftertouch srcs; M5 UI+presets | | |
 
-**Path (live):** voice filter→stutter→formant→amp; bus dist→delay→DC→reverb→out.
-Next free ID **175** until M4.5 lands (**185** after).
+**Path (live):** per-osc spread → voice filter→stutter→formant→velocity/amp; bus dist→delay→DC→reverb→out. Mono arp feeds voice notes.
+Next free ID **185** on this branch.
 
 **Plan (gitignored docs):** `docs/superpowers/plans/2026-11-09-m4-dsp-leftovers.md`  
 **Spec:** `docs/superpowers/specs/2026-11-09-m4-dsp-leftovers-design.md`
 
-## AURA after M4
+## AURA after M4.5
 
 No AURA PR required for M4 ship. Primitives used: SVF, Biquad shelf, `soft_clip_tanh`,
 `db_to_amplitude`, FormantFilter/Vowel, Distortion, DelayLine, tempo helpers, Reverb.
@@ -81,6 +83,7 @@ Stutter product-local. Known product shortcuts (not merge-blockers):
 - local always-on 1-pole DC with exact-zero snap for dry silence tests
 Promote only after failing product A/B — `../AURA/docs/helmira-driven-gaps.md` § M4 12–20.
 Nice later AURA: `Reverb::set_decay/set_damping`, optional `DcBlocker`, SinFold if A/B fails.
+M4.5 uses existing `unison_voice_pan_gains` and tempo helpers. No AURA change required.
 
 ## Local-only risk
 
