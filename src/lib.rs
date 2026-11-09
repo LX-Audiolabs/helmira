@@ -1355,6 +1355,38 @@ mod tests {
         assert!(a.iter().zip(b).all(|(a, b)| a.to_bits() == b.to_bits()));
     }
 
+    fn render_distortion_case(on: f64, kind: f64, drive: f64, mix: f64) -> Vec<f32> {
+        let params = HelmiraParams::default();
+        params.set_plain(142, 0.0);
+        params.set_plain(150, 0.0);
+        params.set_plain(158, 0.0);
+        params.set_plain(161, on);
+        params.set_plain(162, kind);
+        params.set_plain(163, drive);
+        params.set_plain(164, mix);
+        render_filter_case(&params)
+    }
+
+    #[test]
+    fn distortion_off_dry() {
+        let first = render_distortion_case(0.0, 0.0, 0.0, 1.0);
+        let second = render_distortion_case(0.0, 2.0, 30.0, 0.0);
+        assert!(first.iter().zip(second).all(|(a, b)| a.to_bits() == b.to_bits()));
+    }
+
+    #[test]
+    fn distortion_soft_drive_changes_output() {
+        let dry = render_distortion_case(0.0, 0.0, 0.0, 1.0);
+        let driven = render_distortion_case(1.0, 0.0, 30.0, 1.0);
+        assert!(dry.iter().zip(driven).any(|(a, b)| (a - b).abs() > 1e-6));
+    }
+
+    #[test]
+    fn distortion_max_drive_stays_finite() {
+        let output = render_distortion_case(1.0, 3.0, 30.0, 1.0);
+        assert!(output.iter().all(|sample| sample.is_finite()));
+    }
+
     #[test]
     fn stutter_off_matches_bypass() {
         let bypass = render_stutter_case(0.0);

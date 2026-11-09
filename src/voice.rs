@@ -2,6 +2,7 @@
 
 use aura::dsp::envelope::Adsr;
 use aura::dsp::dsp_util::{db_to_amplitude, soft_clip_tanh};
+use aura::dsp::effects::{Distortion, DistortionType};
 use aura::dsp::filter::{BiquadFilter, FilterType, StateVariableFilter, SvfOutput};
 use aura::dsp::mod_route_table::{ModRoute, ModRouteTable};
 use aura::dsp::modulation::{Lfo, LfoShape};
@@ -112,6 +113,46 @@ fn formant_corner_params(x: f32, y: f32) -> [(f32, f32, f32); 3] {
         }
         params
     })
+}
+
+fn apply_distortion(
+    params: &HelmiraParams,
+    buffer: &mut AudioBuffer<'_, f32>,
+    from: usize,
+    to: usize,
+) {
+    if params.distortion_on.value() < 0.5 {
+        return;
+    }
+    let distortion_type = match if params.distortion_type.value().is_finite() {
+        params.distortion_type.value().round().clamp(0.0, 3.0)
+    } else {
+        0.0
+    } {
+        0.0 => DistortionType::SoftClip,
+        1.0 => DistortionType::HardClip,
+        2.0 | 3.0 => DistortionType::WaveFold,
+        _ => DistortionType::SoftClip,
+    };
+    // shortcut: Helm SinFold maps to WaveFold until product A/B justifies a dedicated implementation.
+    let drive_db = if params.distortion_drive.value().is_finite() {
+        params.distortion_drive.value().clamp(-30.0, 30.0)
+    } else {
+        0.0
+    };
+    let mix = if params.distortion_mix.value().is_finite() {
+        params.distortion_mix.value().clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    let distortion = Distortion::new(distortion_type, db_to_amplitude(drive_db), mix);
+    for channel in 0..buffer.num_outputs() {
+        for sample in &mut buffer.output(channel)[from..to] {
+            let input = if sample.is_finite() { *sample } else { 0.0 };
+            let output = distortion.process_sample(input);
+            *sample = if output.is_finite() { output } else { 0.0 };
+        }
+    }
 }
 
 fn make_formant_filters(sample_rate: f32) -> ([BiquadFilter; 3], [f32; 3]) {
@@ -1768,6 +1809,7 @@ impl DspState {
                 }
             }
         }
+        apply_distortion(params, buffer, from, to);
     }
 }
 
