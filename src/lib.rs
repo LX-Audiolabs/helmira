@@ -1387,6 +1387,39 @@ mod tests {
         assert!(output.iter().all(|sample| sample.is_finite()));
     }
 
+    fn render_delay_case(on: f64, feedback: f64, mix: f64) -> Vec<f32> {
+        let params = HelmiraParams::default();
+        params.set_plain(142, 0.0);
+        params.set_plain(150, 0.0);
+        params.set_plain(158, 0.0);
+        params.set_plain(165, on);
+        params.set_plain(166, feedback);
+        params.set_plain(167, mix);
+        params.set_plain(168, 5.0);
+        params.set_plain(169, 0.0);
+        render_filter_case(&params)
+    }
+
+    #[test]
+    fn delay_off_dry() {
+        let off = render_delay_case(0.0, 0.4, 0.5);
+        let bypass = render_delay_case(0.0, -1.0, 1.0);
+        assert!(off.iter().zip(bypass).all(|(a, b)| a.to_bits() == b.to_bits()));
+    }
+
+    #[test]
+    fn delay_on_wet_changes_output() {
+        let dry = render_delay_case(0.0, 0.4, 0.5);
+        let wet = render_delay_case(1.0, 0.4, 0.5);
+        assert!(dry.iter().zip(wet).any(|(a, b)| (a - b).abs() > 1e-6));
+    }
+
+    #[test]
+    fn delay_feedback_extreme_stays_finite() {
+        let output = render_delay_case(1.0, 1.0, 1.0);
+        assert!(output.iter().all(|sample| sample.is_finite()));
+    }
+
     #[test]
     fn stutter_off_matches_bypass() {
         let bypass = render_stutter_case(0.0);

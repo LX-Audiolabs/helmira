@@ -1,7 +1,10 @@
 //! 32-voice polyphonic pool: AURA oscillators, Helm-style unison, feedback, and ADSR.
 
+use std::ops::Range;
+
 use aura::dsp::envelope::Adsr;
 use aura::dsp::dsp_util::{db_to_amplitude, soft_clip_tanh};
+use aura::dsp::delay::DelayLine;
 use aura::dsp::effects::{Distortion, DistortionType};
 use aura::dsp::filter::{BiquadFilter, FilterType, StateVariableFilter, SvfOutput};
 use aura::dsp::mod_route_table::{ModRoute, ModRouteTable};
@@ -21,6 +24,8 @@ const FEEDBACK_DELAY_LEN: usize = 8192;
 const MAX_FEEDBACK_SAMPLES: f32 = 8000.0;
 const STUTTER_MAX_SAMPLES: usize = 96_000;
 const STUTTER_MAX_SAMPLES_F: f32 = 96_000.0;
+const MAX_DELAY_SAMPLES: usize = 300_000;
+const MAX_DELAY_SAMPLES_F: f32 = 299_999.0;
 const FALLBACK_SR: f32 = 44_100.0;
 const FALLBACK_HZ: f32 = 440.0;
 const FALLBACK_BPM: f32 = 120.0;
@@ -152,6 +157,67 @@ fn apply_distortion(
             let output = distortion.process_sample(input);
             *sample = if output.is_finite() { output } else { 0.0 };
         }
+    }
+}
+
+fn apply_delay_line(
+    line: &mut DelayLine,
+    samples: &mut [f32],
+    range: Range<usize>,
+    delay_samples: f32,
+    feedback: f32,
+    mix: f32,
+) {
+    for sample in &mut samples[range] {
+        let input = if sample.is_finite() { *sample } else { 0.0 };
+        let delayed = line.read(delay_samples);
+        let written = input + delayed * feedback;
+        line.write(if written.is_finite() { written } else { 0.0 });
+        let output = input * (1.0 - mix) + delayed * mix;
+        *sample = if output.is_finite() { output } else { 0.0 };
+    }
+}
+
+fn apply_delay(
+    params: &HelmiraParams,
+    buffer: &mut AudioBuffer<'_, f32>,
+    range: Range<usize>,
+    sample_rate: f32,
+    bpm: f32,
+    delay_l: &mut DelayLine,
+    delay_r: &mut DelayLine,
+) {
+    if params.delay_on.value() < 0.5 {
+        return;
+    }
+    let frequency = if sync_mode(params.delay_sync.value()) == 0 {
+        helm_exp_hz(params.delay_frequency.value())
+    } else {
+        helm_tempo_hz(bpm, params.delay_tempo.value(), params.delay_sync.value())
+    };
+    let delay_samples = (sample_rate / frequency).clamp(1.0, MAX_DELAY_SAMPLES_F);
+    let feedback = if params.delay_feedback.value().is_finite() {
+        params.delay_feedback.value().clamp(-1.0, 1.0)
+    } else {
+        0.0
+    };
+    let mix = if params.delay_dry_wet.value().is_finite() {
+        params.delay_dry_wet.value().clamp(0.0, 1.0)
+    } else {
+        0.5
+    };
+    if buffer.num_outputs() == 1 {
+        apply_delay_line(delay_l, buffer.output(0), range, delay_samples, feedback, mix);
+    } else {
+        apply_delay_line(
+            delay_l,
+            buffer.output(0),
+            range.clone(),
+            delay_samples,
+            feedback,
+            mix,
+        );
+        apply_delay_line(delay_r, buffer.output(1), range, delay_samples, feedback, mix);
     }
 }
 
@@ -1301,6 +1367,8 @@ pub struct DspState {
     mod_routes: ModRouteTable<64>,
     pending_ends: NoteBuffer,
     inbound: NoteBuffer,
+    delay_l: DelayLine,
+    delay_r: DelayLine,
     sr: f32,
 }
 
@@ -1324,6 +1392,8 @@ impl DspState {
             mod_routes: ModRouteTable::new(),
             pending_ends,
             inbound,
+            delay_l: DelayLine::new(MAX_DELAY_SAMPLES),
+            delay_r: DelayLine::new(MAX_DELAY_SAMPLES),
             sr,
         }
     }
@@ -1338,6 +1408,8 @@ impl DspState {
         self.step_offset = 0.0;
         self.step_index = 0;
         self.step_smooth_y = 0.0;
+        self.delay_l.clear();
+        self.delay_r.clear();
         for voice in &mut self.voices {
             voice.osc1 = make_osc(sr);
             voice.osc2 = make_osc(sr);
@@ -1810,6 +1882,15 @@ impl DspState {
             }
         }
         apply_distortion(params, buffer, from, to);
+        apply_delay(
+            params,
+            buffer,
+            from..to,
+            sr,
+            clock.bpm,
+            &mut self.delay_l,
+            &mut self.delay_r,
+        );
     }
 }
 
@@ -2817,3 +2898,4 @@ mod formant_tests {
         }
     }
 }
+
