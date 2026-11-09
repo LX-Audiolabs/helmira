@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-09** (4a SVF filter merged on main; M4 FX remain)
+Last update: **2026-11-09** (4a on main; M4 4b–4g plan ready — stutter in scope)
 
 ## Mission (short)
 
@@ -54,22 +54,28 @@ osc1/2/sub/noise vol, 7 cross (×0.5), 8 feedback, 9–10 osc transpose (×48),
 
 ## Next
 
-| Slice | What | Notes |
-| ---: | --- | --- |
-| **4b** | `filter_drive` + style 12/24 dB + shelf | 2× SVF cascade product-side first |
-| **4c** | formant on/x/y | AURA formant helpers OK; Helm morph tables product |
-| **4d** | distortion bus | map `effects::Distortion`; types after A/B |
-| **4e** | delay (tempo/sync) | `DelayLine` + existing tempo helpers |
-| **4f** | reverb + DC + master path | existing reverb; DC local 1-pole OK |
-| later | unison stereo spread (default off); pan/velocity sources; note-out arp | |
+| Slice | What | IDs | Notes |
+| ---: | --- | ---: | --- |
+| **4b** | drive + style 12/24 + shelf | 147–149 | 2× SVF product; Biquad shelf; drive dB = shelf gain |
+| **4c** | stutter (per-voice) | 150–157 | product buffer max 96k; before formant |
+| **4d** | formant on/x/y | 158–160 | bilinear vowels; 3× BP |
+| **4e** | distortion bus | 161–164 | AURA Soft/Hard/WaveFold; type3→WaveFold |
+| **4f** | delay bus | 165–170 | DelayLine max 300k; L/R |
+| **4g** | DC + reverb | 171–174 | local DC; AURA Reverb |
+| later | unison stereo spread; pan/velocity sources; note-out arp | | |
 
-M4 full = filter + FX chain (roadmap §4). Stutter stays product-local if/when.
+**Path:** voice filter→stutter→formant→amp; bus dist→delay→DC→reverb→out.
+After M4 next free ID **175**.
+
+**Plan (gitignored docs):** `docs/superpowers/plans/2026-11-09-m4-fx-chain.md`  
+**Spec:** `docs/superpowers/specs/2026-11-09-m4-fx-chain-design.md`
 
 ## AURA for M4
 
-**4a needs no AURA PR.** Use `StateVariableFilter`, `blend_svf_outputs`, `Adsr`.
-Evidence backlog: `../AURA/docs/helmira-driven-gaps.md` **§ M4**. Promote only after
-failing product A/B — no mopo SVF dump, no Helm IDs in framework.
+**No AURA PR to start 4b–4g.** Primitives ready: SVF, Biquad shelf, `soft_clip_tanh`,
+`db_to_amplitude`, FormantFilter/Vowel, Distortion, DelayLine, tempo helpers, Reverb.
+Stutter product-local forever in M4. Promote only after failing product A/B —
+`../AURA/docs/helmira-driven-gaps.md` § M4 12–20.
 
 ## Local-only risk
 
