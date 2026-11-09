@@ -100,7 +100,7 @@ export component AppWindow inherits Window {
             height: 64px;
             LxShellHeader { plugin-name: "HELMIRA"; version: "M5a"; }
             LxKnob {
-                label: "MASTER"; value: root.master; minimum: 0; maximum: 1;
+                label: "MASTER"; value <=> root.master; minimum: 0; maximum: 1;
                 default-value: 0.8; small: true;
                 changed(v) => { root.master_changed(v); }
             }
@@ -114,16 +114,16 @@ export component AppWindow inherits Window {
                     VerticalLayout {
                         Text { text: "VCO 1"; color: Lx.amber-hot; }
                         HorizontalLayout {
-                            LxKnob { label: "VOL"; value: root.osc1_vol; minimum: 0; maximum: 1; default-value: 0.5477226; small: true; changed(v) => { root.osc1_vol_changed(v); } }
-                            LxKnob { label: "WAVE"; value: root.osc1_wave; minimum: 0; maximum: 10; step: 1; default-value: 4; small: true; changed(v) => { root.osc1_wave_changed(v); } }
-                            LxKnob { label: "TRANS"; value: root.osc1_transpose; minimum: -48; maximum: 48; default-value: 0; small: true; changed(v) => { root.osc1_transpose_changed(v); } }
-                            LxKnob { label: "TUNE"; value: root.osc1_tune; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.osc1_tune_changed(v); } }
+                            LxKnob { label: "VOL"; value <=> root.osc1_vol; minimum: 0; maximum: 1; default-value: 0.5477226; small: true; changed(v) => { root.osc1_vol_changed(v); } }
+                            LxKnob { label: "WAVE"; value <=> root.osc1_wave; minimum: 0; maximum: 10; step: 1; default-value: 4; small: true; changed(v) => { root.osc1_wave_changed(v); } }
+                            LxKnob { label: "TRANS"; value <=> root.osc1_transpose; minimum: -48; maximum: 48; default-value: 0; small: true; changed(v) => { root.osc1_transpose_changed(v); } }
+                            LxKnob { label: "TUNE"; value <=> root.osc1_tune; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.osc1_tune_changed(v); } }
                         }
                         HorizontalLayout {
-                            LxKnob { label: "UNI VOICES"; value: root.osc1_uni_voices; minimum: 1; maximum: 15; step: 1; default-value: 1; small: true; changed(v) => { root.osc1_uni_voices_changed(v); } }
-                            LxKnob { label: "DETUNE"; value: root.osc1_uni_detune; minimum: 0; maximum: 100; default-value: 10; small: true; changed(v) => { root.osc1_uni_detune_changed(v); } }
-                            LxKnob { label: "HARM"; value: root.osc1_harm; minimum: 0; maximum: 1; step: 1; default-value: 0; small: true; changed(v) => { root.osc1_harm_changed(v); } }
-                            LxKnob { label: "SPREAD"; value: root.osc1_spread; minimum: 0; maximum: 1; default-value: 0; small: true; changed(v) => { root.osc1_spread_changed(v); } }
+                            LxKnob { label: "UNI VOICES"; value <=> root.osc1_uni_voices; minimum: 1; maximum: 15; step: 1; default-value: 1; small: true; changed(v) => { root.osc1_uni_voices_changed(v); } }
+                            LxKnob { label: "DETUNE"; value <=> root.osc1_uni_detune; minimum: 0; maximum: 100; default-value: 10; small: true; changed(v) => { root.osc1_uni_detune_changed(v); } }
+                            LxKnob { label: "HARM"; value <=> root.osc1_harm; minimum: 0; maximum: 1; step: 1; default-value: 0; small: true; changed(v) => { root.osc1_harm_changed(v); } }
+                            LxKnob { label: "SPREAD"; value <=> root.osc1_spread; minimum: 0; maximum: 1; default-value: 0; small: true; changed(v) => { root.osc1_spread_changed(v); } }
                         }
                     }
                 }
@@ -132,16 +132,16 @@ export component AppWindow inherits Window {
                     VerticalLayout {
                         Text { text: "VCO 2"; color: Lx.amber-hot; }
                         HorizontalLayout {
-                            LxKnob { label: "VOL"; value: root.osc2_vol; minimum: 0; maximum: 1; default-value: 0.5477226; small: true; changed(v) => { root.osc2_vol_changed(v); } }
-                            LxKnob { label: "WAVE"; value: root.osc2_wave; minimum: 0; maximum: 10; step: 1; default-value: 4; small: true; changed(v) => { root.osc2_wave_changed(v); } }
-                            LxKnob { label: "TRANS"; value: root.osc2_transpose; minimum: -48; maximum: 48; default-value: 0; small: true; changed(v) => { root.osc2_transpose_changed(v); } }
-                            LxKnob { label: "TUNE"; value: root.osc2_tune; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.osc2_tune_changed(v); } }
+                            LxKnob { label: "VOL"; value <=> root.osc2_vol; minimum: 0; maximum: 1; default-value: 0.5477226; small: true; changed(v) => { root.osc2_vol_changed(v); } }
+                            LxKnob { label: "WAVE"; value <=> root.osc2_wave; minimum: 0; maximum: 10; step: 1; default-value: 4; small: true; changed(v) => { root.osc2_wave_changed(v); } }
+                            LxKnob { label: "TRANS"; value <=> root.osc2_transpose; minimum: -48; maximum: 48; default-value: 0; small: true; changed(v) => { root.osc2_transpose_changed(v); } }
+                            LxKnob { label: "TUNE"; value <=> root.osc2_tune; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.osc2_tune_changed(v); } }
                         }
                         HorizontalLayout {
-                            LxKnob { label: "UNI VOICES"; value: root.osc2_uni_voices; minimum: 1; maximum: 15; step: 1; default-value: 1; small: true; changed(v) => { root.osc2_uni_voices_changed(v); } }
-                            LxKnob { label: "DETUNE"; value: root.osc2_uni_detune; minimum: 0; maximum: 100; default-value: 10; small: true; changed(v) => { root.osc2_uni_detune_changed(v); } }
-                            LxKnob { label: "HARM"; value: root.osc2_harm; minimum: 0; maximum: 1; step: 1; default-value: 0; small: true; changed(v) => { root.osc2_harm_changed(v); } }
-                            LxKnob { label: "SPREAD"; value: root.osc2_spread; minimum: 0; maximum: 1; default-value: 0; small: true; changed(v) => { root.osc2_spread_changed(v); } }
+                            LxKnob { label: "UNI VOICES"; value <=> root.osc2_uni_voices; minimum: 1; maximum: 15; step: 1; default-value: 1; small: true; changed(v) => { root.osc2_uni_voices_changed(v); } }
+                            LxKnob { label: "DETUNE"; value <=> root.osc2_uni_detune; minimum: 0; maximum: 100; default-value: 10; small: true; changed(v) => { root.osc2_uni_detune_changed(v); } }
+                            LxKnob { label: "HARM"; value <=> root.osc2_harm; minimum: 0; maximum: 1; step: 1; default-value: 0; small: true; changed(v) => { root.osc2_harm_changed(v); } }
+                            LxKnob { label: "SPREAD"; value <=> root.osc2_spread; minimum: 0; maximum: 1; default-value: 0; small: true; changed(v) => { root.osc2_spread_changed(v); } }
                         }
                     }
                 }
@@ -153,15 +153,15 @@ export component AppWindow inherits Window {
                     VerticalLayout {
                         Text { text: "MIX"; color: Lx.amber-hot; }
                         HorizontalLayout {
-                            LxKnob { label: "SUB"; value: root.sub_vol; minimum: 0; maximum: 1; default-value: 0; small: true; changed(v) => { root.sub_vol_changed(v); } }
-                            LxKnob { label: "SUB OCT"; value: root.sub_octave; minimum: 0; maximum: 1; step: 1; default-value: 0; small: true; changed(v) => { root.sub_octave_changed(v); } }
-                            LxKnob { label: "NOISE"; value: root.noise_vol; minimum: 0; maximum: 1; default-value: 0; small: true; changed(v) => { root.noise_vol_changed(v); } }
+                            LxKnob { label: "SUB"; value <=> root.sub_vol; minimum: 0; maximum: 1; default-value: 0; small: true; changed(v) => { root.sub_vol_changed(v); } }
+                            LxKnob { label: "SUB OCT"; value <=> root.sub_octave; minimum: 0; maximum: 1; step: 1; default-value: 0; small: true; changed(v) => { root.sub_octave_changed(v); } }
+                            LxKnob { label: "NOISE"; value <=> root.noise_vol; minimum: 0; maximum: 1; default-value: 0; small: true; changed(v) => { root.noise_vol_changed(v); } }
                         }
                         HorizontalLayout {
-                            LxKnob { label: "X-MOD"; value: root.cross_mod; minimum: 0; maximum: 0.5; default-value: 0; small: true; changed(v) => { root.cross_mod_changed(v); } }
-                            LxKnob { label: "FEEDBACK"; value: root.feedback_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_amt_changed(v); } }
-                            LxKnob { label: "FB TRANS"; value: root.feedback_transpose; minimum: -24; maximum: 24; default-value: 0; small: true; changed(v) => { root.feedback_transpose_changed(v); } }
-                            LxKnob { label: "FB TUNE"; value: root.feedback_tune; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_tune_changed(v); } }
+                            LxKnob { label: "X-MOD"; value <=> root.cross_mod; minimum: 0; maximum: 0.5; default-value: 0; small: true; changed(v) => { root.cross_mod_changed(v); } }
+                            LxKnob { label: "FEEDBACK"; value <=> root.feedback_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_amt_changed(v); } }
+                            LxKnob { label: "FB TRANS"; value <=> root.feedback_transpose; minimum: -24; maximum: 24; default-value: 0; small: true; changed(v) => { root.feedback_transpose_changed(v); } }
+                            LxKnob { label: "FB TUNE"; value <=> root.feedback_tune; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_tune_changed(v); } }
                         }
                     }
                 }
@@ -170,19 +170,19 @@ export component AppWindow inherits Window {
                     VerticalLayout {
                         Text { text: "VCF"; color: Lx.amber-hot; }
                         HorizontalLayout {
-                            LxKnob { label: "ON"; value: root.filter_on; minimum: 0; maximum: 1; step: 1; default-value: 0; small: true; changed(v) => { root.filter_on_changed(v); } }
-                            LxKnob { label: "CUTOFF"; value: root.cutoff; minimum: 28; maximum: 127; default-value: 80; small: true; changed(v) => { root.cutoff_changed(v); } }
-                            LxKnob { label: "RESONANCE"; value: root.resonance; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.resonance_changed(v); } }
+                            LxKnob { label: "ON"; value <=> root.filter_on; minimum: 0; maximum: 1; step: 1; default-value: 0; small: true; changed(v) => { root.filter_on_changed(v); } }
+                            LxKnob { label: "CUTOFF"; value <=> root.cutoff; minimum: 28; maximum: 127; default-value: 80; small: true; changed(v) => { root.cutoff_changed(v); } }
+                            LxKnob { label: "RESONANCE"; value <=> root.resonance; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.resonance_changed(v); } }
                         }
                         HorizontalLayout {
-                            LxKnob { label: "KEYTRACK"; value: root.keytrack; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.keytrack_changed(v); } }
-                            LxKnob { label: "BLEND"; value: root.blend; minimum: 0; maximum: 2; default-value: 0; small: true; changed(v) => { root.blend_changed(v); } }
-                            LxKnob { label: "DRIVE"; value: root.drive; minimum: -12; maximum: 20; default-value: 0; small: true; changed(v) => { root.drive_changed(v); } }
+                            LxKnob { label: "KEYTRACK"; value <=> root.keytrack; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.keytrack_changed(v); } }
+                            LxKnob { label: "BLEND"; value <=> root.blend; minimum: 0; maximum: 2; default-value: 0; small: true; changed(v) => { root.blend_changed(v); } }
+                            LxKnob { label: "DRIVE"; value <=> root.drive; minimum: -12; maximum: 20; default-value: 0; small: true; changed(v) => { root.drive_changed(v); } }
                         }
                         HorizontalLayout {
-                            LxKnob { label: "STYLE"; value: root.style; minimum: 0; maximum: 2; step: 1; default-value: 0; small: true; changed(v) => { root.style_changed(v); } }
-                            LxKnob { label: "SHELF"; value: root.shelf; minimum: 0; maximum: 2; step: 1; default-value: 0; small: true; changed(v) => { root.shelf_changed(v); } }
-                            LxKnob { label: "FIL ENV"; value: root.fil_env_depth; minimum: -128; maximum: 128; default-value: 0; small: true; changed(v) => { root.fil_env_depth_changed(v); } }
+                            LxKnob { label: "STYLE"; value <=> root.style; minimum: 0; maximum: 2; step: 1; default-value: 0; small: true; changed(v) => { root.style_changed(v); } }
+                            LxKnob { label: "SHELF"; value <=> root.shelf; minimum: 0; maximum: 2; step: 1; default-value: 0; small: true; changed(v) => { root.shelf_changed(v); } }
+                            LxKnob { label: "FIL ENV"; value <=> root.fil_env_depth; minimum: -128; maximum: 128; default-value: 0; small: true; changed(v) => { root.fil_env_depth_changed(v); } }
                         }
                     }
                 }
@@ -194,12 +194,12 @@ export component AppWindow inherits Window {
                     VerticalLayout {
                         Text { text: "AMP ADSR"; color: Lx.amber-hot; }
                         HorizontalLayout {
-                            LxKnob { label: "ATTACK"; value: root.amp_a; minimum: 0; maximum: 4; default-value: 0.109545; small: true; changed(v) => { root.amp_a_changed(v); } }
-                            LxKnob { label: "DECAY"; value: root.amp_d; minimum: 0; maximum: 4; default-value: 1.5; small: true; changed(v) => { root.amp_d_changed(v); } }
+                            LxKnob { label: "ATTACK"; value <=> root.amp_a; minimum: 0; maximum: 4; default-value: 0.109545; small: true; changed(v) => { root.amp_a_changed(v); } }
+                            LxKnob { label: "DECAY"; value <=> root.amp_d; minimum: 0; maximum: 4; default-value: 1.5; small: true; changed(v) => { root.amp_d_changed(v); } }
                         }
                         HorizontalLayout {
-                            LxKnob { label: "SUSTAIN"; value: root.amp_s; minimum: 0; maximum: 1; default-value: 1; small: true; changed(v) => { root.amp_s_changed(v); } }
-                            LxKnob { label: "RELEASE"; value: root.amp_r; minimum: 0; maximum: 4; default-value: 0.3; small: true; changed(v) => { root.amp_r_changed(v); } }
+                            LxKnob { label: "SUSTAIN"; value <=> root.amp_s; minimum: 0; maximum: 1; default-value: 1; small: true; changed(v) => { root.amp_s_changed(v); } }
+                            LxKnob { label: "RELEASE"; value <=> root.amp_r; minimum: 0; maximum: 4; default-value: 0.3; small: true; changed(v) => { root.amp_r_changed(v); } }
                         }
                     }
                 }
@@ -208,12 +208,12 @@ export component AppWindow inherits Window {
                     VerticalLayout {
                         Text { text: "FILTER ADSR"; color: Lx.amber-hot; }
                         HorizontalLayout {
-                            LxKnob { label: "ATTACK"; value: root.fil_a; minimum: 0; maximum: 4; default-value: 0; small: true; changed(v) => { root.fil_a_changed(v); } }
-                            LxKnob { label: "DECAY"; value: root.fil_d; minimum: 0; maximum: 4; default-value: 1.5; small: true; changed(v) => { root.fil_d_changed(v); } }
+                            LxKnob { label: "ATTACK"; value <=> root.fil_a; minimum: 0; maximum: 4; default-value: 0; small: true; changed(v) => { root.fil_a_changed(v); } }
+                            LxKnob { label: "DECAY"; value <=> root.fil_d; minimum: 0; maximum: 4; default-value: 1.5; small: true; changed(v) => { root.fil_d_changed(v); } }
                         }
                         HorizontalLayout {
-                            LxKnob { label: "SUSTAIN"; value: root.fil_s; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.fil_s_changed(v); } }
-                            LxKnob { label: "RELEASE"; value: root.fil_r; minimum: 0; maximum: 4; default-value: 1.5; small: true; changed(v) => { root.fil_r_changed(v); } }
+                            LxKnob { label: "SUSTAIN"; value <=> root.fil_s; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.fil_s_changed(v); } }
+                            LxKnob { label: "RELEASE"; value <=> root.fil_r; minimum: 0; maximum: 4; default-value: 1.5; small: true; changed(v) => { root.fil_r_changed(v); } }
                         }
                     }
                 }

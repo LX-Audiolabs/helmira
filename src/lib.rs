@@ -80,8 +80,7 @@ pub struct HelmiraParams {
         name = "Osc 1 Tune",
         range = "linear(-1, 1)",
         default = 0.0,
-        unit = "st",
-        flags = "automatable | modulatable | modulatable_per_note"
+        unit = "st"
     )]
     pub osc_1_tune: FloatParam,
 
@@ -937,26 +936,34 @@ impl PluginLogic for Helmira {
     }
 
     fn factory_presets() -> &'static [FactoryPreset] {
-        static PRESETS: &[FactoryPreset] = &[
-            FactoryPreset {
-                key: "init",
-                name: "Init",
-                state: FactoryPresetState::Values(&[]),
-            },
-            FactoryPreset {
-                key: "basic-saw",
-                name: "Basic Saw",
-                state: FactoryPresetState::Values(&[
-                    (9, 4.0),
-                    (6, 0.7),
-                    (142, 1.0),
-                    (143, 90.0),
-                    (2, 0.01),
-                    (5, 0.2),
-                ]),
-            },
+        static BASIC_SAW: &[(u32, f64)] = &[
+            (9, 4.0),
+            (6, 0.7),
+            (142, 1.0),
+            (143, 90.0),
+            (2, 0.01),
+            (5, 0.2),
         ];
+        static PRESETS: std::sync::OnceLock<[FactoryPreset; 2]> = std::sync::OnceLock::new();
         PRESETS
+            .get_or_init(|| {
+                // Full default blob so Init restores dirty plains, not empty Values.
+                let init_blob: &'static [u8] =
+                    Box::leak(encode_state(&HelmiraParams::default()).into_boxed_slice());
+                [
+                    FactoryPreset {
+                        key: "init",
+                        name: "Init",
+                        state: FactoryPresetState::Blob(init_blob),
+                    },
+                    FactoryPreset {
+                        key: "basic-saw",
+                        name: "Basic Saw",
+                        state: FactoryPresetState::Values(BASIC_SAW),
+                    },
+                ]
+            })
+            .as_slice()
     }
 
     fn bus_layouts() -> Vec<BusLayout> {
@@ -991,11 +998,16 @@ mod tests {
 
     #[test]
     fn per_note_modulatable_flags_on_core_targets() {
+        const PER_NOTE: &[u32] = &[1, 7, 11, 143, 144, 147];
         let params = HelmiraParams::default();
         for info in params.param_infos() {
-            if [1, 7, 11, 143, 144, 147].contains(&info.id) {
-                assert!(info.flags.contains(ParamFlags::MODULATABLE_PER_NOTE));
-            }
+            let want = PER_NOTE.contains(&info.id);
+            assert_eq!(
+                info.flags.contains(ParamFlags::MODULATABLE_PER_NOTE),
+                want,
+                "id {} per-note flag mismatch",
+                info.id
+            );
         }
     }
 
@@ -1018,6 +1030,19 @@ mod tests {
         assert_eq!(params.get_plain(143), Some(90.0));
         assert_eq!(params.get_plain(2), Some(0.01));
         assert_eq!(params.get_plain(5), Some(0.2));
+    }
+
+    #[test]
+    fn init_factory_preset_restores_dirty_master() {
+        let params = HelmiraParams::default();
+        params.set_plain(1, 0.37);
+        assert_eq!(params.get_plain(1), Some(0.37));
+        let preset = Helmira::factory_presets()
+            .iter()
+            .find(|preset| preset.key == "init")
+            .expect("Init preset");
+        assert!(aura::apply_factory_preset(&params, preset));
+        assert_eq!(params.get_plain(1), Some(0.8));
     }
 
     #[test]
@@ -1126,10 +1151,12 @@ mod tests {
     fn two_notes_different_cutoff_mod_diverge() {
         let different = render_two_note_cutoff_mods(0.5);
         let same = render_two_note_cutoff_mods(-0.5);
-        assert!(different
-            .iter()
-            .zip(same)
-            .any(|(a, b)| (a - b).abs() > 1e-5));
+        assert!(
+            different
+                .iter()
+                .zip(same)
+                .any(|(a, b)| (a - b).abs() > 1e-5)
+        );
     }
 
     #[test]

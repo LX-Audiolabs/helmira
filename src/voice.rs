@@ -1536,6 +1536,10 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
             }
         }
         NoteEventKind::ParamMod { param_id, amount } => {
+            // shortcut: amount scales until host units measured — pitch *48 st,
+            // cutoff *64 MIDI, drive *20 dB, res ~amount, amp plain delta.
+            // chronological host order only; mod before matching On same block
+            // is ignored until voice assigned (no two-phase reapply).
             let amount = amount as f32;
             if !amount.is_finite() {
                 return;
@@ -1898,7 +1902,8 @@ impl DspState {
                 src[usize::from(SRC_VELOCITY)] = voice.velocity;
                 routes.accumulate(&src, &mut dst);
 
-                let pitch = finite_mod(dst[usize::from(DST_PITCH)]) + finite_mod(voice.pn_pitch_mod);
+                let pitch =
+                    finite_mod(dst[usize::from(DST_PITCH)]) + finite_mod(voice.pn_pitch_mod);
                 let pitch1 = pitch
                     + finite_mod(dst[usize::from(DST_OSC1_TRANSPOSE)])
                     + finite_mod(dst[usize::from(DST_OSC1_TUNE)]);
@@ -2427,13 +2432,13 @@ fn process_arp_notes(
                 state.arp.clear();
                 choke_arp_voices(state, event.sample_offset);
             }
-            NoteEventKind::Expression { .. } => {
-                // Host expressions may still target live arp voices via wildcard / id match.
+            NoteEventKind::Expression { .. }
+            | NoteEventKind::ParamMod { .. }
+            | NoteEventKind::ParamValue { .. } => {
+                // Host expr/mod may still target live arp voices via wildcard / id match.
                 apply_event(state, params, event);
             }
-            NoteEventKind::End
-            | NoteEventKind::ParamMod { .. }
-            | NoteEventKind::ParamValue { .. } => {}
+            NoteEventKind::End => {}
         }
     }
     render_arp_range(state, params, buffer, t0, n, clock);
@@ -3537,5 +3542,16 @@ mod param_mod_tests {
 
         assert_eq!(state.voices[0].pn_cutoff_mod, 32.0);
         assert_eq!(state.voices[1].pn_cutoff_mod, 0.0);
+    }
+
+    #[test]
+    fn param_mod_applies_on_arp_owned_voice() {
+        // Regression: process_arp_notes must forward ParamMod like Expression.
+        let params = HelmiraParams::default();
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 99, 60, 1.0);
+        state.voices[0].arp_owned = true;
+        apply_event(&mut state, &params, mod_event(99, 60, 143, 0.25));
+        assert_eq!(state.voices[0].pn_cutoff_mod, 16.0);
     }
 }
