@@ -2,15 +2,16 @@
 
 use std::ops::Range;
 
-use aura::dsp::envelope::Adsr;
-use aura::dsp::dsp_util::{db_to_amplitude, soft_clip_tanh};
 use aura::dsp::delay::DelayLine;
+use aura::dsp::dsp_util::{db_to_amplitude, soft_clip_tanh};
 use aura::dsp::effects::{Distortion, DistortionType};
+use aura::dsp::envelope::Adsr;
 use aura::dsp::filter::{BiquadFilter, FilterType, StateVariableFilter, SvfOutput};
 use aura::dsp::mod_route_table::{ModRoute, ModRouteTable};
 use aura::dsp::modulation::{Lfo, LfoShape};
 use aura::dsp::noise::SmoothRandom;
 use aura::dsp::oscillator::{Oscillator, Waveform};
+use aura::dsp::reverb::Reverb;
 use aura::dsp::synth::formant::Vowel;
 use aura::dsp::tempo::{hz_from_tempo, phase_from_beats};
 use aura::midi::midi_note_to_freq;
@@ -75,8 +76,13 @@ fn make_filter(sample_rate: f32) -> StateVariableFilter {
 }
 
 fn make_shelf_type(filter_type: FilterType, sample_rate: f32) -> BiquadFilter {
-    BiquadFilter::new(filter_type, sample_rate, (sample_rate * 0.1).min(1000.0), 1.0)
-        .unwrap_or_else(|_| unreachable!("sanitized sample rate permits valid biquad parameters"))
+    BiquadFilter::new(
+        filter_type,
+        sample_rate,
+        (sample_rate * 0.1).min(1000.0),
+        1.0,
+    )
+    .unwrap_or_else(|_| unreachable!("sanitized sample rate permits valid biquad parameters"))
 }
 
 fn filter_drive_lin(drive_db: f32) -> f32 {
@@ -105,9 +111,22 @@ fn cascade_q(q: f32) -> f32 {
 }
 
 fn formant_corner_params(x: f32, y: f32) -> [(f32, f32, f32); 3] {
-    let x = if x.is_finite() { x.clamp(0.0, 1.0) } else { 0.5 };
-    let y = if y.is_finite() { y.clamp(0.0, 1.0) } else { 0.5 };
-    let vowels = [Vowel::A.formants(), Vowel::E.formants(), Vowel::O.formants(), Vowel::I.formants()];
+    let x = if x.is_finite() {
+        x.clamp(0.0, 1.0)
+    } else {
+        0.5
+    };
+    let y = if y.is_finite() {
+        y.clamp(0.0, 1.0)
+    } else {
+        0.5
+    };
+    let vowels = [
+        Vowel::A.formants(),
+        Vowel::E.formants(),
+        Vowel::O.formants(),
+        Vowel::I.formants(),
+    ];
     let weights = [(1.0 - x) * (1.0 - y), x * (1.0 - y), (1.0 - x) * y, x * y];
     std::array::from_fn(|formant| {
         let mut params = (0.0, 0.0, 0.0);
@@ -207,7 +226,14 @@ fn apply_delay(
         0.5
     };
     if buffer.num_outputs() == 1 {
-        apply_delay_line(delay_l, buffer.output(0), range, delay_samples, feedback, mix);
+        apply_delay_line(
+            delay_l,
+            buffer.output(0),
+            range,
+            delay_samples,
+            feedback,
+            mix,
+        );
     } else {
         apply_delay_line(
             delay_l,
@@ -217,7 +243,121 @@ fn apply_delay(
             feedback,
             mix,
         );
-        apply_delay_line(delay_r, buffer.output(1), range, delay_samples, feedback, mix);
+        apply_delay_line(
+            delay_r,
+            buffer.output(1),
+            range,
+            delay_samples,
+            feedback,
+            mix,
+        );
+    }
+}
+
+struct DcBlocker {
+    x1: f32,
+    y1: f32,
+    r: f32,
+}
+
+impl DcBlocker {
+    fn new() -> Self {
+        Self {
+            x1: 0.0,
+            y1: 0.0,
+            r: 0.995,
+        }
+    }
+
+    fn reset(&mut self) {
+        self.x1 = 0.0;
+        self.y1 = 0.0;
+    }
+
+    fn process(&mut self, input: f32) -> f32 {
+        let input = if input.is_finite() { input } else { 0.0 };
+        if input == 0.0 {
+            // shortcut: clear at exact zero to prevent silence tails; upgrade if zero-crossing artifacts measure.
+            self.reset();
+            return 0.0;
+        }
+        let output = input - self.x1 + self.r * self.y1;
+        self.x1 = input;
+        self.y1 = if output.is_finite() { output } else { 0.0 };
+        self.y1
+    }
+}
+
+fn make_reverb(sample_rate: f32, damping: f32, feedback: f32) -> Reverb {
+    // shortcut: Reverb decay/damping are fixed at init/reset because AURA exposes no setters; add product-local control if measured live automation matters.
+    let damping = if damping.is_finite() {
+        damping.clamp(0.0, 1.0)
+    } else {
+        0.5
+    };
+    let feedback = if feedback.is_finite() {
+        feedback.clamp(0.8, 1.0)
+    } else {
+        0.9
+    };
+    Reverb::new(feedback, damping, 0.0, 1.0, sample_rate)
+        .unwrap_or_else(|_| unreachable!("sanitized sample rate permits valid reverb parameters"))
+}
+
+fn apply_dc(
+    buffer: &mut AudioBuffer<'_, f32>,
+    range: Range<usize>,
+    dc_l: &mut DcBlocker,
+    dc_r: &mut DcBlocker,
+) {
+    if buffer.num_outputs() == 1 {
+        for sample in &mut buffer.output(0)[range] {
+            *sample = dc_l.process(*sample);
+        }
+    } else {
+        for index in range {
+            let left = dc_l.process(buffer.output(0)[index]);
+            let right = dc_r.process(buffer.output(1)[index]);
+            buffer.output(0)[index] = left;
+            buffer.output(1)[index] = right;
+        }
+    }
+}
+
+fn apply_reverb(
+    params: &HelmiraParams,
+    buffer: &mut AudioBuffer<'_, f32>,
+    range: Range<usize>,
+    reverb: &mut Reverb,
+) {
+    if params.reverb_on.value() < 0.5 {
+        return;
+    }
+    let mix = if params.reverb_dry_wet.value().is_finite() {
+        params.reverb_dry_wet.value().clamp(0.0, 1.0)
+    } else {
+        0.5
+    };
+    reverb.mix = 1.0;
+    if buffer.num_outputs() == 1 {
+        for index in range {
+            let dry = buffer.output(0)[index];
+            let (wet_l, wet_r) = reverb.process_sample(dry);
+            let wet = 0.5 * (wet_l + wet_r);
+            let output = dry * (1.0 - mix) + wet * mix;
+            buffer.output(0)[index] = if output.is_finite() { output } else { 0.0 };
+        }
+    } else {
+        for index in range {
+            let dry_l = buffer.output(0)[index];
+            let dry_r = buffer.output(1)[index];
+            let mid = 0.5 * (dry_l + dry_r);
+            let (wet_l, wet_r) = reverb.process_sample(if mid.is_finite() { mid } else { 0.0 });
+            let left = dry_l * (1.0 - mix) + wet_l * mix;
+            let right = dry_r * (1.0 - mix) + wet_r * mix;
+            buffer.output(0)[index] = if left.is_finite() { left } else { 0.0 };
+            buffer.output(1)[index] = if right.is_finite() { right } else { 0.0 };
+        }
     }
 }
 
@@ -226,8 +366,9 @@ fn make_formant_filters(sample_rate: f32) -> ([BiquadFilter; 3], [f32; 3]) {
     let filters = std::array::from_fn(|index| {
         let frequency = params[index].0.min(sample_rate * 0.49).max(0.1);
         let q = (frequency / params[index].1).clamp(0.1, 64.0);
-        BiquadFilter::new(FilterType::BandPass, sample_rate, frequency, q)
-            .unwrap_or_else(|_| unreachable!("sanitized sample rate permits valid formant parameters"))
+        BiquadFilter::new(FilterType::BandPass, sample_rate, frequency, q).unwrap_or_else(|_| {
+            unreachable!("sanitized sample rate permits valid formant parameters")
+        })
     });
     (filters, std::array::from_fn(|index| params[index].2))
 }
@@ -1369,11 +1510,26 @@ pub struct DspState {
     inbound: NoteBuffer,
     delay_l: DelayLine,
     delay_r: DelayLine,
+    dc_l: DcBlocker,
+    dc_r: DcBlocker,
+    reverb: Reverb,
     sr: f32,
 }
 
 impl DspState {
     pub fn new(sample_rate: f64) -> Self {
+        Self::new_reverb(sample_rate, 0.5, 0.9)
+    }
+
+    pub fn new_with_params(sample_rate: f64, params: &HelmiraParams) -> Self {
+        Self::new_reverb(
+            sample_rate,
+            params.reverb_damping.value(),
+            params.reverb_feedback.value(),
+        )
+    }
+
+    fn new_reverb(sample_rate: f64, damping: f32, feedback: f32) -> Self {
         let sr = sanitize_sr(sample_rate);
         let mut pending_ends = NoteBuffer::new();
         pending_ends.reserve(MAX_VOICES);
@@ -1394,11 +1550,26 @@ impl DspState {
             inbound,
             delay_l: DelayLine::new(MAX_DELAY_SAMPLES),
             delay_r: DelayLine::new(MAX_DELAY_SAMPLES),
+            dc_l: DcBlocker::new(),
+            dc_r: DcBlocker::new(),
+            reverb: make_reverb(sr, damping, feedback),
             sr,
         }
     }
 
     pub fn reset(&mut self, sample_rate: f64) {
+        self.reset_reverb(sample_rate, 0.5, 0.9);
+    }
+
+    pub fn reset_with_params(&mut self, sample_rate: f64, params: &HelmiraParams) {
+        self.reset_reverb(
+            sample_rate,
+            params.reverb_damping.value(),
+            params.reverb_feedback.value(),
+        );
+    }
+
+    fn reset_reverb(&mut self, sample_rate: f64, damping: f32, feedback: f32) {
         let sr = sanitize_sr(sample_rate);
         self.sr = sr;
         self.mono_lfo_1 = make_poly_lfo(sr);
@@ -1410,6 +1581,9 @@ impl DspState {
         self.step_smooth_y = 0.0;
         self.delay_l.clear();
         self.delay_r.clear();
+        self.dc_l.reset();
+        self.dc_r.reset();
+        self.reverb = make_reverb(sr, damping, feedback);
         for voice in &mut self.voices {
             voice.osc1 = make_osc(sr);
             voice.osc2 = make_osc(sr);
@@ -1819,10 +1993,8 @@ impl DspState {
                     );
                 }
                 if params.formant_on.value() >= 0.5 {
-                    let formants = formant_corner_params(
-                        params.formant_x.value(),
-                        params.formant_y.value(),
-                    );
+                    let formants =
+                        formant_corner_params(params.formant_x.value(), params.formant_y.value());
                     let mut output = 0.0;
                     for ((filter, params), amplitude) in voice
                         .formant_filters
@@ -1881,16 +2053,28 @@ impl DspState {
                 }
             }
         }
+    }
+
+    fn apply_bus_fx(
+        &mut self,
+        params: &HelmiraParams,
+        buffer: &mut AudioBuffer<'_, f32>,
+        from: usize,
+        to: usize,
+        bpm: f32,
+    ) {
         apply_distortion(params, buffer, from, to);
         apply_delay(
             params,
             buffer,
             from..to,
-            sr,
-            clock.bpm,
+            self.sr,
+            bpm,
             &mut self.delay_l,
             &mut self.delay_r,
         );
+        apply_dc(buffer, from..to, &mut self.dc_l, &mut self.dc_r);
+        apply_reverb(params, buffer, from..to, &mut self.reverb);
     }
 }
 
@@ -1919,7 +2103,9 @@ pub fn process(
     }
     if t0 < n {
         state.render_range(params, buffer, t0, n, clock);
+        state.apply_bus_fx(params, buffer, t0, n, clock.bpm);
     }
+    state.apply_bus_fx(params, buffer, 0, n, clock.bpm);
     for ev in state.pending_ends.iter() {
         context.notes_out.push(ev);
     }
@@ -1939,6 +2125,7 @@ fn apply_notes(
         let offset = (ev.sample_offset as usize).min(n);
         if offset > t0 {
             state.render_range(params, buffer, t0, offset, clock);
+            state.apply_bus_fx(params, buffer, t0, offset, clock.bpm);
             t0 = offset;
         }
         apply_event(state, params, ev);
@@ -2860,13 +3047,7 @@ mod stutter_tests {
             (f32::NAN, f32::INFINITY, f32::NAN),
         ] {
             for _ in 0..128 {
-                let output = stutter.process_sample(
-                    0.5,
-                    stutter_hz,
-                    resample_hz,
-                    1.0,
-                    sample_rate,
-                );
+                let output = stutter.process_sample(0.5, stutter_hz, resample_hz, 1.0, sample_rate);
                 assert!(output.is_finite());
             }
         }
@@ -2899,3 +3080,17 @@ mod formant_tests {
     }
 }
 
+#[cfg(test)]
+mod dc_blocker_tests {
+    use super::*;
+
+    #[test]
+    fn dc_removes_constant_offset() {
+        let mut dc = DcBlocker::new();
+        let mut output = 1.0_f32;
+        for _ in 0..4_000 {
+            output = dc.process(1.0);
+        }
+        assert!(output.abs() < 1e-5);
+    }
+}

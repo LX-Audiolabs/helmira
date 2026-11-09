@@ -1,8 +1,8 @@
 //! Helmira CLAP instrument. Osc1/2 with Helm-style unison, sub, white noise,
 //! oscillator feedback, envelopes, per-voice poly LFO, and two global mono
 //! LFOs. Nine modulation sources feed sixteen host-automatable routes; empty
-//! route amounts preserve the dry mix. Per-voice SVF filter with drive, cascade,
-//! and shelf styles is live; stutter, formant, and bus FX are pending.
+//! route amounts preserve the dry mix. Per-voice SVF filter, stutter, formant,
+//! and distortion→delay→DC→reverb bus are live.
 //! Not Helm-identical.
 
 use std::sync::Arc;
@@ -705,7 +705,13 @@ pub struct HelmiraParams {
     pub keytrack: FloatParam,
     #[param(id = 146, name = "Filter Blend", range = "linear(0, 2)", default = 0.0)]
     pub filter_blend: FloatParam,
-    #[param(id = 147, name = "Filter Drive", range = "linear(-12, 20)", default = 0.0, unit = "dB")]
+    #[param(
+        id = 147,
+        name = "Filter Drive",
+        range = "linear(-12, 20)",
+        default = 0.0,
+        unit = "dB"
+    )]
     pub filter_drive: FloatParam,
     #[param(id = 148, name = "Filter Style", range = "linear(0, 2)", default = 0.0)]
     pub filter_style: FloatParam,
@@ -713,19 +719,49 @@ pub struct HelmiraParams {
     pub filter_shelf: FloatParam,
     #[param(id = 150, name = "Stutter On", range = "linear(0, 1)", default = 0.0)]
     pub stutter_on: FloatParam,
-    #[param(id = 151, name = "Stutter Frequency", range = "linear(0, 7)", default = 3.0)]
+    #[param(
+        id = 151,
+        name = "Stutter Frequency",
+        range = "linear(0, 7)",
+        default = 3.0
+    )]
     pub stutter_frequency: FloatParam,
     #[param(id = 152, name = "Stutter Sync", range = "linear(0, 3)", default = 1.0)]
     pub stutter_sync: FloatParam,
-    #[param(id = 153, name = "Stutter Tempo", range = "linear(6, 11)", default = 8.0)]
+    #[param(
+        id = 153,
+        name = "Stutter Tempo",
+        range = "linear(6, 11)",
+        default = 8.0
+    )]
     pub stutter_tempo: FloatParam,
-    #[param(id = 154, name = "Resample Frequency", range = "linear(-7, 4)", default = 1.0)]
+    #[param(
+        id = 154,
+        name = "Resample Frequency",
+        range = "linear(-7, 4)",
+        default = 1.0
+    )]
     pub stutter_resample_frequency: FloatParam,
-    #[param(id = 155, name = "Stutter Resample Sync", range = "linear(0, 3)", default = 1.0)]
+    #[param(
+        id = 155,
+        name = "Stutter Resample Sync",
+        range = "linear(0, 3)",
+        default = 1.0
+    )]
     pub stutter_resample_sync: FloatParam,
-    #[param(id = 156, name = "Stutter Resample Tempo", range = "linear(0, 11)", default = 6.0)]
+    #[param(
+        id = 156,
+        name = "Stutter Resample Tempo",
+        range = "linear(0, 11)",
+        default = 6.0
+    )]
     pub stutter_resample_tempo: FloatParam,
-    #[param(id = 157, name = "Stutter Softness", range = "linear(0, 1)", default = 0.2)]
+    #[param(
+        id = 157,
+        name = "Stutter Softness",
+        range = "linear(0, 1)",
+        default = 0.2
+    )]
     pub stutter_softness: FloatParam,
     #[param(id = 158, name = "Formant On", range = "linear(0, 1)", default = 0.0)]
     pub formant_on: FloatParam,
@@ -733,21 +769,52 @@ pub struct HelmiraParams {
     pub formant_x: FloatParam,
     #[param(id = 160, name = "Formant Y", range = "linear(0, 1)", default = 0.5)]
     pub formant_y: FloatParam,
-    #[param(id = 161, name = "Distortion On", range = "linear(0, 1)", default = 0.0)]
+    #[param(
+        id = 161,
+        name = "Distortion On",
+        range = "linear(0, 1)",
+        default = 0.0
+    )]
     pub distortion_on: FloatParam,
-    #[param(id = 162, name = "Distortion Type", range = "linear(0, 3)", default = 0.0)]
+    #[param(
+        id = 162,
+        name = "Distortion Type",
+        range = "linear(0, 3)",
+        default = 0.0
+    )]
     pub distortion_type: FloatParam,
-    #[param(id = 163, name = "Distortion Drive", range = "linear(-30, 30)", default = 0.0, unit = "dB")]
+    #[param(
+        id = 163,
+        name = "Distortion Drive",
+        range = "linear(-30, 30)",
+        default = 0.0,
+        unit = "dB"
+    )]
     pub distortion_drive: FloatParam,
-    #[param(id = 164, name = "Distortion Mix", range = "linear(0, 1)", default = 1.0)]
+    #[param(
+        id = 164,
+        name = "Distortion Mix",
+        range = "linear(0, 1)",
+        default = 1.0
+    )]
     pub distortion_mix: FloatParam,
     #[param(id = 165, name = "Delay On", range = "linear(0, 1)", default = 0.0)]
     pub delay_on: FloatParam,
-    #[param(id = 166, name = "Delay Feedback", range = "linear(-1, 1)", default = 0.4)]
+    #[param(
+        id = 166,
+        name = "Delay Feedback",
+        range = "linear(-1, 1)",
+        default = 0.4
+    )]
     pub delay_feedback: FloatParam,
     #[param(id = 167, name = "Delay Mix", range = "linear(0, 1)", default = 0.5)]
     pub delay_dry_wet: FloatParam,
-    #[param(id = 168, name = "Delay Frequency", range = "linear(-2, 5)", default = 2.0)]
+    #[param(
+        id = 168,
+        name = "Delay Frequency",
+        range = "linear(-2, 5)",
+        default = 2.0
+    )]
     pub delay_frequency: FloatParam,
     #[param(id = 169, name = "Delay Sync", range = "linear(0, 3)", default = 1.0)]
     pub delay_sync: FloatParam,
@@ -755,11 +822,21 @@ pub struct HelmiraParams {
     pub delay_tempo: FloatParam,
     #[param(id = 171, name = "Reverb On", range = "linear(0, 1)", default = 0.0)]
     pub reverb_on: FloatParam,
-    #[param(id = 172, name = "Reverb Damping", range = "linear(0, 1)", default = 0.5)]
+    #[param(
+        id = 172,
+        name = "Reverb Damping",
+        range = "linear(0, 1)",
+        default = 0.5
+    )]
     pub reverb_damping: FloatParam,
     #[param(id = 173, name = "Reverb Mix", range = "linear(0, 1)", default = 0.5)]
     pub reverb_dry_wet: FloatParam,
-    #[param(id = 174, name = "Reverb Feedback", range = "linear(0.8, 1)", default = 0.9)]
+    #[param(
+        id = 174,
+        name = "Reverb Feedback",
+        range = "linear(0.8, 1)",
+        default = 0.9
+    )]
     pub reverb_feedback: FloatParam,
 }
 
@@ -789,12 +866,12 @@ impl PluginLogic for Helmira {
         vec![BusLayout::output_only(ChannelConfig::Stereo)]
     }
 
-    fn init(_: &Self::Params, sample_rate: f64) -> Self::DspState {
-        voice::DspState::new(sample_rate)
+    fn init(params: &Self::Params, sample_rate: f64) -> Self::DspState {
+        voice::DspState::new_with_params(sample_rate, params)
     }
 
-    fn reset(state: &mut Self::DspState, _: &Self::Params, config: &AudioConfig) {
-        state.reset(config.sample_rate);
+    fn reset(state: &mut Self::DspState, params: &Self::Params, config: &AudioConfig) {
+        state.reset_with_params(config.sample_rate, params);
     }
 
     fn process(
@@ -1201,8 +1278,14 @@ mod tests {
             assert_eq!(info.range.min(), min, "min for {id}");
             assert_eq!(info.range.max(), max, "max for {id}");
         }
-        assert_eq!(infos.iter().find(|info| info.id == 147).unwrap().unit, ParamUnit::Db);
-        assert_eq!(infos.iter().find(|info| info.id == 163).unwrap().unit, ParamUnit::Db);
+        assert_eq!(
+            infos.iter().find(|info| info.id == 147).unwrap().unit,
+            ParamUnit::Db
+        );
+        assert_eq!(
+            infos.iter().find(|info| info.id == 163).unwrap().unit,
+            ParamUnit::Db
+        );
     }
 
     fn render_filter_case(params: &HelmiraParams) -> Vec<f32> {
@@ -1280,10 +1363,12 @@ mod tests {
     fn filter_style_24db_differs_from_12db() {
         let twelve = render_filter_style(0.0, 0.0, 0.0);
         let twenty_four = render_filter_style(1.0, 0.0, 0.0);
-        assert!(twelve
-            .iter()
-            .zip(twenty_four)
-            .any(|(a, b)| (a - b).abs() > 1e-6));
+        assert!(
+            twelve
+                .iter()
+                .zip(twenty_four)
+                .any(|(a, b)| (a - b).abs() > 1e-6)
+        );
     }
 
     #[test]
@@ -1295,14 +1380,18 @@ mod tests {
             assert!(samples.iter().all(|sample| sample.is_finite()));
             assert!(samples.iter().any(|sample| sample.abs() > 1e-6));
         }
-        assert!(modes[0]
-            .iter()
-            .zip(&modes[1])
-            .any(|(a, b)| (a - b).abs() > 1e-6));
-        assert!(modes[1]
-            .iter()
-            .zip(&modes[2])
-            .any(|(a, b)| (a - b).abs() > 1e-6));
+        assert!(
+            modes[0]
+                .iter()
+                .zip(&modes[1])
+                .any(|(a, b)| (a - b).abs() > 1e-6)
+        );
+        assert!(
+            modes[1]
+                .iter()
+                .zip(&modes[2])
+                .any(|(a, b)| (a - b).abs() > 1e-6)
+        );
     }
 
     fn render_stutter_case(on: f64) -> Vec<f32> {
@@ -1371,7 +1460,12 @@ mod tests {
     fn distortion_off_dry() {
         let first = render_distortion_case(0.0, 0.0, 0.0, 1.0);
         let second = render_distortion_case(0.0, 2.0, 30.0, 0.0);
-        assert!(first.iter().zip(second).all(|(a, b)| a.to_bits() == b.to_bits()));
+        assert!(
+            first
+                .iter()
+                .zip(second)
+                .all(|(a, b)| a.to_bits() == b.to_bits())
+        );
     }
 
     #[test]
@@ -1404,7 +1498,11 @@ mod tests {
     fn delay_off_dry() {
         let off = render_delay_case(0.0, 0.4, 0.5);
         let bypass = render_delay_case(0.0, -1.0, 1.0);
-        assert!(off.iter().zip(bypass).all(|(a, b)| a.to_bits() == b.to_bits()));
+        assert!(
+            off.iter()
+                .zip(bypass)
+                .all(|(a, b)| a.to_bits() == b.to_bits())
+        );
     }
 
     #[test]
@@ -1420,11 +1518,48 @@ mod tests {
         assert!(output.iter().all(|sample| sample.is_finite()));
     }
 
+    fn render_reverb_case(on: f64, damping: f64, mix: f64, feedback: f64) -> Vec<f32> {
+        let params = HelmiraParams::default();
+        params.set_plain(142, 0.0);
+        params.set_plain(150, 0.0);
+        params.set_plain(158, 0.0);
+        params.set_plain(161, 0.0);
+        params.set_plain(165, 0.0);
+        params.set_plain(171, on);
+        params.set_plain(172, damping);
+        params.set_plain(173, mix);
+        params.set_plain(174, feedback);
+        render_filter_case(&params)
+    }
+
+    #[test]
+    fn reverb_off_dry() {
+        let off = render_reverb_case(0.0, 0.0, 0.0, 0.8);
+        let bypass = render_reverb_case(0.0, 1.0, 1.0, 1.0);
+        assert!(
+            off.iter()
+                .zip(bypass)
+                .all(|(a, b)| a.to_bits() == b.to_bits())
+        );
+    }
+
+    #[test]
+    fn reverb_on_changes_output() {
+        let dry = render_reverb_case(0.0, 0.5, 0.5, 0.9);
+        let wet = render_reverb_case(1.0, 0.5, 1.0, 0.95);
+        assert!(dry.iter().zip(wet).any(|(a, b)| (a - b).abs() > 1e-6));
+    }
+
     #[test]
     fn stutter_off_matches_bypass() {
         let bypass = render_stutter_case(0.0);
         let off = render_stutter_case(0.0);
-        assert!(bypass.iter().zip(off).all(|(a, b)| a.to_bits() == b.to_bits()));
+        assert!(
+            bypass
+                .iter()
+                .zip(off)
+                .all(|(a, b)| a.to_bits() == b.to_bits())
+        );
     }
 
     #[test]
