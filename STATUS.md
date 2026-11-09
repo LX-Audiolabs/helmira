@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-09** (M4.5 DSP leftovers on `main`)
+Last update: **2026-11-09** (M5a UI + CLAP core on `feat/m5a-ui-clap`)
 
 ## Mission (short)
 
@@ -46,8 +46,9 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | **M4.5a** | **Per-oscillator unison stereo spread: IDs 175–176** | local merge M4.5 |
 | **M4.5b** | **Velocity source 9 + bipolar velocity tracking: ID 177** | local merge M4.5 |
 | **M4.5c** | **Product-local mono arpeggiator: IDs 178–184** | local merge M4.5 |
+| **M5a** | **VCO→VCF→ADSR controls; per-note ParamMod; tuning/tail; Init + Basic Saw** | `feat/m5a-ui-clap` |
 
-**Milestones 2–4 + M4.5 complete on `main`.**
+**Milestones 2–4 + M4.5 complete on `main`; M5a complete on `feat/m5a-ui-clap`.**
 
 **CLAP IDs on `main`:** **1–184**, next free = **185**.
 ID 1 = master. `sub_shuffle` no ID. `fil_env_depth` drives filter cutoff.
@@ -61,12 +62,23 @@ ID 1 = master. `sub_shuffle` no ID. `fil_env_depth` drives filter cutoff.
 osc1/2/sub/noise vol, 7 cross (×0.5), 8 feedback, 9–10 osc transpose (×48),
 11–12 osc tune. Route `dst` max **12**.
 
+## M5a (current feature branch)
+
+- No new CLAP IDs; IDs **1–184** unchanged, next free **185**.
+- Per-note ParamMod targets IDs **1, 7, 11, 143, 144, 147**: master/amp, pitch,
+  cutoff, resonance, filter drive. `supports_tuning=true`; tail is zero with FX
+  off and `u32::MAX` when cached delay or reverb is enabled.
+- Editor exposes VCO, mixer, VCF, Amp ADSR, and Filter ADSR controls. No FX or
+  arpeggiator UI.
+- AURA factory presets: Init and Basic Saw. Default AURA state encode/decode
+  roundtrip covered by a unit test.
+
 ## Next
 
 | Slice | What | IDs | Notes |
 | ---: | --- | ---: | --- |
-| **M5a** | VCO→VCF→ADSR UI + per-note ParamMod + tuning/tail + factory | (no new IDs) | plan ready |
-| later | M5b FX/Arp/Step UI; Helm preset import; portamento | | |
+| **M5b** | FX/Arp/Step UI; Helm preset import; portamento | | |
+| later | Remaining CLAP checklist polish | | |
 
 **Path (live):** per-osc spread → voice filter→stutter→formant→velocity/amp; bus dist→delay→DC→reverb→out. Mono arp feeds voice notes.
 Next free ID **185**.
