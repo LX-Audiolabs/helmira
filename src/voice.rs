@@ -54,6 +54,7 @@ const SRC_MONO_LFO_2: u16 = 5;
 const SRC_RANDOM: u16 = 6;
 const SRC_SMOOTH_RANDOM: u16 = 7;
 const SRC_STEP_SEQ: u16 = 8;
+const SRC_VELOCITY: u16 = 9;
 const DST_PITCH: u16 = 0;
 const DST_AMP: u16 = 1;
 const DST_FIL_CUTOFF: u16 = 2;
@@ -456,7 +457,7 @@ fn rebuild_user_routes(params: &HelmiraParams, routes: &mut ModRouteTable<64>) {
         }
         let src = src.round();
         let dst = dst.round();
-        if !src.is_finite() || !(0.0..=8.0).contains(&src) {
+        if !src.is_finite() || !(0.0..=9.0).contains(&src) {
             continue;
         }
         if !dst.is_finite() || !(0.0..=12.0).contains(&dst) {
@@ -472,6 +473,7 @@ fn rebuild_user_routes(params: &HelmiraParams, routes: &mut ModRouteTable<64>) {
             6.0 => 6,
             7.0 => 7,
             8.0 => 8,
+            9.0 => 9,
             _ => continue,
         };
         let dst = match dst {
@@ -691,6 +693,7 @@ struct Voice {
     pan: f32,
     tuning: f32,
     pressure: f32,
+    velocity: f32,
 }
 
 impl Voice {
@@ -729,6 +732,7 @@ impl Voice {
             pan: 0.0,
             tuning: 0.0,
             pressure: 1.0,
+            velocity: 0.0,
         }
     }
 
@@ -763,6 +767,32 @@ fn next_xmod(lookup_phase: f32, amount: f32) -> f32 {
 fn osc_gain(stored: f32) -> f32 {
     let x = stored.clamp(0.0, 1.0);
     x * x
+}
+
+fn velocity_amp_mul(velocity: f32, track: f32) -> f32 {
+    let velocity = if velocity.is_finite() {
+        velocity.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let track = if track.is_finite() {
+        track.clamp(-1.0, 1.0)
+    } else {
+        0.0
+    };
+    if track >= 0.0 {
+        1.0 + (velocity - 1.0) * track
+    } else {
+        1.0 - velocity * -track
+    }
+}
+
+fn sanitize_velocity(velocity: f32) -> f32 {
+    if velocity.is_finite() {
+        velocity.clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
 }
 
 fn set_routed_frequency(osc: &mut Oscillator, frequency: f32, sample_rate: f32) -> bool {
@@ -1339,7 +1369,14 @@ fn apply_unison_extras(
     }
 }
 
-fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id: i32, key: i16) {
+fn start_note(
+    state: &mut DspState,
+    params: &HelmiraParams,
+    slot: usize,
+    note_id: i32,
+    key: i16,
+    velocity: f32,
+) {
     if retrigger_mode(params.mono_lfo_1_retrigger.value()) == 1 {
         state.mono_lfo_1.reset_phase();
     }
@@ -1358,6 +1395,7 @@ fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id
     voice.reset_expressions();
     voice.note_id = note_id;
     voice.key = key;
+    voice.velocity = sanitize_velocity(velocity);
     voice.assigned = true;
     voice.gated = true;
     apply_voice_wave(voice, params, state.sr);
@@ -1399,7 +1437,7 @@ fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id
 
 fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
     match ev.kind {
-        NoteEventKind::On { .. } => {
+        NoteEventKind::On { velocity } => {
             let slot = alloc_slot(state, &ev);
             let old = &state.voices[slot];
             if old.assigned && old.note_id != ev.note_id {
@@ -1407,7 +1445,9 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                     .pending_ends
                     .push(NoteEvent::end(ev.sample_offset, old.note_id, old.key));
             }
-            start_note(state, params, slot, ev.note_id, ev.key);
+            #[allow(clippy::cast_possible_truncation)]
+            let velocity = velocity as f32;
+            start_note(state, params, slot, ev.note_id, ev.key, velocity);
         }
         NoteEventKind::Off { .. } => {
             for voice in &mut state.voices {
@@ -1781,7 +1821,7 @@ impl DspState {
                 );
                 let poly_lfo =
                     voice.poly_lfo.next_value() * finite_lfo_amp(params.poly_lfo_amplitude.value());
-                let mut src = [0.0_f32; 9];
+                let mut src = [0.0_f32; 10];
                 let mut dst = [0.0_f32; 13];
                 src[usize::from(SRC_AMP_ENV)] = voice.env.next_value();
                 src[usize::from(SRC_MOD_ENV)] = voice.mod_env.next_value();
@@ -1792,6 +1832,7 @@ impl DspState {
                 src[usize::from(SRC_RANDOM)] = voice.note_random;
                 src[usize::from(SRC_SMOOTH_RANDOM)] = smooth_random;
                 src[usize::from(SRC_STEP_SEQ)] = step_seq;
+                src[usize::from(SRC_VELOCITY)] = voice.velocity;
                 routes.accumulate(&src, &mut dst);
 
                 let pitch = finite_mod(dst[usize::from(DST_PITCH)]);
@@ -2018,6 +2059,7 @@ impl DspState {
                     * master
                     * voice.volume.clamp(0.0, 4.0)
                     * voice.pressure.clamp(0.0, 1.0)
+                    * velocity_amp_mul(voice.velocity, params.velocity_track.value())
                     * (1.0 + finite_mod(dst[usize::from(DST_AMP)])).max(0.0);
                 let left_g = if voice.pan <= 0.0 {
                     1.0
@@ -2200,7 +2242,7 @@ mod envelope_tests {
         params.set_plain(34, 0.5);
 
         let mut state = DspState::new(48_000.0);
-        start_note(&mut state, &params, 0, 1, 69);
+        start_note(&mut state, &params, 0, 1, 69, 1.0);
         let mut left = [0.0; 1];
         let mut right = [0.0; 1];
         let mut outputs = [&mut left[..], &mut right[..]];
@@ -2230,7 +2272,7 @@ mod poly_lfo_tests {
         let params = HelmiraParams::default();
         params.set_plain(38, 5.0);
         let mut state = DspState::new(48_000.0);
-        start_note(&mut state, &params, 0, 1, 69);
+        start_note(&mut state, &params, 0, 1, 69, 1.0);
         assert_eq!(state.voices[0].poly_lfo.phase(), 0.0);
 
         let mut left = [0.0; 64];
@@ -2249,7 +2291,7 @@ mod poly_lfo_tests {
         );
         assert!(state.voices[0].poly_lfo.phase() > 0.0);
 
-        start_note(&mut state, &params, 0, 2, 69);
+        start_note(&mut state, &params, 0, 2, 69, 1.0);
         assert_eq!(state.voices[0].poly_lfo.phase(), 0.0);
     }
 
@@ -2273,7 +2315,7 @@ mod poly_lfo_tests {
             params.set_plain(56, 1.0);
         }
         let mut state = DspState::new(48_000.0);
-        start_note(&mut state, &params, 0, 1, 69);
+        start_note(&mut state, &params, 0, 1, 69, 1.0);
         let mut left = [0.0; 128];
         let mut right = [0.0; 128];
         let mut outputs = [&mut left[..], &mut right[..]];
@@ -2327,7 +2369,7 @@ mod poly_lfo_tests {
         params.set_plain(56, 1.0);
 
         let mut routed = DspState::new(48_000.0);
-        start_note(&mut routed, &params, 0, 1, 69);
+        start_note(&mut routed, &params, 0, 1, 69, 1.0);
         let mut left = [0.0; 32];
         let mut right = [0.0; 32];
         let mut outputs = [&mut left[..], &mut right[..]];
@@ -2350,7 +2392,7 @@ mod poly_lfo_tests {
         dry_params.set_plain(38, 1.0);
         dry_params.set_plain(39, 2.0);
         let mut dry = DspState::new(48_000.0);
-        start_note(&mut dry, &dry_params, 0, 1, 69);
+        start_note(&mut dry, &dry_params, 0, 1, 69, 1.0);
         let mut dry_left = [0.0; 32];
         let mut dry_right = [0.0; 32];
         let mut dry_outputs = [&mut dry_left[..], &mut dry_right[..]];
@@ -2380,14 +2422,14 @@ mod poly_lfo_tests {
         params.set_plain(39, 2.0); // square LFO
 
         let mut dry = DspState::new(48_000.0);
-        start_note(&mut dry, &params, 0, 1, 69);
+        start_note(&mut dry, &params, 0, 1, 69, 1.0);
         let base_hz = dry.voices[0].osc1.frequency();
 
         params.set_plain(54, f64::from(SRC_POLY_LFO));
         params.set_plain(55, f64::from(DST_PITCH));
         params.set_plain(56, 1.0);
         let mut routed = DspState::new(48_000.0);
-        start_note(&mut routed, &params, 0, 1, 69);
+        start_note(&mut routed, &params, 0, 1, 69, 1.0);
 
         let mut left = [0.0; 1];
         let mut right = [0.0; 1];
@@ -2421,12 +2463,12 @@ mod random_source_tests {
     fn trigger_random_is_stable_within_note_and_changes_on_retrigger() {
         let params = HelmiraParams::default();
         let mut state = DspState::new(48_000.0);
-        start_note(&mut state, &params, 0, 1, 69);
+        start_note(&mut state, &params, 0, 1, 69, 1.0);
         let first = state.voices[0].note_random;
         assert!(first.is_finite() && (-1.0..=1.0).contains(&first));
         assert_eq!(state.voices[0].note_random, first);
 
-        start_note(&mut state, &params, 0, 2, 69);
+        start_note(&mut state, &params, 0, 2, 69, 1.0);
         assert_ne!(state.voices[0].note_random, first);
     }
 
@@ -2444,8 +2486,8 @@ mod random_source_tests {
         params.set_plain(56, 1.0);
 
         let mut state = DspState::new(48_000.0);
-        start_note(&mut state, &params, 0, 1, 60);
-        start_note(&mut state, &params, 1, 2, 64);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        start_note(&mut state, &params, 1, 2, 64, 1.0);
         let mut left = [0.0; 128];
         let mut right = [0.0; 128];
         let mut outputs = [&mut left[..], &mut right[..]];
@@ -2486,7 +2528,7 @@ mod destination_tests {
 
     fn render(params: &HelmiraParams, samples: usize) -> (Vec<f32>, DspState) {
         let mut state = DspState::new(48_000.0);
-        start_note(&mut state, params, 0, 1, 69);
+        start_note(&mut state, params, 0, 1, 69, 1.0);
         let mut left = vec![0.0; samples];
         let mut right = vec![0.0; samples];
         let mut outputs = [&mut left[..], &mut right[..]];
@@ -2595,8 +2637,8 @@ mod step_seq_tests {
         changed.set_plain(111, -1.0);
         let mut a = DspState::new(48_000.0);
         let mut b = DspState::new(48_000.0);
-        start_note(&mut a, &baseline, 0, 1, 69);
-        start_note(&mut b, &changed, 0, 1, 69);
+        start_note(&mut a, &baseline, 0, 1, 69, 1.0);
+        start_note(&mut b, &changed, 0, 1, 69, 1.0);
         let a = render(&baseline, &mut a, 128, free_clock());
         let b = render(&changed, &mut b, 128, free_clock());
         assert!(a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits()));
@@ -2614,8 +2656,8 @@ mod step_seq_tests {
         routed_params.set_plain(56, 1.0);
         let mut dry = DspState::new(48_000.0);
         let mut routed = DspState::new(48_000.0);
-        start_note(&mut dry, &dry_params, 0, 1, 69);
-        start_note(&mut routed, &routed_params, 0, 1, 69);
+        start_note(&mut dry, &dry_params, 0, 1, 69, 1.0);
+        start_note(&mut routed, &routed_params, 0, 1, 69, 1.0);
         let dry = render(&dry_params, &mut dry, 64, free_clock());
         let wet = render(&routed_params, &mut routed, 64, free_clock());
         assert!(dry.iter().any(|sample| sample.abs() > 1e-6));
@@ -2629,8 +2671,8 @@ mod step_seq_tests {
         params.set_plain(104, 4.0);
         params.set_plain(105, 10.0);
         let mut state = DspState::new(48_000.0);
-        start_note(&mut state, &params, 0, 1, 60);
-        start_note(&mut state, &params, 1, 2, 64);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        start_note(&mut state, &params, 1, 2, 64, 1.0);
         let _ = render(&params, &mut state, 4_801, free_clock());
         assert_eq!(state.step_index, 1, "offset {}", state.step_offset);
         assert!(state.step_offset < 0.001 || state.step_offset > 0.999);
@@ -2642,7 +2684,7 @@ mod step_seq_tests {
         params.set_plain(104, 1.0);
         params.set_plain(105, 20.0);
         let mut state = DspState::new(48_000.0);
-        start_note(&mut state, &params, 0, 1, 60);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
         let _ = render(&params, &mut state, 24_000, free_clock());
         assert_eq!(state.step_index, 0);
     }
@@ -2653,12 +2695,12 @@ mod step_seq_tests {
         params.set_plain(105, 10.0);
         params.set_plain(110, -0.5);
         let mut state = DspState::new(48_000.0);
-        start_note(&mut state, &params, 0, 1, 60);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
         let _ = render(&params, &mut state, 4_801, free_clock());
         assert_eq!(state.step_index, 1);
 
         params.set_plain(108, 1.0);
-        start_note(&mut state, &params, 0, 2, 64);
+        start_note(&mut state, &params, 0, 2, 64, 1.0);
         assert_eq!(state.step_index, 0);
         assert_eq!(state.step_offset, 0.0);
         assert_eq!(state.step_smooth_y, -0.5);
@@ -2670,7 +2712,7 @@ mod step_seq_tests {
         params.set_plain(108, 2.0);
         params.set_plain(105, 10.0);
         let mut state = DspState::new(48_000.0);
-        start_note(&mut state, &params, 0, 1, 60);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
         let _ = render(&params, &mut state, 4_801, free_clock());
         assert_eq!(state.step_index, 1);
     }
@@ -2682,7 +2724,7 @@ mod step_seq_tests {
         params.set_plain(106, 1.0);
         params.set_plain(107, 7.0);
         let mut state = DspState::new(48_000.0);
-        start_note(&mut state, &params, 0, 1, 60);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
         let _ = render(
             &params,
             &mut state,
@@ -2703,7 +2745,7 @@ mod step_seq_tests {
         params.set_plain(109, 0.1);
         params.set_plain(110, 1.0);
         let mut state = DspState::new(48_000.0);
-        start_note(&mut state, &params, 0, 1, 60);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
         let _ = render(&params, &mut state, 4_800, free_clock());
         assert!((state.step_smooth_y - 0.5).abs() < 1e-3);
     }
@@ -2731,7 +2773,7 @@ mod step_seq_tests {
         params.set_plain(106, 1.0);
         params.set_plain(107, 7.0);
         let mut state = DspState::new(48_000.0);
-        start_note(&mut state, &params, 0, 1, 60);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
         let _ = render(&params, &mut state, 24_100, free_clock());
         assert_eq!(state.step_index, 1, "offset {}", state.step_offset);
         assert!((helm_lfo_hz(4.0, 1.0, 7.0, FALLBACK_BPM) - 2.0).abs() < 1e-6);
@@ -2788,7 +2830,7 @@ mod mono_lfo_tempo_tests {
     fn mono_lfo_empty_routes_keep_dry_mix() {
         fn render_variant(params: &HelmiraParams) -> Vec<f32> {
             let mut state = DspState::new(48_000.0);
-            start_note(&mut state, params, 0, 1, 69);
+            start_note(&mut state, params, 0, 1, 69, 1.0);
             render(params, &mut state, 128)
         }
 
@@ -2812,8 +2854,8 @@ mod mono_lfo_tempo_tests {
         let dry_params = routed_params();
         let mut dry = DspState::new(48_000.0);
         let mut routed = DspState::new(48_000.0);
-        start_note(&mut dry, &dry_params, 0, 1, 69);
-        start_note(&mut routed, &params, 0, 1, 69);
+        start_note(&mut dry, &dry_params, 0, 1, 69, 1.0);
+        start_note(&mut routed, &params, 0, 1, 69, 1.0);
         let dry = render(&dry_params, &mut dry, 8);
         let wet = render(&params, &mut routed, 8);
         assert!(dry.iter().any(|sample| sample.abs() > 1e-6));
@@ -2844,10 +2886,10 @@ mod mono_lfo_tempo_tests {
         let params = routed_params();
         params.set_plain(47, 1.0);
         let mut state = DspState::new(48_000.0);
-        start_note(&mut state, &params, 0, 1, 69);
+        start_note(&mut state, &params, 0, 1, 69, 1.0);
         let _ = render(&params, &mut state, 128);
         assert!(state.mono_lfo_1.phase() > 0.0);
-        start_note(&mut state, &params, 0, 2, 69);
+        start_note(&mut state, &params, 0, 2, 69, 1.0);
         assert_eq!(state.mono_lfo_1.phase(), 0.0);
     }
 
@@ -2857,7 +2899,7 @@ mod mono_lfo_tempo_tests {
         params.set_plain(40, 1.0);
         params.set_plain(41, 7.0);
         let mut state = DspState::new(48_000.0);
-        start_note(&mut state, &params, 0, 1, 69);
+        start_note(&mut state, &params, 0, 1, 69, 1.0);
         let _ = render(&params, &mut state, 1);
         assert!((state.voices[0].poly_lfo.phase() - 2.0 / 48_000.0).abs() < 1e-8);
     }
@@ -2881,8 +2923,8 @@ mod mono_lfo_tempo_tests {
         params.set_plain(43, 1.0);
         params.set_plain(47, 0.0);
         let mut state = DspState::new(48_000.0);
-        start_note(&mut state, &params, 0, 1, 60);
-        start_note(&mut state, &params, 1, 2, 64);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        start_note(&mut state, &params, 1, 2, 64, 1.0);
         let _ = render(&params, &mut state, 64);
         assert!((state.mono_lfo_1.phase() - 64.0 / 48_000.0).abs() < 1e-7);
     }
@@ -3095,5 +3137,23 @@ mod dc_blocker_tests {
             output = dc.process(1.0);
         }
         assert!(output.abs() < 1e-5);
+    }
+}
+
+#[cfg(test)]
+mod velocity_route_tests {
+    use super::*;
+
+    #[test]
+    fn user_routes_accept_src_velocity() {
+        let params = HelmiraParams::default();
+        params.set_plain(54, 9.0);
+        params.set_plain(55, f64::from(DST_AMP));
+        params.set_plain(56, 1.0);
+        let mut routes = ModRouteTable::new();
+
+        rebuild_user_routes(&params, &mut routes);
+
+        assert_eq!(routes.len(), 1);
     }
 }

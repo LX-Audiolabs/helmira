@@ -1355,6 +1355,51 @@ mod tests {
         }
     }
 
+    fn render_velocity_case(velocity: f64, track: f64, route: bool) -> Vec<f32> {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(6, 1.0);
+        params.set_plain(9, 4.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(14, 0.0);
+        params.set_plain(17, 0.0);
+        params.set_plain(177, track);
+        if route {
+            params.set_plain(54, 9.0);
+            params.set_plain(55, 1.0);
+            params.set_plain(56, 1.0);
+        }
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 69, velocity));
+        render_block(&mut state, &params, notes, 1024, 48_000.0).0
+    }
+
+    fn signal_energy(samples: &[f32]) -> f32 {
+        samples.iter().map(|sample| sample * sample).sum()
+    }
+
+    #[test]
+    fn velocity_track_zero_matches_full_velocity_independent_level() {
+        let quiet = render_velocity_case(0.2, 0.0, false);
+        let full = render_velocity_case(1.0, 0.0, false);
+        assert!((signal_energy(&quiet) - signal_energy(&full)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn velocity_track_one_scales_with_note_velocity() {
+        let quiet = render_velocity_case(0.25, 1.0, false);
+        let full = render_velocity_case(1.0, 1.0, false);
+        assert!(signal_energy(&quiet) < signal_energy(&full) * 0.1);
+    }
+
+    #[test]
+    fn velocity_as_route_source_changes_level() {
+        let quiet = render_velocity_case(0.0, 0.0, true);
+        let full = render_velocity_case(1.0, 0.0, true);
+        assert!((signal_energy(&quiet) - signal_energy(&full)).abs() > 1e-4);
+    }
+
     fn render_filter_case(params: &HelmiraParams) -> Vec<f32> {
         instant_amp(params);
         params.set_plain(6, 1.0);
