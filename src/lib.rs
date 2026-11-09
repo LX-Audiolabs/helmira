@@ -1,8 +1,9 @@
 //! Helmira CLAP instrument. Osc1/2 with Helm-style unison, sub, white noise,
 //! oscillator feedback, envelopes, per-voice poly LFO, and two global mono
-//! LFOs. Nine modulation sources feed sixteen host-automatable routes; empty
+//! LFOs. Ten modulation sources feed sixteen host-automatable routes; empty
 //! route amounts preserve the dry mix. Per-voice SVF filter, stutter, formant,
-//! and distortion→delay→DC→reverb bus are live.
+//! distortion→delay→DC→reverb bus, unison spread, velocity tracking, and a
+//! product-local mono arpeggiator are live.
 //! Not Helm-identical.
 
 use std::sync::Arc;
@@ -404,7 +405,7 @@ pub struct HelmiraParams {
         default = 2.0
     )]
     pub mono_lfo_2_retrigger: FloatParam,
-    #[param(id = 54, name = "Route 1 Src", range = "linear(0, 8)", default = 0.0)]
+    #[param(id = 54, name = "Route 1 Src", range = "linear(0, 9)", default = 0.0)]
     pub route_1_src: FloatParam,
     #[param(id = 55, name = "Route 1 Dst", range = "linear(0, 12)", default = 0.0)]
     pub route_1_dst: FloatParam,
@@ -415,7 +416,7 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_1_amount: FloatParam,
-    #[param(id = 57, name = "Route 2 Src", range = "linear(0, 8)", default = 0.0)]
+    #[param(id = 57, name = "Route 2 Src", range = "linear(0, 9)", default = 0.0)]
     pub route_2_src: FloatParam,
     #[param(id = 58, name = "Route 2 Dst", range = "linear(0, 12)", default = 0.0)]
     pub route_2_dst: FloatParam,
@@ -426,7 +427,7 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_2_amount: FloatParam,
-    #[param(id = 60, name = "Route 3 Src", range = "linear(0, 8)", default = 0.0)]
+    #[param(id = 60, name = "Route 3 Src", range = "linear(0, 9)", default = 0.0)]
     pub route_3_src: FloatParam,
     #[param(id = 61, name = "Route 3 Dst", range = "linear(0, 12)", default = 0.0)]
     pub route_3_dst: FloatParam,
@@ -437,7 +438,7 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_3_amount: FloatParam,
-    #[param(id = 63, name = "Route 4 Src", range = "linear(0, 8)", default = 0.0)]
+    #[param(id = 63, name = "Route 4 Src", range = "linear(0, 9)", default = 0.0)]
     pub route_4_src: FloatParam,
     #[param(id = 64, name = "Route 4 Dst", range = "linear(0, 12)", default = 0.0)]
     pub route_4_dst: FloatParam,
@@ -448,7 +449,7 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_4_amount: FloatParam,
-    #[param(id = 66, name = "Route 5 Src", range = "linear(0, 8)", default = 0.0)]
+    #[param(id = 66, name = "Route 5 Src", range = "linear(0, 9)", default = 0.0)]
     pub route_5_src: FloatParam,
     #[param(id = 67, name = "Route 5 Dst", range = "linear(0, 12)", default = 0.0)]
     pub route_5_dst: FloatParam,
@@ -459,7 +460,7 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_5_amount: FloatParam,
-    #[param(id = 69, name = "Route 6 Src", range = "linear(0, 8)", default = 0.0)]
+    #[param(id = 69, name = "Route 6 Src", range = "linear(0, 9)", default = 0.0)]
     pub route_6_src: FloatParam,
     #[param(id = 70, name = "Route 6 Dst", range = "linear(0, 12)", default = 0.0)]
     pub route_6_dst: FloatParam,
@@ -470,7 +471,7 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_6_amount: FloatParam,
-    #[param(id = 72, name = "Route 7 Src", range = "linear(0, 8)", default = 0.0)]
+    #[param(id = 72, name = "Route 7 Src", range = "linear(0, 9)", default = 0.0)]
     pub route_7_src: FloatParam,
     #[param(id = 73, name = "Route 7 Dst", range = "linear(0, 12)", default = 0.0)]
     pub route_7_dst: FloatParam,
@@ -481,7 +482,7 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_7_amount: FloatParam,
-    #[param(id = 75, name = "Route 8 Src", range = "linear(0, 8)", default = 0.0)]
+    #[param(id = 75, name = "Route 8 Src", range = "linear(0, 9)", default = 0.0)]
     pub route_8_src: FloatParam,
     #[param(id = 76, name = "Route 8 Dst", range = "linear(0, 12)", default = 0.0)]
     pub route_8_dst: FloatParam,
@@ -492,7 +493,7 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_8_amount: FloatParam,
-    #[param(id = 78, name = "Route 9 Src", range = "linear(0, 8)", default = 0.0)]
+    #[param(id = 78, name = "Route 9 Src", range = "linear(0, 9)", default = 0.0)]
     pub route_9_src: FloatParam,
     #[param(id = 79, name = "Route 9 Dst", range = "linear(0, 12)", default = 0.0)]
     pub route_9_dst: FloatParam,
@@ -503,7 +504,7 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_9_amount: FloatParam,
-    #[param(id = 81, name = "Route 10 Src", range = "linear(0, 8)", default = 0.0)]
+    #[param(id = 81, name = "Route 10 Src", range = "linear(0, 9)", default = 0.0)]
     pub route_10_src: FloatParam,
     #[param(id = 82, name = "Route 10 Dst", range = "linear(0, 12)", default = 0.0)]
     pub route_10_dst: FloatParam,
@@ -514,7 +515,7 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_10_amount: FloatParam,
-    #[param(id = 84, name = "Route 11 Src", range = "linear(0, 8)", default = 0.0)]
+    #[param(id = 84, name = "Route 11 Src", range = "linear(0, 9)", default = 0.0)]
     pub route_11_src: FloatParam,
     #[param(id = 85, name = "Route 11 Dst", range = "linear(0, 12)", default = 0.0)]
     pub route_11_dst: FloatParam,
@@ -525,7 +526,7 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_11_amount: FloatParam,
-    #[param(id = 87, name = "Route 12 Src", range = "linear(0, 8)", default = 0.0)]
+    #[param(id = 87, name = "Route 12 Src", range = "linear(0, 9)", default = 0.0)]
     pub route_12_src: FloatParam,
     #[param(id = 88, name = "Route 12 Dst", range = "linear(0, 12)", default = 0.0)]
     pub route_12_dst: FloatParam,
@@ -536,7 +537,7 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_12_amount: FloatParam,
-    #[param(id = 90, name = "Route 13 Src", range = "linear(0, 8)", default = 0.0)]
+    #[param(id = 90, name = "Route 13 Src", range = "linear(0, 9)", default = 0.0)]
     pub route_13_src: FloatParam,
     #[param(id = 91, name = "Route 13 Dst", range = "linear(0, 12)", default = 0.0)]
     pub route_13_dst: FloatParam,
@@ -547,7 +548,7 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_13_amount: FloatParam,
-    #[param(id = 93, name = "Route 14 Src", range = "linear(0, 8)", default = 0.0)]
+    #[param(id = 93, name = "Route 14 Src", range = "linear(0, 9)", default = 0.0)]
     pub route_14_src: FloatParam,
     #[param(id = 94, name = "Route 14 Dst", range = "linear(0, 12)", default = 0.0)]
     pub route_14_dst: FloatParam,
@@ -558,7 +559,7 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_14_amount: FloatParam,
-    #[param(id = 96, name = "Route 15 Src", range = "linear(0, 8)", default = 0.0)]
+    #[param(id = 96, name = "Route 15 Src", range = "linear(0, 9)", default = 0.0)]
     pub route_15_src: FloatParam,
     #[param(id = 97, name = "Route 15 Dst", range = "linear(0, 12)", default = 0.0)]
     pub route_15_dst: FloatParam,
@@ -569,7 +570,7 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_15_amount: FloatParam,
-    #[param(id = 99, name = "Route 16 Src", range = "linear(0, 8)", default = 0.0)]
+    #[param(id = 99, name = "Route 16 Src", range = "linear(0, 9)", default = 0.0)]
     pub route_16_src: FloatParam,
     #[param(
         id = 100,
@@ -838,6 +839,47 @@ pub struct HelmiraParams {
         default = 0.9
     )]
     pub reverb_feedback: FloatParam,
+
+    #[param(
+        id = 175,
+        name = "Osc 1 Uni Spread",
+        range = "linear(0, 1)",
+        default = 0.0
+    )]
+    pub osc_1_unison_spread: FloatParam,
+    #[param(
+        id = 176,
+        name = "Osc 2 Uni Spread",
+        range = "linear(0, 1)",
+        default = 0.0
+    )]
+    pub osc_2_unison_spread: FloatParam,
+    #[param(
+        id = 177,
+        name = "Velocity Track",
+        range = "linear(-1, 1)",
+        default = 0.0
+    )]
+    pub velocity_track: FloatParam,
+    #[param(id = 178, name = "Arp On", range = "linear(0, 1)", default = 0.0)]
+    pub arp_on: FloatParam,
+    #[param(
+        id = 179,
+        name = "Arp Frequency",
+        range = "linear(-1, 4)",
+        default = 2.0
+    )]
+    pub arp_frequency: FloatParam,
+    #[param(id = 180, name = "Arp Sync", range = "linear(0, 3)", default = 1.0)]
+    pub arp_sync: FloatParam,
+    #[param(id = 181, name = "Arp Tempo", range = "linear(0, 11)", default = 9.0)]
+    pub arp_tempo: FloatParam,
+    #[param(id = 182, name = "Arp Gate", range = "linear(0, 1)", default = 0.5)]
+    pub arp_gate: FloatParam,
+    #[param(id = 183, name = "Arp Octaves", range = "linear(1, 4)", default = 1.0)]
+    pub arp_octaves: FloatParam,
+    #[param(id = 184, name = "Arp Pattern", range = "linear(0, 4)", default = 0.0)]
+    pub arp_pattern: FloatParam,
 }
 
 pub struct Helmira;
@@ -1140,7 +1182,7 @@ mod tests {
             assert_eq!(params.get_plain(dst), Some(0.0));
             assert_eq!(params.get_plain(amount), Some(0.0));
             assert_eq!(info(src).range.min(), 0.0);
-            assert_eq!(info(src).range.max(), 8.0);
+            assert_eq!(info(src).range.max(), 9.0);
             assert_eq!(info(dst).range.min(), 0.0);
             assert_eq!(info(dst).range.max(), 12.0);
             assert_eq!(info(amount).range.min(), -1.0);
@@ -1172,7 +1214,7 @@ mod tests {
         let info = |id: u32| *infos.iter().find(|info| info.id == id).unwrap();
         for slot in 0..16 {
             let src = 54 + slot * 3;
-            assert_eq!(info(src).range.max(), 8.0);
+            assert_eq!(info(src).range.max(), 9.0);
             assert_eq!(info(src + 1).range.max(), 12.0);
         }
     }
@@ -1286,6 +1328,31 @@ mod tests {
             infos.iter().find(|info| info.id == 163).unwrap().unit,
             ParamUnit::Db
         );
+    }
+
+    #[test]
+    fn m45_dsp_leftover_params_match_defaults() {
+        let params = HelmiraParams::default();
+        let expected = [
+            (175, "Osc 1 Uni Spread", 0.0, 1.0, 0.0),
+            (176, "Osc 2 Uni Spread", 0.0, 1.0, 0.0),
+            (177, "Velocity Track", -1.0, 1.0, 0.0),
+            (178, "Arp On", 0.0, 1.0, 0.0),
+            (179, "Arp Frequency", -1.0, 4.0, 2.0),
+            (180, "Arp Sync", 0.0, 3.0, 1.0),
+            (181, "Arp Tempo", 0.0, 11.0, 9.0),
+            (182, "Arp Gate", 0.0, 1.0, 0.5),
+            (183, "Arp Octaves", 1.0, 4.0, 1.0),
+            (184, "Arp Pattern", 0.0, 4.0, 0.0),
+        ];
+        let infos = params.param_infos();
+        for (id, name, min, max, default) in expected {
+            assert_eq!(params.get_plain(id), Some(default), "default for {id}");
+            let info = infos.iter().find(|info| info.id == id).unwrap();
+            assert_eq!(info.name, name, "name for {id}");
+            assert_eq!(info.range.min(), min, "min for {id}");
+            assert_eq!(info.range.max(), max, "max for {id}");
+        }
     }
 
     fn render_filter_case(params: &HelmiraParams) -> Vec<f32> {
