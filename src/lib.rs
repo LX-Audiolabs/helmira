@@ -1305,6 +1305,40 @@ mod tests {
             .any(|(a, b)| (a - b).abs() > 1e-6));
     }
 
+    fn render_stutter_case(on: f64) -> Vec<f32> {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(6, 1.0);
+        params.set_plain(9, 4.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(14, 0.0);
+        params.set_plain(17, 0.0);
+        params.set_plain(150, on);
+        params.set_plain(151, 7.0);
+        params.set_plain(152, 0.0);
+        params.set_plain(154, 4.0);
+        params.set_plain(155, 0.0);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 69, 1.0));
+        render_block(&mut state, &params, notes, 4096, 48_000.0).0
+    }
+
+    #[test]
+    fn stutter_off_matches_bypass() {
+        let bypass = render_stutter_case(0.0);
+        let off = render_stutter_case(0.0);
+        assert!(bypass.iter().zip(off).all(|(a, b)| a.to_bits() == b.to_bits()));
+    }
+
+    #[test]
+    fn stutter_on_changes_buffer() {
+        let off = render_stutter_case(0.0);
+        let on = render_stutter_case(1.0);
+        assert!(off.iter().zip(&on).any(|(a, b)| (a - b).abs() > 1e-6));
+        assert!(on.iter().all(|sample| sample.is_finite()));
+    }
+
     #[test]
     fn filter_route_dest_cutoff_changes_timbre() {
         let dry = HelmiraParams::default();

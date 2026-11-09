@@ -17,6 +17,8 @@ const MAX_VOICES: usize = 32;
 const MAX_UNISON: usize = 15;
 const FEEDBACK_DELAY_LEN: usize = 8192;
 const MAX_FEEDBACK_SAMPLES: f32 = 8000.0;
+const STUTTER_MAX_SAMPLES: usize = 96_000;
+const STUTTER_MAX_SAMPLES_F: f32 = 96_000.0;
 const FALLBACK_SR: f32 = 44_100.0;
 const FALLBACK_HZ: f32 = 440.0;
 const FALLBACK_BPM: f32 = 120.0;
@@ -280,6 +282,107 @@ impl FeedbackDelay {
     }
 }
 
+struct StutterState {
+    buf: Box<[f32]>,
+    offset: usize,
+    memory_len: usize,
+    resample_countdown: usize,
+    resampling: bool,
+}
+
+impl StutterState {
+    fn new() -> Self {
+        Self {
+            buf: vec![0.0; STUTTER_MAX_SAMPLES].into_boxed_slice(),
+            offset: 0,
+            memory_len: 0,
+            resample_countdown: 0,
+            resampling: true,
+        }
+    }
+
+    fn clear(&mut self) {
+        self.buf.fill(0.0);
+        self.offset = 0;
+        self.memory_len = 0;
+        self.resample_countdown = 0;
+        self.resampling = true;
+    }
+
+    fn process_sample(
+        &mut self,
+        input: f32,
+        stutter_hz: f32,
+        resample_hz: f32,
+        softness: f32,
+        sample_rate: f32,
+    ) -> f32 {
+        let sample_rate = if sample_rate.is_finite() && sample_rate > 2.1 {
+            sample_rate
+        } else {
+            FALLBACK_SR
+        };
+        let period_samples = |hz: f32| {
+            let hz = if hz.is_finite() && hz > 0.0 { hz } else { 1.0 };
+            let samples = (sample_rate / hz).clamp(1.0, STUTTER_MAX_SAMPLES_F);
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            {
+                samples.round() as usize
+            }
+        };
+        let stutter_period = period_samples(stutter_hz).min(period_samples(resample_hz));
+        let resample_period = period_samples(resample_hz);
+        if self.resample_countdown == 0 {
+            self.offset = 0;
+            self.memory_len = 0;
+            self.resampling = true;
+            self.resample_countdown = resample_period;
+        }
+
+        let input = if input.is_finite() { input } else { 0.0 };
+        let output = if self.resampling {
+            self.buf[self.offset] = input;
+            self.offset += 1;
+            self.memory_len = self.offset;
+            let output = input * stutter_window(self.memory_len - 1, stutter_period, softness);
+            if self.offset >= stutter_period {
+                self.offset = 0;
+                self.resampling = false;
+            }
+            output
+        } else if self.memory_len > 0 {
+            let index = self.memory_len - 1 - (self.offset % self.memory_len);
+            let output = self.buf[index] * stutter_window(self.offset, self.memory_len, softness);
+            self.offset = (self.offset + 1) % self.memory_len;
+            output
+        } else {
+            input
+        };
+        self.resample_countdown -= 1;
+        if output.is_finite() { output } else { 0.0 }
+    }
+}
+
+fn stutter_window(offset: usize, period: usize, softness: f32) -> f32 {
+    let softness = if softness.is_finite() {
+        softness.clamp(0.0, 1.0)
+    } else {
+        0.2
+    };
+    if softness == 0.0 || period <= 1 {
+        return 1.0;
+    }
+    let fade = (period as f32 * softness * 0.5).max(1.0);
+    let from_start = offset as f32;
+    let from_end = (period.saturating_sub(1).saturating_sub(offset)) as f32;
+    let edge = from_start.min(from_end);
+    if edge >= fade {
+        1.0
+    } else {
+        0.5 - 0.5 * (std::f32::consts::PI * (edge / fade).clamp(0.0, 1.0)).cos()
+    }
+}
+
 struct Voice {
     osc1: Oscillator,
     osc2: Oscillator,
@@ -296,6 +399,7 @@ struct Voice {
     filter: StateVariableFilter,
     filter2: StateVariableFilter,
     shelves: [BiquadFilter; 3],
+    stutter: StutterState,
     poly_lfo: Lfo,
     note_random: f32,
     note_id: i32,
@@ -330,6 +434,7 @@ impl Voice {
                 make_shelf_type(FilterType::Peak, sample_rate),
                 make_shelf_type(FilterType::HighShelf, sample_rate),
             ],
+            stutter: StutterState::new(),
             poly_lfo: make_poly_lfo(sample_rate),
             note_random: 0.0,
             note_id: -1,
@@ -468,6 +573,28 @@ fn helm_tempo_hz(bpm: f32, tempo_index: f32, sync: f32) -> f32 {
         FALLBACK_BPM
     };
     hz_from_tempo(bpm, helm_beats_per_cycle(tempo_index, sync))
+}
+
+fn helm_exp_hz(control: f32) -> f32 {
+    // shortcut: exp control = 2^v until preset import measures Helm FrequencyControl.
+    let control = if control.is_finite() {
+        control.clamp(-32.0, 32.0)
+    } else {
+        0.0
+    };
+    control.exp2().max(f32::MIN_POSITIVE)
+}
+
+fn stutter_hz(frequency: f32, sync: f32, tempo: f32, bpm: f32) -> f32 {
+    if sync_mode(sync) == 0 {
+        helm_exp_hz(frequency)
+    } else {
+        helm_tempo_hz(bpm, tempo, sync)
+    }
+}
+
+fn resample_hz(frequency: f32, sync: f32, tempo: f32, bpm: f32) -> f32 {
+    stutter_hz(frequency, sync, tempo, bpm)
 }
 
 fn helm_lfo_hz(free_hz: f32, sync: f32, tempo_index: f32, bpm: f32) -> f32 {
@@ -962,6 +1089,7 @@ fn start_note(state: &mut DspState, params: &HelmiraParams, slot: usize, note_id
     voice.feedback.clear();
     voice.filter.reset();
     voice.filter2.reset();
+    voice.stutter.clear();
     for shelf in &mut voice.shelves {
         shelf.reset();
     }
@@ -1015,6 +1143,7 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                     voice.fil_env = make_env(state.sr);
                     voice.filter.reset();
                     voice.filter2.reset();
+                    voice.stutter.clear();
                     for shelf in &mut voice.shelves {
                         shelf.reset();
                     }
@@ -1149,6 +1278,7 @@ impl DspState {
                 make_shelf_type(FilterType::Peak, sr),
                 make_shelf_type(FilterType::HighShelf, sr),
             ];
+            voice.stutter.clear();
             voice.poly_lfo = make_poly_lfo(sr);
             voice.note_random = 0.0;
             voice.note_id = -1;
@@ -1514,6 +1644,27 @@ impl DspState {
                         }
                     }
                 }
+                if params.stutter_on.value() >= 0.5 {
+                    let stutter_hz = stutter_hz(
+                        params.stutter_frequency.value(),
+                        params.stutter_sync.value(),
+                        params.stutter_tempo.value(),
+                        clock.bpm,
+                    );
+                    let resample_hz = resample_hz(
+                        params.stutter_resample_frequency.value(),
+                        params.stutter_resample_sync.value(),
+                        params.stutter_resample_tempo.value(),
+                        clock.bpm,
+                    );
+                    mix = voice.stutter.process_sample(
+                        mix,
+                        stutter_hz,
+                        resample_hz,
+                        params.stutter_softness.value(),
+                        sr,
+                    );
+                }
                 let mono = mix
                     * src[usize::from(SRC_AMP_ENV)]
                     * master
@@ -1547,6 +1698,7 @@ impl DspState {
                     voice.gated = false;
                     voice.filter.reset();
                     voice.filter2.reset();
+                    voice.stutter.clear();
                     for shelf in &mut voice.shelves {
                         shelf.reset();
                     }
@@ -2506,5 +2658,31 @@ mod filter_math_tests {
         assert_eq!(mix_svf_helm(&out, 0.0, 1.0), 2.0);
         assert_eq!(mix_svf_helm(&out, 0.0, 2.0), 3.0);
         assert_eq!(mix_svf_helm(&out, f32::NAN, 1.0), 0.0);
+    }
+}
+
+#[cfg(test)]
+mod stutter_tests {
+    use super::*;
+
+    #[test]
+    fn stutter_process_stays_finite_at_extremes() {
+        let mut stutter = StutterState::new();
+        for (stutter_hz, resample_hz, sample_rate) in [
+            (f32::MIN_POSITIVE, f32::MIN_POSITIVE, 48_000.0),
+            (f32::MAX, f32::MAX, 48_000.0),
+            (f32::NAN, f32::INFINITY, f32::NAN),
+        ] {
+            for _ in 0..128 {
+                let output = stutter.process_sample(
+                    0.5,
+                    stutter_hz,
+                    resample_hz,
+                    1.0,
+                    sample_rate,
+                );
+                assert!(output.is_finite());
+            }
+        }
     }
 }
