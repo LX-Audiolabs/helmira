@@ -1400,6 +1400,62 @@ mod tests {
         assert!((signal_energy(&quiet) - signal_energy(&full)).abs() > 1e-4);
     }
 
+    fn render_unison_spread(spread: f64) -> (Vec<f32>, Vec<f32>) {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(6, 1.0);
+        params.set_plain(9, 4.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(14, 0.0);
+        params.set_plain(17, 0.0);
+        params.set_plain(22, 5.0);
+        params.set_plain(23, 12.0);
+        params.set_plain(175, spread);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 69, 1.0));
+        let (left, right, _) = render_block(&mut state, &params, notes, 2048, 48_000.0);
+        (left, right)
+    }
+
+    fn stereo_width(left: &[f32], right: &[f32]) -> f32 {
+        left.iter()
+            .zip(right)
+            .map(|(left, right)| (left - right).abs())
+            .sum()
+    }
+
+    #[test]
+    fn unison_spread_zero_matches_mono_path() {
+        let (left, right) = render_unison_spread(0.0);
+        assert!(left.iter().zip(&right).all(|(l, r)| (l - r).abs() < 1e-5));
+    }
+
+    #[test]
+    fn unison_spread_full_widens_vs_center() {
+        let (center_l, center_r) = render_unison_spread(0.0);
+        let (wide_l, wide_r) = render_unison_spread(1.0);
+        assert!(stereo_width(&wide_l, &wide_r) > stereo_width(&center_l, &center_r));
+    }
+
+    #[test]
+    fn unison_spread_non_finite_treated_as_zero() {
+        let (zero_l, zero_r) = render_unison_spread(0.0);
+        let (nan_l, nan_r) = render_unison_spread(f64::NAN);
+        assert!(
+            zero_l
+                .iter()
+                .zip(nan_l)
+                .all(|(a, b)| a.to_bits() == b.to_bits())
+        );
+        assert!(
+            zero_r
+                .iter()
+                .zip(nan_r)
+                .all(|(a, b)| a.to_bits() == b.to_bits())
+        );
+    }
+
     fn render_filter_case(params: &HelmiraParams) -> Vec<f32> {
         instant_amp(params);
         params.set_plain(6, 1.0);

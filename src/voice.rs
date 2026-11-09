@@ -11,6 +11,7 @@ use aura::dsp::mod_route_table::{ModRoute, ModRouteTable};
 use aura::dsp::modulation::{Lfo, LfoShape};
 use aura::dsp::noise::SmoothRandom;
 use aura::dsp::oscillator::{Oscillator, Waveform};
+use aura::dsp::panning::{PanLaw, unison_voice_pan_gains};
 use aura::dsp::reverb::Reverb;
 use aura::dsp::synth::formant::Vowel;
 use aura::dsp::tempo::{hz_from_tempo, phase_from_beats};
@@ -1908,11 +1909,22 @@ impl DspState {
                     };
                     (s1, s2)
                 };
-                for (osc, &audible) in voice
+                let spread1 = params.osc_1_unison_spread.value();
+                let spread2 = params.osc_2_unison_spread.value();
+                let gains1 =
+                    unison_voice_pan_gains(0, config.unison_voices1, spread1, PanLaw::EqualPower);
+                let gains2 =
+                    unison_voice_pan_gains(0, config.unison_voices2, spread2, PanLaw::EqualPower);
+                let mut l1 = s1 * gains1.left;
+                let mut r1 = s1 * gains1.right;
+                let mut l2 = s2 * gains2.left;
+                let mut r2 = s2 * gains2.right;
+                for (index, (osc, &audible)) in voice
                     .osc1_extra
                     .iter_mut()
                     .zip(&audible1)
                     .take(config.unison_voices1.saturating_sub(1))
+                    .enumerate()
                 {
                     if !audible {
                         continue;
@@ -1924,13 +1936,22 @@ impl DspState {
                     };
                     if sample.is_finite() {
                         s1 += sample;
+                        let gains = unison_voice_pan_gains(
+                            index + 1,
+                            config.unison_voices1,
+                            spread1,
+                            PanLaw::EqualPower,
+                        );
+                        l1 += sample * gains.left;
+                        r1 += sample * gains.right;
                     }
                 }
-                for (osc, &audible) in voice
+                for (index, (osc, &audible)) in voice
                     .osc2_extra
                     .iter_mut()
                     .zip(&audible2)
                     .take(config.unison_voices2.saturating_sub(1))
+                    .enumerate()
                 {
                     if !audible {
                         continue;
@@ -1942,10 +1963,22 @@ impl DspState {
                     };
                     if sample.is_finite() {
                         s2 += sample;
+                        let gains = unison_voice_pan_gains(
+                            index + 1,
+                            config.unison_voices2,
+                            spread2,
+                            PanLaw::EqualPower,
+                        );
+                        l2 += sample * gains.left;
+                        r2 += sample * gains.right;
                     }
                 }
                 s1 *= config.unison_scale1;
                 s2 *= config.unison_scale2;
+                l1 *= config.unison_scale1;
+                r1 *= config.unison_scale1;
+                l2 *= config.unison_scale2;
+                r2 *= config.unison_scale2;
                 let gain1 = osc_gain(config.raw1 + finite_mod(dst[usize::from(DST_OSC1_VOLUME)]));
                 let gain2 = osc_gain(config.raw2 + finite_mod(dst[usize::from(DST_OSC2_VOLUME)]));
                 let gain_sub =
@@ -1953,20 +1986,30 @@ impl DspState {
                 let gain_noise =
                     osc_gain(config.raw_noise + finite_mod(dst[usize::from(DST_NOISE_VOLUME)]));
                 let sub_sample = voice.sub.next_sample();
-                let mix = s1 * gain1
-                    + s2 * gain2
-                    + if valid_sub {
-                        sub_sample * gain_sub
-                    } else {
-                        0.0
-                    }
-                    + voice.noise.next_sample() * gain_noise;
+                let sub = if valid_sub {
+                    sub_sample * gain_sub
+                } else {
+                    0.0
+                };
+                let noise = voice.noise.next_sample() * gain_noise;
+                let mix = s1 * gain1 + s2 * gain2 + sub + noise;
+                let mut left = l1 * gain1 + l2 * gain2 + sub + noise;
+                let mut right = r1 * gain1 + r2 * gain2 + sub + noise;
                 let feedback_amount = (config.feedback_amount
                     + finite_mod(dst[usize::from(DST_FEEDBACK)]))
                 .clamp(-1.0, 1.0);
-                let mix = voice
-                    .feedback
-                    .tick(mix, config.feedback_period, feedback_amount);
+                let mono_before_feedback = mix;
+                let mix = voice.feedback.tick(
+                    mono_before_feedback,
+                    config.feedback_period,
+                    feedback_amount,
+                );
+                if mono_before_feedback.abs() > 1e-20 {
+                    let feedback_ratio = mix / mono_before_feedback;
+                    left *= feedback_ratio;
+                    right *= feedback_ratio;
+                }
+                let mono_before_fx = mix;
                 let mut mix = mix;
                 if params.filter_on.value() >= 0.5 {
                     let cutoff = filter_cutoff_hz(
@@ -2054,13 +2097,23 @@ impl DspState {
                     }
                     mix = if output.is_finite() { output } else { 0.0 };
                 }
-                let mono = mix
-                    * src[usize::from(SRC_AMP_ENV)]
+                let amp = src[usize::from(SRC_AMP_ENV)]
                     * master
                     * voice.volume.clamp(0.0, 4.0)
                     * voice.pressure.clamp(0.0, 1.0)
                     * velocity_amp_mul(voice.velocity, params.velocity_track.value())
                     * (1.0 + finite_mod(dst[usize::from(DST_AMP)])).max(0.0);
+                let mono = mix * amp;
+                if mono_before_fx.abs() > 1e-20 {
+                    let fx_ratio = mix / mono_before_fx;
+                    left *= fx_ratio;
+                    right *= fx_ratio;
+                } else {
+                    left = mix;
+                    right = mix;
+                }
+                left *= amp;
+                right *= amp;
                 let left_g = if voice.pan <= 0.0 {
                     1.0
                 } else {
@@ -2072,8 +2125,8 @@ impl DspState {
                     (1.0 + voice.pan).max(0.0)
                 };
                 if outs >= 2 {
-                    buffer.output(0)[sample_index] += mono * left_g;
-                    buffer.output(1)[sample_index] += mono * right_g;
+                    buffer.output(0)[sample_index] += left * left_g;
+                    buffer.output(1)[sample_index] += right * right_g;
                 } else {
                     buffer.output(0)[sample_index] += mono;
                 }
