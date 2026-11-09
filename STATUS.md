@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-09** (4a on main; 4b live on `feat/m4-fx-chain`)
+Last update: **2026-11-09** (4a on main; 4b–4g live on `feat/m4-fx-chain`)
 
 ## Mission (short)
 
@@ -20,7 +20,7 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | AURA | sibling `../AURA`, Forgejo `LXAudiolabs/aura` | path-dep, workspace crate **0.14.3** + **Unreleased** |
 | Helm reference | `../helm` pin `abdedd527e6e1cf86636f0f1e8a3e75b06ed166a` | analysis only; not a submodule |
 
-## Done (merged on `main`)
+## Done (on `main` or current feature branch)
 
 | Slice | What | PR |
 | ---: | --- | ---: |
@@ -38,10 +38,15 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | **3f** | **mono step-seq mod source; IDs 104–141; `SRC_STEP_SEQ=8`** | **#14** → `main` @ `996c863` |
 | **4a** | **Per-voice SVF: IDs 142–146; cutoff route dest 2 live (×64)** | local merge @ `f2ea43f` |
 | **4b** | **Filter drive, 12/24 dB cascade, and shelf: IDs 147–149** | live on `feat/m4-fx-chain` |
+| **4c** | **Per-voice stutter: IDs 150–157; 96k sample product buffer** | live on `feat/m4-fx-chain` |
+| **4d** | **Per-voice formant morph: IDs 158–160; A/E/O/I bilinear bank** | live on `feat/m4-fx-chain` |
+| **4e** | **Bus distortion: IDs 161–164; type 3 maps to WaveFold** | live on `feat/m4-fx-chain` |
+| **4f** | **Stereo bus delay: IDs 165–170; 300k samples per channel** | live on `feat/m4-fx-chain` |
+| **4g** | **Always-on DC blocker + bus reverb: IDs 171–174** | live on `feat/m4-fx-chain` |
 
-**Milestone 2 complete. Milestone 3 complete. Slice 4a on `main`; 4b on branch.**
+**Milestone 2 complete. Milestone 3 complete. Slice 4a on `main`; 4b–4g on branch.**
 
-**CLAP IDs on `main`:** **1–146**. Next free = **147**.
+**CLAP IDs on `main`:** **1–146**. On `feat/m4-fx-chain`: **1–174**, next free = **175**.
 ID 1 = master. `sub_shuffle` no ID. `fil_env_depth` drives filter cutoff.
 
 ### Src / dst after 3f
@@ -57,11 +62,6 @@ osc1/2/sub/noise vol, 7 cross (×0.5), 8 feedback, 9–10 osc transpose (×48),
 
 | Slice | What | IDs | Notes |
 | ---: | --- | ---: | --- |
-| **4c** | stutter (per-voice) | 150–157 | product buffer max 96k; before formant |
-| **4d** | formant on/x/y | 158–160 | bilinear vowels; 3× BP |
-| **4e** | distortion bus | 161–164 | AURA Soft/Hard/WaveFold; type3→WaveFold |
-| **4f** | delay bus | 165–170 | DelayLine max 300k; L/R |
-| **4g** | DC + reverb | 171–174 | local DC; AURA Reverb |
 | later | unison stereo spread; pan/velocity sources; note-out arp | | |
 
 **Path:** voice filter→stutter→formant→amp; bus dist→delay→DC→reverb→out.
@@ -76,6 +76,7 @@ After M4 next free ID **175**.
 `db_to_amplitude`, FormantFilter/Vowel, Distortion, DelayLine, tempo helpers, Reverb.
 Stutter product-local forever in M4. Promote only after failing product A/B —
 `../AURA/docs/helmira-driven-gaps.md` § M4 12–20.
+Reverb damping/feedback have no live setters; Helmira applies them at init/reset.
 
 ## Local-only risk
 
