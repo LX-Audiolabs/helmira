@@ -19,7 +19,7 @@ use aura::midi::midi_note_to_freq;
 use aura::prelude::*;
 
 use crate::HelmiraParams;
-use crate::arp::{ARP_NOTE_ID_BASE, ArpEngine, ArpEvent, ArpOutBuf, ArpPattern};
+use crate::arp::{ArpEngine, ArpEvent, ArpOutBuf, ArpPattern};
 
 const MAX_VOICES: usize = 32;
 const MAX_UNISON: usize = 15;
@@ -1565,7 +1565,6 @@ pub struct DspState {
     arp: ArpEngine,
     arp_rng: u32,
     arp_was_on: bool,
-    arp_note_counter: u32,
     arp_active_note_id: i32,
     arp_active_key: i16,
     sr: f32,
@@ -1611,7 +1610,6 @@ impl DspState {
             arp: ArpEngine::new(),
             arp_rng: 0x4a7f_31d2,
             arp_was_on: false,
-            arp_note_counter: 0,
             arp_active_note_id: -1,
             arp_active_key: 0,
             sr,
@@ -1648,7 +1646,6 @@ impl DspState {
         self.arp.clear();
         self.arp_rng = 0x4a7f_31d2;
         self.arp_was_on = false;
-        self.arp_note_counter = 0;
         self.arp_active_note_id = -1;
         self.arp_active_key = 0;
         for voice in &mut self.voices {
@@ -1936,14 +1933,17 @@ impl DspState {
                 };
                 let spread1 = params.osc_1_unison_spread.value();
                 let spread2 = params.osc_2_unison_spread.value();
+                // Equal-power center is 1/sqrt(2). Scale so spread 0 dual-mono L=R=sample
+                // matches the pre-spread mono path (full level on both channels).
+                let mono_center = std::f32::consts::SQRT_2;
                 let gains1 =
                     unison_voice_pan_gains(0, config.unison_voices1, spread1, PanLaw::EqualPower);
                 let gains2 =
                     unison_voice_pan_gains(0, config.unison_voices2, spread2, PanLaw::EqualPower);
-                let mut l1 = s1 * gains1.left;
-                let mut r1 = s1 * gains1.right;
-                let mut l2 = s2 * gains2.left;
-                let mut r2 = s2 * gains2.right;
+                let mut l1 = s1 * gains1.left * mono_center;
+                let mut r1 = s1 * gains1.right * mono_center;
+                let mut l2 = s2 * gains2.left * mono_center;
+                let mut r2 = s2 * gains2.right * mono_center;
                 for (index, (osc, &audible)) in voice
                     .osc1_extra
                     .iter_mut()
@@ -1967,8 +1967,8 @@ impl DspState {
                             spread1,
                             PanLaw::EqualPower,
                         );
-                        l1 += sample * gains.left;
-                        r1 += sample * gains.right;
+                        l1 += sample * gains.left * mono_center;
+                        r1 += sample * gains.right * mono_center;
                     }
                 }
                 for (index, (osc, &audible)) in voice
@@ -1994,8 +1994,8 @@ impl DspState {
                             spread2,
                             PanLaw::EqualPower,
                         );
-                        l2 += sample * gains.left;
-                        r2 += sample * gains.right;
+                        l2 += sample * gains.left * mono_center;
+                        r2 += sample * gains.right * mono_center;
                     }
                 }
                 s1 *= config.unison_scale1;
@@ -2285,9 +2285,8 @@ fn choke_arp_voices(state: &mut DspState, sample_offset: u32) {
 fn apply_arp_event(state: &mut DspState, params: &HelmiraParams, event: ArpEvent) {
     let sample_offset = event.sample_offset;
     if event.on {
-        let note_id =
-            ARP_NOTE_ID_BASE + i32::try_from(state.arp_note_counter % 100_000).unwrap_or(0);
-        state.arp_note_counter = state.arp_note_counter.wrapping_add(1);
+        // Use engine-assigned synthetic id; do not mint a second counter here.
+        let note_id = event.note_id;
         let note = NoteEvent::on(sample_offset, note_id, event.key, f64::from(event.velocity));
         apply_event(state, params, note);
         for voice in &mut state.voices {
@@ -2298,18 +2297,16 @@ fn apply_arp_event(state: &mut DspState, params: &HelmiraParams, event: ArpEvent
         }
         state.arp_active_note_id = note_id;
         state.arp_active_key = event.key;
-    } else if state.arp_active_note_id >= 0 {
+    } else {
+        // Off carries the same synthetic id/key the engine emitted on the matching On.
         apply_event(
             state,
             params,
-            NoteEvent::off(
-                sample_offset,
-                state.arp_active_note_id,
-                state.arp_active_key,
-                0.0,
-            ),
+            NoteEvent::off(sample_offset, event.note_id, event.key, 0.0),
         );
-        state.arp_active_note_id = -1;
+        if state.arp_active_note_id == event.note_id {
+            state.arp_active_note_id = -1;
+        }
     }
 }
 
@@ -2388,8 +2385,11 @@ fn process_arp_notes(
                 state.arp.clear();
                 choke_arp_voices(state, event.sample_offset);
             }
+            NoteEventKind::Expression { .. } => {
+                // Host expressions may still target live arp voices via wildcard / id match.
+                apply_event(state, params, event);
+            }
             NoteEventKind::End
-            | NoteEventKind::Expression { .. }
             | NoteEventKind::ParamMod { .. }
             | NoteEventKind::ParamValue { .. } => {}
         }

@@ -1430,6 +1430,8 @@ mod tests {
     fn unison_spread_zero_matches_mono_path() {
         let (left, right) = render_unison_spread(0.0);
         assert!(left.iter().zip(&right).all(|(l, r)| (l - r).abs() < 1e-5));
+        // Dual-mono center must keep full lane level (not equal-power 1/sqrt(2)).
+        assert!(left.iter().any(|sample| sample.abs() > 0.05));
     }
 
     #[test]
