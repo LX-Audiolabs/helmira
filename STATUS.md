@@ -62,13 +62,14 @@ osc1/2/sub/noise vol, 7 cross (×0.5), 8 feedback, 9–10 osc transpose (×48),
 
 | Slice | What | IDs | Notes |
 | ---: | --- | ---: | --- |
-| later | unison stereo spread; pan/velocity sources; note-out arp | | |
+| **M4.5** | unison stereo spread; velocity src+track; mono arp | **175–184** | plan ready; no AURA PR |
+| later | portamento/legato; wheels/aftertouch srcs; M5 UI+presets | | |
 
 **Path (live):** voice filter→stutter→formant→amp; bus dist→delay→DC→reverb→out.
-Next free ID **175**. Later: unison stereo spread; pan/velocity sources; note-out arp.
+Next free ID **175** until M4.5 lands (**185** after).
 
-**Plan (gitignored docs):** `docs/superpowers/plans/2026-11-09-m4-fx-chain.md`  
-**Spec:** `docs/superpowers/specs/2026-11-09-m4-fx-chain-design.md`
+**Plan (gitignored docs):** `docs/superpowers/plans/2026-11-09-m4-dsp-leftovers.md`  
+**Spec:** `docs/superpowers/specs/2026-11-09-m4-dsp-leftovers-design.md`
 
 ## AURA after M4
 
