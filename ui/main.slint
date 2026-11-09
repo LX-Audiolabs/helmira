@@ -1,11 +1,12 @@
 import { Lx, LxShellHeader, LxPanel, LxKnob } from "../crates/lx-ui-slint/ui/lx.slint";
+import { ScrollView } from "std-widgets.slint";
 
 export component AppWindow inherits Window {
     title: "Helmira";
-    preferred-width: 1100px;
-    preferred-height: 740px;
-    min-width: 1100px;
-    min-height: 740px;
+    preferred-width: 1400px;
+    preferred-height: 900px;
+    min-width: 1400px;
+    min-height: 900px;
     background: Lx.window;
     default-font-family: "Noto Sans";
 
@@ -50,6 +51,77 @@ export component AppWindow inherits Window {
     in-out property <float> fil_d: 1.5;
     in-out property <float> fil_s: 0.5;
     in-out property <float> fil_r: 1.5;
+    in-out property <float> velocity_track: 0;
+    in-out property <float> stutter_on: 0;
+    in-out property <float> stutter_freq: 3;
+    in-out property <float> stutter_sync: 1;
+    in-out property <float> stutter_tempo: 8;
+    in-out property <float> stutter_resamp_freq: 1;
+    in-out property <float> stutter_resamp_sync: 1;
+    in-out property <float> stutter_resamp_tempo: 6;
+    in-out property <float> stutter_soft: 0.2;
+    in-out property <float> formant_on: 0;
+    in-out property <float> formant_x: 0.5;
+    in-out property <float> formant_y: 0.5;
+    in-out property <float> dist_on: 0;
+    in-out property <float> dist_type: 0;
+    in-out property <float> dist_drive: 0;
+    in-out property <float> dist_mix: 1;
+    in-out property <float> delay_on: 0;
+    in-out property <float> delay_fb: 0.4;
+    in-out property <float> delay_mix: 0.5;
+    in-out property <float> delay_freq: 2;
+    in-out property <float> delay_sync: 1;
+    in-out property <float> delay_tempo: 9;
+    in-out property <float> reverb_on: 0;
+    in-out property <float> reverb_damp: 0.5;
+    in-out property <float> reverb_mix: 0.5;
+    in-out property <float> reverb_fb: 0.9;
+    in-out property <float> arp_on: 0;
+    in-out property <float> arp_freq: 2;
+    in-out property <float> arp_sync: 1;
+    in-out property <float> arp_tempo: 9;
+    in-out property <float> arp_gate: 0.5;
+    in-out property <float> arp_octaves: 1;
+    in-out property <float> arp_pattern: 0;
+    in-out property <float> step_num: 8;
+    in-out property <float> step_rate: 4;
+    in-out property <float> step_sync: 1;
+    in-out property <float> step_tempo: 7;
+    in-out property <float> step_retrigger: 2;
+    in-out property <float> step_smooth: 0;
+    in-out property <float> step_01: 0;
+    in-out property <float> step_02: 0;
+    in-out property <float> step_03: 0;
+    in-out property <float> step_04: 0;
+    in-out property <float> step_05: 0;
+    in-out property <float> step_06: 0;
+    in-out property <float> step_07: 0;
+    in-out property <float> step_08: 0;
+    in-out property <float> step_09: 0;
+    in-out property <float> step_10: 0;
+    in-out property <float> step_11: 0;
+    in-out property <float> step_12: 0;
+    in-out property <float> step_13: 0;
+    in-out property <float> step_14: 0;
+    in-out property <float> step_15: 0;
+    in-out property <float> step_16: 0;
+    in-out property <float> step_17: 0;
+    in-out property <float> step_18: 0;
+    in-out property <float> step_19: 0;
+    in-out property <float> step_20: 0;
+    in-out property <float> step_21: 0;
+    in-out property <float> step_22: 0;
+    in-out property <float> step_23: 0;
+    in-out property <float> step_24: 0;
+    in-out property <float> step_25: 0;
+    in-out property <float> step_26: 0;
+    in-out property <float> step_27: 0;
+    in-out property <float> step_28: 0;
+    in-out property <float> step_29: 0;
+    in-out property <float> step_30: 0;
+    in-out property <float> step_31: 0;
+    in-out property <float> step_32: 0;
 
     callback master_changed(float);
     callback osc1_vol_changed(float);
@@ -92,20 +164,101 @@ export component AppWindow inherits Window {
     callback fil_d_changed(float);
     callback fil_s_changed(float);
     callback fil_r_changed(float);
+    callback velocity_track_changed(float);
+    callback stutter_on_changed(float);
+    callback stutter_freq_changed(float);
+    callback stutter_sync_changed(float);
+    callback stutter_tempo_changed(float);
+    callback stutter_resamp_freq_changed(float);
+    callback stutter_resamp_sync_changed(float);
+    callback stutter_resamp_tempo_changed(float);
+    callback stutter_soft_changed(float);
+    callback formant_on_changed(float);
+    callback formant_x_changed(float);
+    callback formant_y_changed(float);
+    callback dist_on_changed(float);
+    callback dist_type_changed(float);
+    callback dist_drive_changed(float);
+    callback dist_mix_changed(float);
+    callback delay_on_changed(float);
+    callback delay_fb_changed(float);
+    callback delay_mix_changed(float);
+    callback delay_freq_changed(float);
+    callback delay_sync_changed(float);
+    callback delay_tempo_changed(float);
+    callback reverb_on_changed(float);
+    callback reverb_damp_changed(float);
+    callback reverb_mix_changed(float);
+    callback reverb_fb_changed(float);
+    callback arp_on_changed(float);
+    callback arp_freq_changed(float);
+    callback arp_sync_changed(float);
+    callback arp_tempo_changed(float);
+    callback arp_gate_changed(float);
+    callback arp_octaves_changed(float);
+    callback arp_pattern_changed(float);
+    callback step_num_changed(float);
+    callback step_rate_changed(float);
+    callback step_sync_changed(float);
+    callback step_tempo_changed(float);
+    callback step_retrigger_changed(float);
+    callback step_smooth_changed(float);
+    callback step_01_changed(float);
+    callback step_02_changed(float);
+    callback step_03_changed(float);
+    callback step_04_changed(float);
+    callback step_05_changed(float);
+    callback step_06_changed(float);
+    callback step_07_changed(float);
+    callback step_08_changed(float);
+    callback step_09_changed(float);
+    callback step_10_changed(float);
+    callback step_11_changed(float);
+    callback step_12_changed(float);
+    callback step_13_changed(float);
+    callback step_14_changed(float);
+    callback step_15_changed(float);
+    callback step_16_changed(float);
+    callback step_17_changed(float);
+    callback step_18_changed(float);
+    callback step_19_changed(float);
+    callback step_20_changed(float);
+    callback step_21_changed(float);
+    callback step_22_changed(float);
+    callback step_23_changed(float);
+    callback step_24_changed(float);
+    callback step_25_changed(float);
+    callback step_26_changed(float);
+    callback step_27_changed(float);
+    callback step_28_changed(float);
+    callback step_29_changed(float);
+    callback step_30_changed(float);
+    callback step_31_changed(float);
+    callback step_32_changed(float);
 
     VerticalLayout {
         spacing: Lx.gap-sm;
         padding: Lx.pad-md;
         HorizontalLayout {
             height: 64px;
-            LxShellHeader { plugin-name: "HELMIRA"; version: "M5a"; }
+            LxShellHeader { plugin-name: "HELMIRA"; version: "M5b"; }
             LxKnob {
                 label: "MASTER"; value <=> root.master; minimum: 0; maximum: 1;
                 default-value: 0.8; small: true;
                 changed(v) => { root.master_changed(v); }
             }
+            LxKnob {
+                label: "VELOCITY"; value <=> root.velocity_track; minimum: -1; maximum: 1;
+                default-value: 0; small: true;
+                changed(v) => { root.velocity_track_changed(v); }
+            }
         }
-        HorizontalLayout {
+        ScrollView {
+            width: 100%;
+            height: 100%;
+            VerticalLayout {
+                spacing: Lx.gap-sm;
+                HorizontalLayout {
             spacing: Lx.gap-sm;
             VerticalLayout {
                 spacing: Lx.gap-sm;
@@ -217,7 +370,149 @@ export component AppWindow inherits Window {
                         }
                     }
                 }
+                HorizontalLayout {
+                    spacing: Lx.gap-sm;
+                    LxPanel {
+                        VerticalLayout {
+                            Text { text: "STUTTER"; color: Lx.amber-hot; }
+                            HorizontalLayout {
+                                LxKnob { label: "ON"; value <=> root.stutter_on; minimum: 0; maximum: 1; step: 1; default-value: 0; small: true; changed(v) => { root.stutter_on_changed(v); } }
+                                LxKnob { label: "FREQ"; value <=> root.stutter_freq; minimum: 0; maximum: 7; default-value: 3; small: true; changed(v) => { root.stutter_freq_changed(v); } }
+                                LxKnob { label: "SYNC"; value <=> root.stutter_sync; minimum: 0; maximum: 3; step: 1; default-value: 1; small: true; changed(v) => { root.stutter_sync_changed(v); } }
+                                LxKnob { label: "TEMPO"; value <=> root.stutter_tempo; minimum: 6; maximum: 11; step: 1; default-value: 8; small: true; changed(v) => { root.stutter_tempo_changed(v); } }
+                            }
+                            HorizontalLayout {
+                                LxKnob { label: "RESAMP F"; value <=> root.stutter_resamp_freq; minimum: -7; maximum: 4; default-value: 1; small: true; changed(v) => { root.stutter_resamp_freq_changed(v); } }
+                                LxKnob { label: "RESAMP SY"; value <=> root.stutter_resamp_sync; minimum: 0; maximum: 3; step: 1; default-value: 1; small: true; changed(v) => { root.stutter_resamp_sync_changed(v); } }
+                                LxKnob { label: "RESAMP T"; value <=> root.stutter_resamp_tempo; minimum: 0; maximum: 11; step: 1; default-value: 6; small: true; changed(v) => { root.stutter_resamp_tempo_changed(v); } }
+                                LxKnob { label: "SOFT"; value <=> root.stutter_soft; minimum: 0; maximum: 1; default-value: 0.2; small: true; changed(v) => { root.stutter_soft_changed(v); } }
+                            }
+                        }
+                    }
+                    LxPanel {
+                        VerticalLayout {
+                            Text { text: "FORMANT"; color: Lx.amber-hot; }
+                            HorizontalLayout {
+                                LxKnob { label: "ON"; value <=> root.formant_on; minimum: 0; maximum: 1; step: 1; default-value: 0; small: true; changed(v) => { root.formant_on_changed(v); } }
+                                LxKnob { label: "X"; value <=> root.formant_x; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.formant_x_changed(v); } }
+                                LxKnob { label: "Y"; value <=> root.formant_y; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.formant_y_changed(v); } }
+                            }
+                        }
+                    }
+                    LxPanel {
+                        VerticalLayout {
+                            Text { text: "DIST"; color: Lx.amber-hot; }
+                            HorizontalLayout {
+                                LxKnob { label: "ON"; value <=> root.dist_on; minimum: 0; maximum: 1; step: 1; default-value: 0; small: true; changed(v) => { root.dist_on_changed(v); } }
+                                LxKnob { label: "TYPE"; value <=> root.dist_type; minimum: 0; maximum: 3; step: 1; default-value: 0; small: true; changed(v) => { root.dist_type_changed(v); } }
+                                LxKnob { label: "DRIVE"; value <=> root.dist_drive; minimum: -30; maximum: 30; default-value: 0; small: true; changed(v) => { root.dist_drive_changed(v); } }
+                                LxKnob { label: "MIX"; value <=> root.dist_mix; minimum: 0; maximum: 1; default-value: 1; small: true; changed(v) => { root.dist_mix_changed(v); } }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: Lx.gap-sm;
+                    LxPanel {
+                        VerticalLayout {
+                            Text { text: "DELAY"; color: Lx.amber-hot; }
+                            HorizontalLayout {
+                                LxKnob { label: "ON"; value <=> root.delay_on; minimum: 0; maximum: 1; step: 1; default-value: 0; small: true; changed(v) => { root.delay_on_changed(v); } }
+                                LxKnob { label: "FB"; value <=> root.delay_fb; minimum: -1; maximum: 1; default-value: 0.4; small: true; changed(v) => { root.delay_fb_changed(v); } }
+                                LxKnob { label: "MIX"; value <=> root.delay_mix; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.delay_mix_changed(v); } }
+                                LxKnob { label: "FREQ"; value <=> root.delay_freq; minimum: -2; maximum: 5; default-value: 2; small: true; changed(v) => { root.delay_freq_changed(v); } }
+                                LxKnob { label: "SYNC"; value <=> root.delay_sync; minimum: 0; maximum: 3; step: 1; default-value: 1; small: true; changed(v) => { root.delay_sync_changed(v); } }
+                                LxKnob { label: "TEMPO"; value <=> root.delay_tempo; minimum: 0; maximum: 11; step: 1; default-value: 9; small: true; changed(v) => { root.delay_tempo_changed(v); } }
+                            }
+                        }
+                    }
+                    LxPanel {
+                        VerticalLayout {
+                            Text { text: "REVERB"; color: Lx.amber-hot; }
+                            HorizontalLayout {
+                                LxKnob { label: "ON"; value <=> root.reverb_on; minimum: 0; maximum: 1; step: 1; default-value: 0; small: true; changed(v) => { root.reverb_on_changed(v); } }
+                                LxKnob { label: "DAMP"; value <=> root.reverb_damp; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_damp_changed(v); } }
+                                LxKnob { label: "MIX"; value <=> root.reverb_mix; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_mix_changed(v); } }
+                                LxKnob { label: "FB"; value <=> root.reverb_fb; minimum: 0.8; maximum: 1; default-value: 0.9; small: true; changed(v) => { root.reverb_fb_changed(v); } }
+                            }
+                        }
+                    }
+                    LxPanel {
+                        VerticalLayout {
+                            Text { text: "ARP"; color: Lx.amber-hot; }
+                            HorizontalLayout {
+                                LxKnob { label: "ON"; value <=> root.arp_on; minimum: 0; maximum: 1; step: 1; default-value: 0; small: true; changed(v) => { root.arp_on_changed(v); } }
+                                LxKnob { label: "FREQ"; value <=> root.arp_freq; minimum: -1; maximum: 4; default-value: 2; small: true; changed(v) => { root.arp_freq_changed(v); } }
+                                LxKnob { label: "SYNC"; value <=> root.arp_sync; minimum: 0; maximum: 3; step: 1; default-value: 1; small: true; changed(v) => { root.arp_sync_changed(v); } }
+                                LxKnob { label: "TEMPO"; value <=> root.arp_tempo; minimum: 0; maximum: 11; step: 1; default-value: 9; small: true; changed(v) => { root.arp_tempo_changed(v); } }
+                                LxKnob { label: "GATE"; value <=> root.arp_gate; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.arp_gate_changed(v); } }
+                                LxKnob { label: "OCT"; value <=> root.arp_octaves; minimum: 1; maximum: 4; step: 1; default-value: 1; small: true; changed(v) => { root.arp_octaves_changed(v); } }
+                                LxKnob { label: "PATTERN"; value <=> root.arp_pattern; minimum: 0; maximum: 4; step: 1; default-value: 0; small: true; changed(v) => { root.arp_pattern_changed(v); } }
+                            }
+                        }
+                    }
+                }
+                LxPanel {
+                    VerticalLayout {
+                        Text { text: "STEP TRANSPORT"; color: Lx.amber-hot; }
+                        HorizontalLayout {
+                            LxKnob { label: "NUM"; value <=> root.step_num; minimum: 1; maximum: 32; step: 1; default-value: 8; small: true; changed(v) => { root.step_num_changed(v); } }
+                            LxKnob { label: "RATE"; value <=> root.step_rate; minimum: 0.01; maximum: 20; default-value: 4; small: true; changed(v) => { root.step_rate_changed(v); } }
+                            LxKnob { label: "SYNC"; value <=> root.step_sync; minimum: 0; maximum: 3; step: 1; default-value: 1; small: true; changed(v) => { root.step_sync_changed(v); } }
+                            LxKnob { label: "TEMPO"; value <=> root.step_tempo; minimum: 0; maximum: 11; step: 1; default-value: 7; small: true; changed(v) => { root.step_tempo_changed(v); } }
+                            LxKnob { label: "RETRIG"; value <=> root.step_retrigger; minimum: 0; maximum: 2; step: 1; default-value: 2; small: true; changed(v) => { root.step_retrigger_changed(v); } }
+                            LxKnob { label: "SMOOTH"; value <=> root.step_smooth; minimum: 0; maximum: 0.5; default-value: 0; small: true; changed(v) => { root.step_smooth_changed(v); } }
+                        }
+                    }
+                }
+                LxPanel {
+                    VerticalLayout {
+                        Text { text: "STEP VALUES"; color: Lx.amber-hot; }
+                        HorizontalLayout {
+                            LxKnob { label: "01"; value <=> root.step_01; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_01_changed(v); } }
+                            LxKnob { label: "02"; value <=> root.step_02; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_02_changed(v); } }
+                            LxKnob { label: "03"; value <=> root.step_03; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_03_changed(v); } }
+                            LxKnob { label: "04"; value <=> root.step_04; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_04_changed(v); } }
+                            LxKnob { label: "05"; value <=> root.step_05; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_05_changed(v); } }
+                            LxKnob { label: "06"; value <=> root.step_06; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_06_changed(v); } }
+                            LxKnob { label: "07"; value <=> root.step_07; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_07_changed(v); } }
+                            LxKnob { label: "08"; value <=> root.step_08; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_08_changed(v); } }
+                        }
+                        HorizontalLayout {
+                            LxKnob { label: "09"; value <=> root.step_09; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_09_changed(v); } }
+                            LxKnob { label: "10"; value <=> root.step_10; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_10_changed(v); } }
+                            LxKnob { label: "11"; value <=> root.step_11; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_11_changed(v); } }
+                            LxKnob { label: "12"; value <=> root.step_12; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_12_changed(v); } }
+                            LxKnob { label: "13"; value <=> root.step_13; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_13_changed(v); } }
+                            LxKnob { label: "14"; value <=> root.step_14; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_14_changed(v); } }
+                            LxKnob { label: "15"; value <=> root.step_15; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_15_changed(v); } }
+                            LxKnob { label: "16"; value <=> root.step_16; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_16_changed(v); } }
+                        }
+                        HorizontalLayout {
+                            LxKnob { label: "17"; value <=> root.step_17; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_17_changed(v); } }
+                            LxKnob { label: "18"; value <=> root.step_18; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_18_changed(v); } }
+                            LxKnob { label: "19"; value <=> root.step_19; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_19_changed(v); } }
+                            LxKnob { label: "20"; value <=> root.step_20; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_20_changed(v); } }
+                            LxKnob { label: "21"; value <=> root.step_21; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_21_changed(v); } }
+                            LxKnob { label: "22"; value <=> root.step_22; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_22_changed(v); } }
+                            LxKnob { label: "23"; value <=> root.step_23; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_23_changed(v); } }
+                            LxKnob { label: "24"; value <=> root.step_24; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_24_changed(v); } }
+                        }
+                        HorizontalLayout {
+                            LxKnob { label: "25"; value <=> root.step_25; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_25_changed(v); } }
+                            LxKnob { label: "26"; value <=> root.step_26; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_26_changed(v); } }
+                            LxKnob { label: "27"; value <=> root.step_27; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_27_changed(v); } }
+                            LxKnob { label: "28"; value <=> root.step_28; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_28_changed(v); } }
+                            LxKnob { label: "29"; value <=> root.step_29; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_29_changed(v); } }
+                            LxKnob { label: "30"; value <=> root.step_30; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_30_changed(v); } }
+                            LxKnob { label: "31"; value <=> root.step_31; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_31_changed(v); } }
+                            LxKnob { label: "32"; value <=> root.step_32; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_32_changed(v); } }
+                        }
+                    }
+                }
             }
+        }
+    }
         }
     }
 }
