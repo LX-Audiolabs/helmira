@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-09** (M5b FX/arp/step UI on `feat/m5b-fx-arp-step-ui`)
+Last update: **2026-11-09** (M5b FX/arp/step UI on `main`)
 
 ## Mission (short)
 
@@ -47,9 +47,9 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | **M4.5b** | **Velocity source 9 + bipolar velocity tracking: ID 177** | local merge M4.5 |
 | **M4.5c** | **Product-local mono arpeggiator: IDs 178–184** | local merge M4.5 |
 | **M5a** | **VCO→VCF→ADSR controls; per-note ParamMod; tuning/tail; Init + Basic Saw** | local merge @ `907313d` |
-| **M5b** | **FX/arp/step/velocity controls; IDs 1–184 unchanged** | current feature branch |
+| **M5b** | **FX/arp/step/velocity controls; IDs 1–184 unchanged** | local merge @ `a081d43` |
 
-**Milestones 2–4 + M4.5 + M5a complete on `main`; M5b complete on the current feature branch.**
+**Milestones 2–4 + M4.5 + M5a + M5b complete on `main`.**
 
 **CLAP IDs on `main`:** **1–184**, next free = **185**.
 ID 1 = master. `sub_shuffle` no ID. `fil_env_depth` drives filter cutoff.
@@ -73,7 +73,7 @@ osc1/2/sub/noise vol, 7 cross (×0.5), 8 feedback, 9–10 osc transpose (×48),
 - AURA factory presets: Init and Basic Saw. Default AURA state encode/decode
   roundtrip covered by a unit test.
 
-## M5b (current feature branch)
+## M5b (merged)
 
 - Editor exposes velocity tracking, stutter, formant, distortion, delay,
   reverb, arp, step transport, and all 32 step values. No new CLAP IDs;
@@ -104,7 +104,7 @@ Stutter product-local. Known product shortcuts (not merge-blockers):
 - reverb damping/feedback only at init/reset (AURA has no live setters; `mix` is pub)
 - local always-on 1-pole DC with exact-zero snap for dry silence tests
 Promote only after failing product A/B — `../AURA/docs/helmira-driven-gaps.md` § M4 12–20.
-Nice later AURA: `Reverb::set_decay/set_damping`, optional `DcBlocker`, SinFold if A/B fails.
+Nice later AURA: **`Reverb::set_decay` / `set_damping`** (or RT-safe comb feedback/damp writes) so Helmira damp/fb knobs are live without init/reset — highest M5b follow-up. Also optional `DcBlocker`, SinFold if A/B fails.
 M4.5 uses existing `unison_voice_pan_gains` and tempo helpers. No AURA change required.
 
 ## Local-only risk
