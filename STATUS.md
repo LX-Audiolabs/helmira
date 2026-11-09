@@ -65,13 +65,14 @@ osc1/2/sub/noise vol, 7 cross (×0.5), 8 feedback, 9–10 osc transpose (×48),
 
 | Slice | What | IDs | Notes |
 | ---: | --- | ---: | --- |
-| later | portamento/legato; wheels/aftertouch srcs; M5 UI+presets | | |
+| **M5a** | VCO→VCF→ADSR UI + per-note ParamMod + tuning/tail + factory | (no new IDs) | plan ready |
+| later | M5b FX/Arp/Step UI; Helm preset import; portamento | | |
 
 **Path (live):** per-osc spread → voice filter→stutter→formant→velocity/amp; bus dist→delay→DC→reverb→out. Mono arp feeds voice notes.
 Next free ID **185**.
 
-**Plan (gitignored docs):** `docs/superpowers/plans/2026-11-09-m4-dsp-leftovers.md`  
-**Spec:** `docs/superpowers/specs/2026-11-09-m4-dsp-leftovers-design.md`
+**Plan (gitignored docs):** `docs/superpowers/plans/2026-11-09-m5a-ui-clap.md`  
+**Spec:** `docs/superpowers/specs/2026-11-09-m5a-ui-clap-design.md`
 
 ## AURA after M4.5
 
