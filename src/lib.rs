@@ -998,6 +998,91 @@ mod tests {
         assert_eq!(Helmira::tail_length(&state), u32::MAX);
     }
 
+    fn render_param_mod(param_id: u32, amount: f64) -> Vec<f32> {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(6, 1.0);
+        params.set_plain(9, 4.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(17, 0.0);
+        params.set_plain(142, 1.0);
+        params.set_plain(143, 72.0);
+        params.set_plain(144, 0.2);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 7, 60, 1.0));
+        notes.push(NoteEvent {
+            sample_offset: 1,
+            note_id: 7,
+            port_index: 0,
+            channel: 0,
+            key: 60,
+            kind: NoteEventKind::ParamMod { param_id, amount },
+        });
+        render_block(&mut state, &params, notes, 512, 48_000.0).0
+    }
+
+    #[test]
+    fn param_mod_cutoff_changes_timbre_per_note() {
+        let low = render_param_mod(143, -0.5);
+        let high = render_param_mod(143, 0.5);
+        assert!(low.iter().zip(high).any(|(a, b)| (a - b).abs() > 1e-5));
+    }
+
+    #[test]
+    fn param_mod_pitch_shifts_frequency() {
+        let base = render_param_mod(7, 0.0);
+        let shifted = render_param_mod(7, 0.25);
+        assert!(base.iter().zip(shifted).any(|(a, b)| (a - b).abs() > 1e-5));
+    }
+
+    #[test]
+    fn param_mod_amp_changes_level() {
+        let base = render_param_mod(1, 0.0);
+        let louder = render_param_mod(1, 0.5);
+        assert!(signal_energy(&base) < signal_energy(&louder));
+    }
+
+    fn render_two_note_cutoff_mods(second_amount: f64) -> Vec<f32> {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(6, 1.0);
+        params.set_plain(9, 4.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(17, 0.0);
+        params.set_plain(142, 1.0);
+        params.set_plain(143, 72.0);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        for (note_id, key) in [(7, 60), (8, 64)] {
+            notes.push(NoteEvent::on(0, note_id, key, 1.0));
+        }
+        for (note_id, key, amount) in [(7, 60, -0.5), (8, 64, second_amount)] {
+            notes.push(NoteEvent {
+                sample_offset: 1,
+                note_id,
+                port_index: 0,
+                channel: 0,
+                key,
+                kind: NoteEventKind::ParamMod {
+                    param_id: 143,
+                    amount,
+                },
+            });
+        }
+        render_block(&mut state, &params, notes, 512, 48_000.0).0
+    }
+
+    #[test]
+    fn two_notes_different_cutoff_mod_diverge() {
+        let different = render_two_note_cutoff_mods(0.5);
+        let same = render_two_note_cutoff_mods(-0.5);
+        assert!(different
+            .iter()
+            .zip(same)
+            .any(|(a, b)| (a - b).abs() > 1e-5));
+    }
+
     #[test]
     fn osc_params_match_helm_mix_defaults() {
         let params = HelmiraParams::default();

@@ -697,6 +697,11 @@ struct Voice {
     pressure: f32,
     velocity: f32,
     arp_owned: bool,
+    pn_amp_mod: f32,
+    pn_pitch_mod: f32,
+    pn_cutoff_mod: f32,
+    pn_res_mod: f32,
+    pn_drive_mod: f32,
 }
 
 impl Voice {
@@ -737,6 +742,11 @@ impl Voice {
             pressure: 1.0,
             velocity: 0.0,
             arp_owned: false,
+            pn_amp_mod: 0.0,
+            pn_pitch_mod: 0.0,
+            pn_cutoff_mod: 0.0,
+            pn_res_mod: 0.0,
+            pn_drive_mod: 0.0,
         }
     }
 
@@ -1397,6 +1407,11 @@ fn start_note(
     let voice = &mut state.voices[slot];
     voice.note_random = note_random;
     voice.reset_expressions();
+    voice.pn_amp_mod = 0.0;
+    voice.pn_pitch_mod = 0.0;
+    voice.pn_cutoff_mod = 0.0;
+    voice.pn_res_mod = 0.0;
+    voice.pn_drive_mod = 0.0;
     voice.note_id = note_id;
     voice.key = key;
     voice.velocity = sanitize_velocity(velocity);
@@ -1520,7 +1535,26 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                 }
             }
         }
-        NoteEventKind::ParamMod { .. } | NoteEventKind::ParamValue { .. } => {}
+        NoteEventKind::ParamMod { param_id, amount } => {
+            let amount = amount as f32;
+            if !amount.is_finite() {
+                return;
+            }
+            for voice in &mut state.voices {
+                if !voice.assigned || !ev.matches_voice(voice.note_id, voice.key) {
+                    continue;
+                }
+                match param_id {
+                    1 => voice.pn_amp_mod = amount,
+                    7 | 11 => voice.pn_pitch_mod = amount * 48.0,
+                    143 => voice.pn_cutoff_mod = amount * 64.0,
+                    144 => voice.pn_res_mod = amount,
+                    147 => voice.pn_drive_mod = amount * 20.0,
+                    _ => {}
+                }
+            }
+        }
+        NoteEventKind::ParamValue { .. } => {}
     }
 }
 
@@ -1864,7 +1898,7 @@ impl DspState {
                 src[usize::from(SRC_VELOCITY)] = voice.velocity;
                 routes.accumulate(&src, &mut dst);
 
-                let pitch = finite_mod(dst[usize::from(DST_PITCH)]);
+                let pitch = finite_mod(dst[usize::from(DST_PITCH)]) + finite_mod(voice.pn_pitch_mod);
                 let pitch1 = pitch
                     + finite_mod(dst[usize::from(DST_OSC1_TRANSPOSE)])
                     + finite_mod(dst[usize::from(DST_OSC1_TUNE)]);
@@ -2044,7 +2078,7 @@ impl DspState {
                 let mut mix = mix;
                 if params.filter_on.value() >= 0.5 {
                     let cutoff = filter_cutoff_hz(
-                        params.cutoff.value(),
+                        params.cutoff.value() + finite_mod(voice.pn_cutoff_mod),
                         params.keytrack.value(),
                         voice.key,
                         voice.tuning,
@@ -2053,9 +2087,10 @@ impl DspState {
                         finite_mod(dst[usize::from(DST_FIL_CUTOFF)]),
                         sr,
                     );
-                    let q = resonance_to_q(params.resonance.value());
+                    let q = resonance_to_q(params.resonance.value() + finite_mod(voice.pn_res_mod));
                     let drive_db = if params.filter_drive.value().is_finite() {
-                        params.filter_drive.value().clamp(-60.0, 24.0)
+                        (params.filter_drive.value() + finite_mod(voice.pn_drive_mod))
+                            .clamp(-60.0, 24.0)
                     } else {
                         0.0
                     };
@@ -2133,6 +2168,7 @@ impl DspState {
                     * voice.volume.clamp(0.0, 4.0)
                     * voice.pressure.clamp(0.0, 1.0)
                     * velocity_amp_mul(voice.velocity, params.velocity_track.value())
+                    * (1.0 + finite_mod(voice.pn_amp_mod)).max(0.0)
                     * (1.0 + finite_mod(dst[usize::from(DST_AMP)])).max(0.0);
                 let mono = mix * amp;
                 if mono_before_fx.abs() > 1e-20 {
@@ -3457,5 +3493,49 @@ mod velocity_route_tests {
         rebuild_user_routes(&params, &mut routes);
 
         assert_eq!(routes.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod param_mod_tests {
+    use super::*;
+
+    fn mod_event(note_id: i32, key: i16, param_id: u32, amount: f64) -> NoteEvent {
+        NoteEvent {
+            sample_offset: 0,
+            note_id,
+            port_index: 0,
+            channel: 0,
+            key,
+            kind: NoteEventKind::ParamMod { param_id, amount },
+        }
+    }
+
+    #[test]
+    fn param_mod_clears_on_retrigger() {
+        let params = HelmiraParams::default();
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        apply_event(&mut state, &params, mod_event(1, 60, 143, 0.5));
+        assert_eq!(state.voices[0].pn_cutoff_mod, 32.0);
+
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        assert_eq!(state.voices[0].pn_amp_mod, 0.0);
+        assert_eq!(state.voices[0].pn_pitch_mod, 0.0);
+        assert_eq!(state.voices[0].pn_cutoff_mod, 0.0);
+        assert_eq!(state.voices[0].pn_res_mod, 0.0);
+        assert_eq!(state.voices[0].pn_drive_mod, 0.0);
+    }
+
+    #[test]
+    fn param_mod_matches_only_note_id_and_key() {
+        let params = HelmiraParams::default();
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        start_note(&mut state, &params, 1, 2, 64, 1.0);
+        apply_event(&mut state, &params, mod_event(1, 60, 143, 0.5));
+
+        assert_eq!(state.voices[0].pn_cutoff_mod, 32.0);
+        assert_eq!(state.voices[1].pn_cutoff_mod, 0.0);
     }
 }
