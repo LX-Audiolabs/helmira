@@ -50,7 +50,7 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | **M5b** | **FX/arp/step/velocity controls; IDs 1–184 unchanged** | local merge @ `a081d43` |
 | **M5b.1** | **Live reverb damping/feedback; AURA DcBlocker with product exact-zero snap** | local merge |
 | **M5c.1** | **Editor knobs for mod env, poly/mono LFOs, smooth random, and 16 matrix routes** | local merge |
-| **UI B′** | **Layout reorganize: LX header/footer, OSC\|Filter+LFO\|FX tabs, Arp+Step pack, MOD tabs (ENV/Matrix/KB Mods), ENV ADSR mini-displays, widget fit (toggles/cycles), logo UI zoom 75/100/125** | branch `feat/ui-layout-bprime` |
+| **UI B′** | **Layout reorganize: LX header/footer, OSC\|Filter+LFO\|FX tabs, Arp+Step pack, MOD tabs (ENV/Matrix/KB Mods), ENV ADSR mini-displays, widget fit (toggles/cycles + ui_* aliases for host sync), logo UI zoom 75/100/125. Wave/tempo stay knobs (cardinality).** | branch `feat/ui-layout-bprime` |
 
 **Milestones 2–4 + M4.5 + M5a + M5b + M5b.1 + M5c.1 complete on `main`.** UI B′ on feature branch (no new params).
 

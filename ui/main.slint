@@ -18,6 +18,33 @@ export component AppWindow inherits Window {
     property <int> fx_tab: 0;
     property <int> mod_tab: 0;
 
+    // UI aliases so Toggle/Cycle <=> survives kit writes (host sync mirrors these)
+    in-out property <bool> ui_filter_on: false;
+    in-out property <bool> ui_formant_on: false;
+    in-out property <bool> ui_dist_on: false;
+    in-out property <bool> ui_delay_on: false;
+    in-out property <bool> ui_reverb_on: false;
+    in-out property <bool> ui_arp_on: false;
+    in-out property <bool> ui_stutter_on: false;
+    in-out property <bool> ui_osc1_harm: false;
+    in-out property <bool> ui_osc2_harm: false;
+    in-out property <int> ui_style: 0;
+    in-out property <int> ui_shelf: 0;
+    in-out property <int> ui_dist_type: 0;
+    in-out property <int> ui_sub_octave: 0;
+    in-out property <int> ui_delay_sync: 1;
+    in-out property <int> ui_arp_sync: 1;
+    in-out property <int> ui_stutter_sync: 1;
+    in-out property <int> ui_step_sync: 1;
+    in-out property <int> ui_poly_lfo_sync: 1;
+    in-out property <int> ui_mono_lfo1_sync: 1;
+    in-out property <int> ui_mono_lfo2_sync: 1;
+    in-out property <int> ui_stutter_resamp_sync: 1;
+    in-out property <int> ui_step_retrigger: 2;
+    in-out property <int> ui_mono_lfo1_retrigger: 2;
+    in-out property <int> ui_mono_lfo2_retrigger: 2;
+    in-out property <int> ui_arp_pattern: 0;
+
     in-out property <float> master: 0.8;
     in-out property <float> osc1_vol: 0.5477226;
     in-out property <float> osc1_wave: 4;
@@ -432,7 +459,7 @@ export component AppWindow inherits Window {
                                 HorizontalLayout {
                                     LxKnob { label: "UNI VOICES"; value <=> root.osc1_uni_voices; minimum: 1; maximum: 15; step: 1; default-value: 1; small: true; changed(v) => { root.osc1_uni_voices_changed(v); } }
                                     LxKnob { label: "DETUNE"; value <=> root.osc1_uni_detune; minimum: 0; maximum: 100; default-value: 10; small: true; changed(v) => { root.osc1_uni_detune_changed(v); } }
-                                    LxToggleBtn { label: "HARM"; active: root.osc1_harm > 0.5; toggled(on) => { root.osc1_harm = on ? 1.0 : 0.0; root.osc1_harm_changed(root.osc1_harm); } }
+                                    LxToggleBtn { label: "HARM"; active <=> root.ui_osc1_harm; toggled(on) => { root.ui_osc1_harm = on; root.osc1_harm = on ? 1.0 : 0.0; root.osc1_harm_changed(root.osc1_harm); } }
                                     LxKnob { label: "SPREAD"; value <=> root.osc1_spread; minimum: 0; maximum: 1; default-value: 0; small: true; changed(v) => { root.osc1_spread_changed(v); } }
                                 }
                             }
@@ -450,7 +477,7 @@ export component AppWindow inherits Window {
                                 HorizontalLayout {
                                     LxKnob { label: "UNI VOICES"; value <=> root.osc2_uni_voices; minimum: 1; maximum: 15; step: 1; default-value: 1; small: true; changed(v) => { root.osc2_uni_voices_changed(v); } }
                                     LxKnob { label: "DETUNE"; value <=> root.osc2_uni_detune; minimum: 0; maximum: 100; default-value: 10; small: true; changed(v) => { root.osc2_uni_detune_changed(v); } }
-                                    LxToggleBtn { label: "HARM"; active: root.osc2_harm > 0.5; toggled(on) => { root.osc2_harm = on ? 1.0 : 0.0; root.osc2_harm_changed(root.osc2_harm); } }
+                                    LxToggleBtn { label: "HARM"; active <=> root.ui_osc2_harm; toggled(on) => { root.ui_osc2_harm = on; root.osc2_harm = on ? 1.0 : 0.0; root.osc2_harm_changed(root.osc2_harm); } }
                                     LxKnob { label: "SPREAD"; value <=> root.osc2_spread; minimum: 0; maximum: 1; default-value: 0; small: true; changed(v) => { root.osc2_spread_changed(v); } }
                                 }
                             }
@@ -461,7 +488,7 @@ export component AppWindow inherits Window {
                                 Text { text: "MIX"; color: Lx.amber-hot; }
                                 HorizontalLayout {
                                     LxKnob { label: "SUB"; value <=> root.sub_vol; minimum: 0; maximum: 1; default-value: 0; small: true; changed(v) => { root.sub_vol_changed(v); } }
-                                    LxCycleBtn { choices: ["-1", "-2"]; index: round(root.sub_octave); btn-width: 52px; changed(i) => { root.sub_octave = i; root.sub_octave_changed(root.sub_octave); } }
+                                    LxCycleBtn { choices: ["-1", "-2"]; index <=> root.ui_sub_octave; btn-width: 52px; changed(i) => { root.ui_sub_octave = i; root.sub_octave = i; root.sub_octave_changed(root.sub_octave); } }
                                     LxKnob { label: "NOISE"; value <=> root.noise_vol; minimum: 0; maximum: 1; default-value: 0; small: true; changed(v) => { root.noise_vol_changed(v); } }
                                 }
                                 HorizontalLayout {
@@ -482,7 +509,7 @@ export component AppWindow inherits Window {
                             VerticalLayout {
                                 Text { text: "VCF"; color: Lx.amber-hot; }
                                 HorizontalLayout {
-                                    LxToggleBtn { label: "ON"; active: root.filter_on > 0.5; toggled(on) => { root.filter_on = on ? 1.0 : 0.0; root.filter_on_changed(root.filter_on); } }
+                                    LxToggleBtn { label: "ON"; active <=> root.ui_filter_on; toggled(on) => { root.ui_filter_on = on; root.filter_on = on ? 1.0 : 0.0; root.filter_on_changed(root.filter_on); } }
                                     LxKnob { label: "CUTOFF"; value <=> root.cutoff; minimum: 28; maximum: 127; default-value: 80; small: true; changed(v) => { root.cutoff_changed(v); } }
                                     LxKnob { label: "RESONANCE"; value <=> root.resonance; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.resonance_changed(v); } }
                                 }
@@ -492,9 +519,8 @@ export component AppWindow inherits Window {
                                     LxKnob { label: "DRIVE"; value <=> root.drive; minimum: -12; maximum: 20; default-value: 0; small: true; changed(v) => { root.drive_changed(v); } }
                                 }
                                 HorizontalLayout {
-                                    LxCycleBtn { choices: ["12dB", "24dB", "HP"]; index: round(root.style); btn-width: 52px; changed(i) => { root.style = i; root.style_changed(root.style); } }
-                                    LxCycleBtn { choices: ["OFF", "LOW", "HIGH"]; index: round(root.shelf); btn-width: 52px; changed(i) => { root.shelf = i; root.shelf_changed(root.shelf); } }
-                                    LxKnob { label: "FIL ENV"; value <=> root.fil_env_depth; minimum: -128; maximum: 128; default-value: 0; small: true; changed(v) => { root.fil_env_depth_changed(v); } }
+                                    LxCycleBtn { choices: ["12dB", "24dB", "HP"]; index <=> root.ui_style; btn-width: 52px; changed(i) => { root.ui_style = i; root.style = i; root.style_changed(root.style); } }
+                                    LxCycleBtn { choices: ["OFF", "LOW", "HIGH"]; index <=> root.ui_shelf; btn-width: 52px; changed(i) => { root.ui_shelf = i; root.shelf = i; root.shelf_changed(root.shelf); } }
                                 }
                             }
                         }
@@ -502,7 +528,7 @@ export component AppWindow inherits Window {
                             VerticalLayout {
                                 Text { text: "FORMANT"; color: Lx.amber-hot; }
                                 HorizontalLayout {
-                                    LxToggleBtn { label: "ON"; active: root.formant_on > 0.5; toggled(on) => { root.formant_on = on ? 1.0 : 0.0; root.formant_on_changed(root.formant_on); } }
+                                    LxToggleBtn { label: "ON"; active <=> root.ui_formant_on; toggled(on) => { root.ui_formant_on = on; root.formant_on = on ? 1.0 : 0.0; root.formant_on_changed(root.formant_on); } }
                                     LxKnob { label: "X"; value <=> root.formant_x; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.formant_x_changed(v); } }
                                     LxKnob { label: "Y"; value <=> root.formant_y; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.formant_y_changed(v); } }
                                 }
@@ -515,7 +541,7 @@ export component AppWindow inherits Window {
                                     LxKnob { label: "AMP"; value <=> root.poly_lfo_amp; minimum: -1; maximum: 1; default-value: 1; small: true; changed(v) => { root.poly_lfo_amp_changed(v); } }
                                     LxKnob { label: "FREQ"; value <=> root.poly_lfo_freq; minimum: 0.01; maximum: 20; default-value: 1; small: true; changed(v) => { root.poly_lfo_freq_changed(v); } }
                                     LxKnob { label: "WAVE"; value <=> root.poly_lfo_wave; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.poly_lfo_wave_changed(v); } }
-                                    LxCycleBtn { choices: ["0", "1", "2", "3"]; index: round(root.poly_lfo_sync); btn-width: 44px; changed(i) => { root.poly_lfo_sync = i; root.poly_lfo_sync_changed(root.poly_lfo_sync); } }
+                                    LxCycleBtn { choices: ["0", "1", "2", "3"]; index <=> root.ui_poly_lfo_sync; btn-width: 44px; changed(i) => { root.ui_poly_lfo_sync = i; root.poly_lfo_sync = i; root.poly_lfo_sync_changed(root.poly_lfo_sync); } }
                                     LxKnob { label: "TEMPO"; value <=> root.poly_lfo_tempo; minimum: 0; maximum: 11; step: 1; default-value: 7; small: true; changed(v) => { root.poly_lfo_tempo_changed(v); } }
                                 }
                             }
@@ -527,9 +553,9 @@ export component AppWindow inherits Window {
                                     LxKnob { label: "AMP"; value <=> root.mono_lfo1_amp; minimum: -1; maximum: 1; default-value: 1; small: true; changed(v) => { root.mono_lfo1_amp_changed(v); } }
                                     LxKnob { label: "FREQ"; value <=> root.mono_lfo1_freq; minimum: 0.01; maximum: 20; default-value: 1; small: true; changed(v) => { root.mono_lfo1_freq_changed(v); } }
                                     LxKnob { label: "WAVE"; value <=> root.mono_lfo1_wave; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.mono_lfo1_wave_changed(v); } }
-                                    LxCycleBtn { choices: ["0", "1", "2", "3"]; index: round(root.mono_lfo1_sync); btn-width: 44px; changed(i) => { root.mono_lfo1_sync = i; root.mono_lfo1_sync_changed(root.mono_lfo1_sync); } }
+                                    LxCycleBtn { choices: ["0", "1", "2", "3"]; index <=> root.ui_mono_lfo1_sync; btn-width: 44px; changed(i) => { root.ui_mono_lfo1_sync = i; root.mono_lfo1_sync = i; root.mono_lfo1_sync_changed(root.mono_lfo1_sync); } }
                                     LxKnob { label: "TEMPO"; value <=> root.mono_lfo1_tempo; minimum: 0; maximum: 11; step: 1; default-value: 6; small: true; changed(v) => { root.mono_lfo1_tempo_changed(v); } }
-                                    LxCycleBtn { choices: ["OFF", "ON", "GATE"]; index: round(root.mono_lfo1_retrigger); btn-width: 52px; changed(i) => { root.mono_lfo1_retrigger = i; root.mono_lfo1_retrigger_changed(root.mono_lfo1_retrigger); } }
+                                    LxCycleBtn { choices: ["OFF", "ON", "GATE"]; index <=> root.ui_mono_lfo1_retrigger; btn-width: 52px; changed(i) => { root.ui_mono_lfo1_retrigger = i; root.mono_lfo1_retrigger = i; root.mono_lfo1_retrigger_changed(root.mono_lfo1_retrigger); } }
                                 }
                             }
                         }
@@ -540,9 +566,9 @@ export component AppWindow inherits Window {
                                     LxKnob { label: "AMP"; value <=> root.mono_lfo2_amp; minimum: -1; maximum: 1; default-value: 1; small: true; changed(v) => { root.mono_lfo2_amp_changed(v); } }
                                     LxKnob { label: "FREQ"; value <=> root.mono_lfo2_freq; minimum: 0.01; maximum: 20; default-value: 1; small: true; changed(v) => { root.mono_lfo2_freq_changed(v); } }
                                     LxKnob { label: "WAVE"; value <=> root.mono_lfo2_wave; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.mono_lfo2_wave_changed(v); } }
-                                    LxCycleBtn { choices: ["0", "1", "2", "3"]; index: round(root.mono_lfo2_sync); btn-width: 44px; changed(i) => { root.mono_lfo2_sync = i; root.mono_lfo2_sync_changed(root.mono_lfo2_sync); } }
+                                    LxCycleBtn { choices: ["0", "1", "2", "3"]; index <=> root.ui_mono_lfo2_sync; btn-width: 44px; changed(i) => { root.ui_mono_lfo2_sync = i; root.mono_lfo2_sync = i; root.mono_lfo2_sync_changed(root.mono_lfo2_sync); } }
                                     LxKnob { label: "TEMPO"; value <=> root.mono_lfo2_tempo; minimum: 0; maximum: 11; step: 1; default-value: 7; small: true; changed(v) => { root.mono_lfo2_tempo_changed(v); } }
-                                    LxCycleBtn { choices: ["OFF", "ON", "GATE"]; index: round(root.mono_lfo2_retrigger); btn-width: 52px; changed(i) => { root.mono_lfo2_retrigger = i; root.mono_lfo2_retrigger_changed(root.mono_lfo2_retrigger); } }
+                                    LxCycleBtn { choices: ["OFF", "ON", "GATE"]; index <=> root.ui_mono_lfo2_retrigger; btn-width: 52px; changed(i) => { root.ui_mono_lfo2_retrigger = i; root.mono_lfo2_retrigger = i; root.mono_lfo2_retrigger_changed(root.mono_lfo2_retrigger); } }
                                 }
                             }
                         }
@@ -568,11 +594,11 @@ export component AppWindow inherits Window {
                             VerticalLayout {
                                 Text { text: "DELAY"; color: Lx.amber-hot; }
                                 HorizontalLayout {
-                                    LxToggleBtn { label: "ON"; active: root.delay_on > 0.5; toggled(on) => { root.delay_on = on ? 1.0 : 0.0; root.delay_on_changed(root.delay_on); } }
+                                    LxToggleBtn { label: "ON"; active <=> root.ui_delay_on; toggled(on) => { root.ui_delay_on = on; root.delay_on = on ? 1.0 : 0.0; root.delay_on_changed(root.delay_on); } }
                                     LxKnob { label: "FB"; value <=> root.delay_fb; minimum: -1; maximum: 1; default-value: 0.4; small: true; changed(v) => { root.delay_fb_changed(v); } }
                                     LxKnob { label: "MIX"; value <=> root.delay_mix; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.delay_mix_changed(v); } }
                                     LxKnob { label: "FREQ"; value <=> root.delay_freq; minimum: -2; maximum: 5; default-value: 2; small: true; changed(v) => { root.delay_freq_changed(v); } }
-                                    LxCycleBtn { choices: ["0", "1", "2", "3"]; index: round(root.delay_sync); btn-width: 44px; changed(i) => { root.delay_sync = i; root.delay_sync_changed(root.delay_sync); } }
+                                    LxCycleBtn { choices: ["0", "1", "2", "3"]; index <=> root.ui_delay_sync; btn-width: 44px; changed(i) => { root.ui_delay_sync = i; root.delay_sync = i; root.delay_sync_changed(root.delay_sync); } }
                                     LxKnob { label: "TEMPO"; value <=> root.delay_tempo; minimum: 0; maximum: 11; step: 1; default-value: 9; small: true; changed(v) => { root.delay_tempo_changed(v); } }
                                 }
                             }
@@ -581,7 +607,7 @@ export component AppWindow inherits Window {
                             VerticalLayout {
                                 Text { text: "REVERB"; color: Lx.amber-hot; }
                                 HorizontalLayout {
-                                    LxToggleBtn { label: "ON"; active: root.reverb_on > 0.5; toggled(on) => { root.reverb_on = on ? 1.0 : 0.0; root.reverb_on_changed(root.reverb_on); } }
+                                    LxToggleBtn { label: "ON"; active <=> root.ui_reverb_on; toggled(on) => { root.ui_reverb_on = on; root.reverb_on = on ? 1.0 : 0.0; root.reverb_on_changed(root.reverb_on); } }
                                     LxKnob { label: "DAMP"; value <=> root.reverb_damp; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_damp_changed(v); } }
                                     LxKnob { label: "MIX"; value <=> root.reverb_mix; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_mix_changed(v); } }
                                     LxKnob { label: "FB"; value <=> root.reverb_fb; minimum: 0.8; maximum: 1; default-value: 0.9; small: true; changed(v) => { root.reverb_fb_changed(v); } }
@@ -592,8 +618,8 @@ export component AppWindow inherits Window {
                             VerticalLayout {
                                 Text { text: "DIST"; color: Lx.amber-hot; }
                                 HorizontalLayout {
-                                    LxToggleBtn { label: "ON"; active: root.dist_on > 0.5; toggled(on) => { root.dist_on = on ? 1.0 : 0.0; root.dist_on_changed(root.dist_on); } }
-                                    LxCycleBtn { choices: ["SOFT", "HARD", "TANH", "FOLD"]; index: round(root.dist_type); btn-width: 52px; changed(i) => { root.dist_type = i; root.dist_type_changed(root.dist_type); } }
+                                    LxToggleBtn { label: "ON"; active <=> root.ui_dist_on; toggled(on) => { root.ui_dist_on = on; root.dist_on = on ? 1.0 : 0.0; root.dist_on_changed(root.dist_on); } }
+                                    LxCycleBtn { choices: ["SOFT", "HARD", "TANH", "FOLD"]; index <=> root.ui_dist_type; btn-width: 52px; changed(i) => { root.ui_dist_type = i; root.dist_type = i; root.dist_type_changed(root.dist_type); } }
                                     LxKnob { label: "DRIVE"; value <=> root.dist_drive; minimum: -30; maximum: 30; default-value: 0; small: true; changed(v) => { root.dist_drive_changed(v); } }
                                     LxKnob { label: "MIX"; value <=> root.dist_mix; minimum: 0; maximum: 1; default-value: 1; small: true; changed(v) => { root.dist_mix_changed(v); } }
                                 }
@@ -603,14 +629,14 @@ export component AppWindow inherits Window {
                             VerticalLayout {
                                 Text { text: "STUTTER"; color: Lx.amber-hot; }
                                 HorizontalLayout {
-                                    LxToggleBtn { label: "ON"; active: root.stutter_on > 0.5; toggled(on) => { root.stutter_on = on ? 1.0 : 0.0; root.stutter_on_changed(root.stutter_on); } }
+                                    LxToggleBtn { label: "ON"; active <=> root.ui_stutter_on; toggled(on) => { root.ui_stutter_on = on; root.stutter_on = on ? 1.0 : 0.0; root.stutter_on_changed(root.stutter_on); } }
                                     LxKnob { label: "FREQ"; value <=> root.stutter_freq; minimum: 0; maximum: 7; default-value: 3; small: true; changed(v) => { root.stutter_freq_changed(v); } }
-                                    LxCycleBtn { choices: ["0", "1", "2", "3"]; index: round(root.stutter_sync); btn-width: 44px; changed(i) => { root.stutter_sync = i; root.stutter_sync_changed(root.stutter_sync); } }
+                                    LxCycleBtn { choices: ["0", "1", "2", "3"]; index <=> root.ui_stutter_sync; btn-width: 44px; changed(i) => { root.ui_stutter_sync = i; root.stutter_sync = i; root.stutter_sync_changed(root.stutter_sync); } }
                                     LxKnob { label: "TEMPO"; value <=> root.stutter_tempo; minimum: 6; maximum: 11; step: 1; default-value: 8; small: true; changed(v) => { root.stutter_tempo_changed(v); } }
                                 }
                                 HorizontalLayout {
                                     LxKnob { label: "RESAMP F"; value <=> root.stutter_resamp_freq; minimum: -7; maximum: 4; default-value: 1; small: true; changed(v) => { root.stutter_resamp_freq_changed(v); } }
-                                    LxCycleBtn { choices: ["0", "1", "2", "3"]; index: round(root.stutter_resamp_sync); btn-width: 52px; changed(i) => { root.stutter_resamp_sync = i; root.stutter_resamp_sync_changed(root.stutter_resamp_sync); } }
+                                    LxCycleBtn { choices: ["0", "1", "2", "3"]; index <=> root.ui_stutter_resamp_sync; btn-width: 52px; changed(i) => { root.ui_stutter_resamp_sync = i; root.stutter_resamp_sync = i; root.stutter_resamp_sync_changed(root.stutter_resamp_sync); } }
                                     LxKnob { label: "RESAMP T"; value <=> root.stutter_resamp_tempo; minimum: 0; maximum: 11; step: 1; default-value: 6; small: true; changed(v) => { root.stutter_resamp_tempo_changed(v); } }
                                     LxKnob { label: "SOFT"; value <=> root.stutter_soft; minimum: 0; maximum: 1; default-value: 0.2; small: true; changed(v) => { root.stutter_soft_changed(v); } }
                                 }
@@ -630,13 +656,13 @@ export component AppWindow inherits Window {
                             VerticalLayout {
                                 Text { text: "ARP"; color: Lx.amber-hot; }
                                 HorizontalLayout {
-                                    LxToggleBtn { label: "ON"; active: root.arp_on > 0.5; toggled(on) => { root.arp_on = on ? 1.0 : 0.0; root.arp_on_changed(root.arp_on); } }
+                                    LxToggleBtn { label: "ON"; active <=> root.ui_arp_on; toggled(on) => { root.ui_arp_on = on; root.arp_on = on ? 1.0 : 0.0; root.arp_on_changed(root.arp_on); } }
                                     LxKnob { label: "FREQ"; value <=> root.arp_freq; minimum: -1; maximum: 4; default-value: 2; small: true; changed(v) => { root.arp_freq_changed(v); } }
-                                    LxCycleBtn { choices: ["0", "1", "2", "3"]; index: round(root.arp_sync); btn-width: 44px; changed(i) => { root.arp_sync = i; root.arp_sync_changed(root.arp_sync); } }
+                                    LxCycleBtn { choices: ["0", "1", "2", "3"]; index <=> root.ui_arp_sync; btn-width: 44px; changed(i) => { root.ui_arp_sync = i; root.arp_sync = i; root.arp_sync_changed(root.arp_sync); } }
                                     LxKnob { label: "TEMPO"; value <=> root.arp_tempo; minimum: 0; maximum: 11; step: 1; default-value: 9; small: true; changed(v) => { root.arp_tempo_changed(v); } }
                                     LxKnob { label: "GATE"; value <=> root.arp_gate; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.arp_gate_changed(v); } }
                                     LxKnob { label: "OCT"; value <=> root.arp_octaves; minimum: 1; maximum: 4; step: 1; default-value: 1; small: true; changed(v) => { root.arp_octaves_changed(v); } }
-                                    LxCycleBtn { choices: ["UP", "DOWN", "UPDN", "ORD", "RAND"]; index: round(root.arp_pattern); btn-width: 52px; changed(i) => { root.arp_pattern = i; root.arp_pattern_changed(root.arp_pattern); } }
+                                    LxCycleBtn { choices: ["UP", "DOWN", "UPDN", "ORD", "RAND"]; index <=> root.ui_arp_pattern; btn-width: 52px; changed(i) => { root.ui_arp_pattern = i; root.arp_pattern = i; root.arp_pattern_changed(root.arp_pattern); } }
                                 }
                             }
                         }
@@ -646,9 +672,9 @@ export component AppWindow inherits Window {
                                 HorizontalLayout {
                                     LxKnob { label: "NUM"; value <=> root.step_num; minimum: 1; maximum: 32; step: 1; default-value: 8; small: true; changed(v) => { root.step_num_changed(v); } }
                                     LxKnob { label: "RATE"; value <=> root.step_rate; minimum: 0.01; maximum: 20; default-value: 4; small: true; changed(v) => { root.step_rate_changed(v); } }
-                                    LxCycleBtn { choices: ["0", "1", "2", "3"]; index: round(root.step_sync); btn-width: 44px; changed(i) => { root.step_sync = i; root.step_sync_changed(root.step_sync); } }
+                                    LxCycleBtn { choices: ["0", "1", "2", "3"]; index <=> root.ui_step_sync; btn-width: 44px; changed(i) => { root.ui_step_sync = i; root.step_sync = i; root.step_sync_changed(root.step_sync); } }
                                     LxKnob { label: "TEMPO"; value <=> root.step_tempo; minimum: 0; maximum: 11; step: 1; default-value: 7; small: true; changed(v) => { root.step_tempo_changed(v); } }
-                                    LxCycleBtn { choices: ["OFF", "ON", "GATE"]; index: round(root.step_retrigger); btn-width: 52px; changed(i) => { root.step_retrigger = i; root.step_retrigger_changed(root.step_retrigger); } }
+                                    LxCycleBtn { choices: ["OFF", "ON", "GATE"]; index <=> root.ui_step_retrigger; btn-width: 52px; changed(i) => { root.ui_step_retrigger = i; root.step_retrigger = i; root.step_retrigger_changed(root.step_retrigger); } }
                                     LxKnob { label: "SMOOTH"; value <=> root.step_smooth; minimum: 0; maximum: 0.5; default-value: 0; small: true; changed(v) => { root.step_smooth_changed(v); } }
                                 }
                             }
@@ -730,6 +756,7 @@ export component AppWindow inherits Window {
                                         LxKnob { label: "DECAY"; value <=> root.fil_d; minimum: 0; maximum: 4; default-value: 1.5; small: true; changed(v) => { root.fil_d_changed(v); } }
                                         LxKnob { label: "SUSTAIN"; value <=> root.fil_s; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.fil_s_changed(v); } }
                                         LxKnob { label: "RELEASE"; value <=> root.fil_r; minimum: 0; maximum: 4; default-value: 1.5; small: true; changed(v) => { root.fil_r_changed(v); } }
+                                        LxKnob { label: "FIL ENV"; value <=> root.fil_env_depth; minimum: -128; maximum: 128; default-value: 0; small: true; changed(v) => { root.fil_env_depth_changed(v); } }
                                     }
                                 }
                             }
