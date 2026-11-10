@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-10** (M5b.1 live reverb + AURA DcBlocker)
+Last update: **2026-11-10** (M5c.1 LFO/mod/matrix UI)
 
 ## Mission (short)
 
@@ -49,8 +49,9 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | **M5a** | **VCO→VCF→ADSR controls; per-note ParamMod; tuning/tail; Init + Basic Saw** | local merge @ `907313d` |
 | **M5b** | **FX/arp/step/velocity controls; IDs 1–184 unchanged** | local merge @ `a081d43` |
 | **M5b.1** | **Live reverb damping/feedback; AURA DcBlocker with product exact-zero snap** | local merge |
+| **M5c.1** | **Editor knobs for mod env, poly/mono LFOs, smooth random, and 16 matrix routes** | feature branch |
 
-**Milestones 2–4 + M4.5 + M5a + M5b + M5b.1 complete on `main`.**
+**Milestones 2–4 + M4.5 + M5a + M5b + M5b.1 complete on `main`; M5c.1 complete on its feature branch.**
 
 **CLAP IDs on `main`:** **1–184**, next free = **185**.
 ID 1 = master. `sub_shuffle` no ID. `fil_env_depth` drives filter cutoff.
@@ -88,18 +89,23 @@ osc1/2/sub/noise vol, 7 cross (×0.5), 8 feedback, 9–10 osc transpose (×48),
   stay unchanged; next free ID is **185**.
 - Bus DC uses AURA `DcBlocker`; Helmira keeps exact-zero snap in `apply_dc`.
 
+## M5c.1 (feature branch)
+
+- Editor exposes mod envelope, poly/mono LFOs, smooth random, and 16 modulation routes.
+- All 71 controls use two-way Slint binds, CLAP automation callbacks, and plain-value sync; IDs 1–184 stay unchanged, next free remains 185.
+
 ## Next
 
 | Slice | What | IDs | Notes |
 | ---: | --- | ---: | --- |
-| **M5c** | Helm import; portamento; LFO/matrix UI (or as product decides) | | |
+| **Next** | Portamento and Helm import | | |
 | later | CLAP polish | | |
 
 **Path (live):** per-osc spread → voice filter→stutter→formant→velocity/amp; bus dist→delay→DC→reverb→out. Mono arp feeds voice notes.
 Next free ID **185**.
 
-**Plan (gitignored docs):** `docs/superpowers/plans/2026-11-10-m5b1-live-reverb-dc.md`
-**Spec:** `docs/superpowers/specs/2026-11-10-m5b1-live-reverb-dc-design.md`
+**Plan (gitignored docs):** `docs/superpowers/plans/2026-11-10-m5c1-lfo-matrix-ui.md`
+**Spec:** `docs/superpowers/specs/2026-11-10-m5c1-lfo-matrix-ui-design.md`
 
 ## AURA after M5b.1
 
