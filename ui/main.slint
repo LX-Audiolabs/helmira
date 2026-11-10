@@ -383,7 +383,7 @@ export component AppWindow inherits Window {
         padding: Lx.pad-md;
         HorizontalLayout {
             height: 64px;
-            LxShellHeader { plugin-name: "HELMIRA"; version: "M5b"; }
+            LxShellHeader { plugin-name: "HELMIRA"; version: "M5c.1"; }
             LxKnob {
                 label: "MASTER"; value <=> root.master; minimum: 0; maximum: 1;
                 default-value: 0.8; small: true;
@@ -480,81 +480,97 @@ export component AppWindow inherits Window {
                 } } }
                 LxPanel { VerticalLayout { Text { text: "MATRIX"; color: Lx.amber-hot; }
                         HorizontalLayout {
+                            Text { text: "01"; color: Lx.amber-hot; vertical-alignment: center; }
                             LxKnob { label: "SRC"; value <=> root.route_01_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_01_src_changed(v); } }
                             LxKnob { label: "DST"; value <=> root.route_01_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_01_dst_changed(v); } }
                             LxKnob { label: "AMT"; value <=> root.route_01_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_01_amt_changed(v); } }
                         }
                         HorizontalLayout {
+                            Text { text: "02"; color: Lx.amber-hot; vertical-alignment: center; }
                             LxKnob { label: "SRC"; value <=> root.route_02_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_02_src_changed(v); } }
                             LxKnob { label: "DST"; value <=> root.route_02_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_02_dst_changed(v); } }
                             LxKnob { label: "AMT"; value <=> root.route_02_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_02_amt_changed(v); } }
                         }
                         HorizontalLayout {
+                            Text { text: "03"; color: Lx.amber-hot; vertical-alignment: center; }
                             LxKnob { label: "SRC"; value <=> root.route_03_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_03_src_changed(v); } }
                             LxKnob { label: "DST"; value <=> root.route_03_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_03_dst_changed(v); } }
                             LxKnob { label: "AMT"; value <=> root.route_03_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_03_amt_changed(v); } }
                         }
                         HorizontalLayout {
+                            Text { text: "04"; color: Lx.amber-hot; vertical-alignment: center; }
                             LxKnob { label: "SRC"; value <=> root.route_04_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_04_src_changed(v); } }
                             LxKnob { label: "DST"; value <=> root.route_04_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_04_dst_changed(v); } }
                             LxKnob { label: "AMT"; value <=> root.route_04_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_04_amt_changed(v); } }
                         }
                         HorizontalLayout {
+                            Text { text: "05"; color: Lx.amber-hot; vertical-alignment: center; }
                             LxKnob { label: "SRC"; value <=> root.route_05_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_05_src_changed(v); } }
                             LxKnob { label: "DST"; value <=> root.route_05_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_05_dst_changed(v); } }
                             LxKnob { label: "AMT"; value <=> root.route_05_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_05_amt_changed(v); } }
                         }
                         HorizontalLayout {
+                            Text { text: "06"; color: Lx.amber-hot; vertical-alignment: center; }
                             LxKnob { label: "SRC"; value <=> root.route_06_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_06_src_changed(v); } }
                             LxKnob { label: "DST"; value <=> root.route_06_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_06_dst_changed(v); } }
                             LxKnob { label: "AMT"; value <=> root.route_06_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_06_amt_changed(v); } }
                         }
                         HorizontalLayout {
+                            Text { text: "07"; color: Lx.amber-hot; vertical-alignment: center; }
                             LxKnob { label: "SRC"; value <=> root.route_07_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_07_src_changed(v); } }
                             LxKnob { label: "DST"; value <=> root.route_07_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_07_dst_changed(v); } }
                             LxKnob { label: "AMT"; value <=> root.route_07_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_07_amt_changed(v); } }
                         }
                         HorizontalLayout {
+                            Text { text: "08"; color: Lx.amber-hot; vertical-alignment: center; }
                             LxKnob { label: "SRC"; value <=> root.route_08_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_08_src_changed(v); } }
                             LxKnob { label: "DST"; value <=> root.route_08_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_08_dst_changed(v); } }
                             LxKnob { label: "AMT"; value <=> root.route_08_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_08_amt_changed(v); } }
                         }
                         HorizontalLayout {
+                            Text { text: "09"; color: Lx.amber-hot; vertical-alignment: center; }
                             LxKnob { label: "SRC"; value <=> root.route_09_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_09_src_changed(v); } }
                             LxKnob { label: "DST"; value <=> root.route_09_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_09_dst_changed(v); } }
                             LxKnob { label: "AMT"; value <=> root.route_09_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_09_amt_changed(v); } }
                         }
                         HorizontalLayout {
+                            Text { text: "10"; color: Lx.amber-hot; vertical-alignment: center; }
                             LxKnob { label: "SRC"; value <=> root.route_10_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_10_src_changed(v); } }
                             LxKnob { label: "DST"; value <=> root.route_10_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_10_dst_changed(v); } }
                             LxKnob { label: "AMT"; value <=> root.route_10_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_10_amt_changed(v); } }
                         }
                         HorizontalLayout {
+                            Text { text: "11"; color: Lx.amber-hot; vertical-alignment: center; }
                             LxKnob { label: "SRC"; value <=> root.route_11_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_11_src_changed(v); } }
                             LxKnob { label: "DST"; value <=> root.route_11_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_11_dst_changed(v); } }
                             LxKnob { label: "AMT"; value <=> root.route_11_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_11_amt_changed(v); } }
                         }
                         HorizontalLayout {
+                            Text { text: "12"; color: Lx.amber-hot; vertical-alignment: center; }
                             LxKnob { label: "SRC"; value <=> root.route_12_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_12_src_changed(v); } }
                             LxKnob { label: "DST"; value <=> root.route_12_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_12_dst_changed(v); } }
                             LxKnob { label: "AMT"; value <=> root.route_12_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_12_amt_changed(v); } }
                         }
                         HorizontalLayout {
+                            Text { text: "13"; color: Lx.amber-hot; vertical-alignment: center; }
                             LxKnob { label: "SRC"; value <=> root.route_13_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_13_src_changed(v); } }
                             LxKnob { label: "DST"; value <=> root.route_13_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_13_dst_changed(v); } }
                             LxKnob { label: "AMT"; value <=> root.route_13_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_13_amt_changed(v); } }
                         }
                         HorizontalLayout {
+                            Text { text: "14"; color: Lx.amber-hot; vertical-alignment: center; }
                             LxKnob { label: "SRC"; value <=> root.route_14_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_14_src_changed(v); } }
                             LxKnob { label: "DST"; value <=> root.route_14_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_14_dst_changed(v); } }
                             LxKnob { label: "AMT"; value <=> root.route_14_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_14_amt_changed(v); } }
                         }
                         HorizontalLayout {
+                            Text { text: "15"; color: Lx.amber-hot; vertical-alignment: center; }
                             LxKnob { label: "SRC"; value <=> root.route_15_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_15_src_changed(v); } }
                             LxKnob { label: "DST"; value <=> root.route_15_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_15_dst_changed(v); } }
                             LxKnob { label: "AMT"; value <=> root.route_15_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_15_amt_changed(v); } }
                         }
                         HorizontalLayout {
+                            Text { text: "16"; color: Lx.amber-hot; vertical-alignment: center; }
                             LxKnob { label: "SRC"; value <=> root.route_16_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_16_src_changed(v); } }
                             LxKnob { label: "DST"; value <=> root.route_16_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_16_dst_changed(v); } }
                             LxKnob { label: "AMT"; value <=> root.route_16_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_16_amt_changed(v); } }
