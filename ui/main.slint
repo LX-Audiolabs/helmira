@@ -11,6 +11,10 @@ export component AppWindow inherits Window {
     background: Lx.window;
     default-font-family: "Noto Sans";
 
+    // Product UI zoom (75/100/125%) — logo menu in LxShellHeader
+    in-out property <int> ui_zoom_percent: 100;
+    callback ui_zoom_changed(int);
+
     in-out property <float> master: 0.8;
     in-out property <float> osc1_vol: 0.5477226;
     in-out property <float> osc1_wave: 4;
@@ -380,16 +384,28 @@ export component AppWindow inherits Window {
     callback route_16_amt_changed(float);
 
     VerticalLayout {
-        spacing: Lx.gap-sm;
-        padding: Lx.pad-md;
-        HorizontalLayout {
-            height: 64px;
-            LxShellHeader { plugin-name: "HELMIRA"; version: "M5c.1"; }
-            LxKnob {
-                label: "MASTER"; value <=> root.master; minimum: 0; maximum: 1;
-                default-value: 0.8; small: true;
-                changed(v) => { root.master_changed(v); }
+        spacing: 0px;
+        LxShellHeader {
+            plugin-name: "HELMIRA";
+            version: "M5c.1";
+            ui-zoom-percent <=> root.ui_zoom_percent;
+            ui-zoom-changed(p) => { root.ui_zoom_changed(p); }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: center;
+                LxKnob {
+                    label: "VOLUME"; value <=> root.master; minimum: 0; maximum: 1;
+                    default-value: 0.8; small: true;
+                    changed(v) => { root.master_changed(v); }
+                }
             }
+        }
+        // Temporary until Task 3 footer: keep velocity reachable
+        HorizontalLayout {
+            height: 56px;
+            padding-left: Lx.pad-md;
+            padding-right: Lx.pad-md;
             LxKnob {
                 label: "VELOCITY"; value <=> root.velocity_track; minimum: -1; maximum: 1;
                 default-value: 0; small: true;

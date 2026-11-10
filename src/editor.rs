@@ -2,17 +2,31 @@ use std::sync::Arc;
 
 use aura::prelude::*;
 use aura_editor::typed::{LxPluginContext, LxSlintEditor};
+use aura_editor::ui_zoom::{UiZoom, apply_ui_zoom};
 
 use crate::HelmiraParams;
 
 slint::include_modules!();
 
+const WINDOW_W: u32 = 1600;
+const WINDOW_H: u32 = 1000;
+
 pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
-    Some(Box::new(LxSlintEditor::new(
+    let ui_zoom = UiZoom::new(WINDOW_W, WINDOW_H);
+    let zoom_build = ui_zoom.clone();
+    Some(Box::new(LxSlintEditor::new_with_zoom(
         params,
-        (1600, 1000),
-        |ctx| {
+        ui_zoom,
+        move |ctx| {
             let ui = AppWindow::new().expect("create Helmira window");
+            ui.set_ui_zoom_percent(zoom_build.percent() as i32);
+            {
+                let z = zoom_build.clone();
+                let s = ctx.clone();
+                ui.on_ui_zoom_changed(move |p| {
+                    apply_ui_zoom(&z, |w, h| s.request_resize(w, h), p as u32);
+                });
+            }
             macro_rules! bind {
                 ($callback:ident, $id:literal) => {
                     ui.$callback(automation_handler(ctx.clone(), $id));
