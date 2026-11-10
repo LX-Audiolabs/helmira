@@ -3,6 +3,7 @@
 use std::ops::Range;
 
 use aura::dsp::delay::DelayLine;
+use aura::dsp::dc_blocker::DcBlocker;
 use aura::dsp::dsp_util::{db_to_amplitude, soft_clip_tanh};
 use aura::dsp::effects::{Distortion, DistortionType};
 use aura::dsp::envelope::Adsr;
@@ -257,43 +258,6 @@ fn apply_delay(
     }
 }
 
-struct DcBlocker {
-    x1: f32,
-    y1: f32,
-    r: f32,
-}
-
-impl DcBlocker {
-    fn new() -> Self {
-        Self {
-            x1: 0.0,
-            y1: 0.0,
-            r: 0.995,
-        }
-    }
-
-    fn reset(&mut self) {
-        self.x1 = 0.0;
-        self.y1 = 0.0;
-    }
-
-    fn process(&mut self, input: f32) -> f32 {
-        let input = if input.is_finite() { input } else { 0.0 };
-        // Always-on bus DC would ring on true silence and break dry == 0.0
-        // expectations. Exact 0.0 (post amp / empty voice write) snaps clean.
-        // shortcut: rare intentional exact-zero samples click; upgrade to a
-        // properly initialized AURA DcBlocker + denormal floor if measured.
-        if input == 0.0 {
-            self.reset();
-            return 0.0;
-        }
-        let output = input - self.x1 + self.r * self.y1;
-        self.x1 = input;
-        self.y1 = if output.is_finite() { output } else { 0.0 };
-        self.y1
-    }
-}
-
 fn map_reverb_damping(value: f32) -> f32 {
     if value.is_finite() {
         value.clamp(0.0, 1.0)
@@ -329,14 +293,38 @@ fn apply_dc(
 ) {
     if buffer.num_outputs() == 1 {
         for sample in &mut buffer.output(0)[range] {
-            *sample = dc_l.process(*sample);
+            let input = if sample.is_finite() { *sample } else { 0.0 };
+            if input == 0.0 {
+                dc_l.reset();
+                *sample = 0.0;
+            } else {
+                *sample = dc_l.process(input);
+            }
         }
     } else {
         for index in range {
-            let left = dc_l.process(buffer.output(0)[index]);
-            let right = dc_r.process(buffer.output(1)[index]);
-            buffer.output(0)[index] = left;
-            buffer.output(1)[index] = right;
+            let left_input = if buffer.output(0)[index].is_finite() {
+                buffer.output(0)[index]
+            } else {
+                0.0
+            };
+            if left_input == 0.0 {
+                dc_l.reset();
+                buffer.output(0)[index] = 0.0;
+            } else {
+                buffer.output(0)[index] = dc_l.process(left_input);
+            }
+            let right_input = if buffer.output(1)[index].is_finite() {
+                buffer.output(1)[index]
+            } else {
+                0.0
+            };
+            if right_input == 0.0 {
+                dc_r.reset();
+                buffer.output(1)[index] = 0.0;
+            } else {
+                buffer.output(1)[index] = dc_r.process(right_input);
+            }
         }
     }
 }
@@ -3487,12 +3475,30 @@ mod dc_blocker_tests {
 
     #[test]
     fn dc_removes_constant_offset() {
-        let mut dc = DcBlocker::new();
-        let mut output = 1.0_f32;
-        for _ in 0..4_000 {
-            output = dc.process(1.0);
-        }
-        assert!(output.abs() < 1e-5);
+        let mut samples = [1.0_f32; 4_000];
+        let mut outputs = [&mut samples[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 4_000);
+        apply_dc(
+            &mut buffer,
+            0..4_000,
+            &mut DcBlocker::new(),
+            &mut DcBlocker::new(),
+        );
+        assert!(samples[3_999].abs() < 1e-5);
+    }
+
+    #[test]
+    fn apply_dc_snaps_exact_zero_after_offset() {
+        let mut samples = [1.0_f32, 0.0, 0.25, f32::NAN, 0.0];
+        let mut outputs = [&mut samples[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 5);
+        apply_dc(
+            &mut buffer,
+            0..5,
+            &mut DcBlocker::new(),
+            &mut DcBlocker::new(),
+        );
+        assert_eq!(samples, [1.0, 0.0, 0.25, 0.0, 0.0]);
     }
 }
 
