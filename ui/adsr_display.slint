@@ -1,0 +1,79 @@
+// Mini ADSR curve — Slint-local, driven by same A/D/S/R floats as knobs.
+// No Rust path streaming. Times are relative weights (seconds-ish); sustain 0..1.
+
+import { Lx } from "../crates/lx-ui-slint/ui/lx-theme.slint";
+
+export component AdsrDisplay inherits Rectangle {
+    in property <string> title: "ENV";
+    in property <float> a: 0.0;
+    in property <float> d: 1.5;
+    in property <float> s: 0.5;
+    in property <float> r: 1.5;
+
+    width: 120px;
+    height: 72px;
+    border-radius: Lx.radius-sm;
+    background: Lx.stage;
+    border-width: 1px;
+    border-color: Lx.stage-rim;
+    clip: true;
+
+    // ViewBox
+    property <float> vb-w: 100;
+    property <float> vb-h: 100;
+    property <float> pad: 4;
+    property <float> usable-w: root.vb-w - 2 * root.pad;
+    property <float> usable-h: root.vb-h - 2 * root.pad;
+
+    property <float> a-cl: max(root.a, 0.001);
+    property <float> d-cl: max(root.d, 0.001);
+    property <float> r-cl: max(root.r, 0.001);
+    property <float> s-cl: clamp(root.s, 0, 1);
+    property <float> sum-t: root.a-cl + root.d-cl + root.r-cl + 0.35;
+
+    property <float> x0: root.pad;
+    property <float> y-floor: root.pad + root.usable-h;
+    property <float> y-peak: root.pad;
+    property <float> y-sus: root.pad + root.usable-h * (1 - root.s-cl);
+
+    property <float> x-a: root.x0 + root.usable-w * (root.a-cl / root.sum-t);
+    property <float> x-d: root.x-a + root.usable-w * (root.d-cl / root.sum-t);
+    property <float> x-s: root.x-d + root.usable-w * (0.35 / root.sum-t);
+    property <float> x-r: root.pad + root.usable-w;
+
+    property <string> cmds:
+        "M \{root.x0} \{root.y-floor} L \{root.x-a} \{root.y-peak} L \{root.x-d} \{root.y-sus} L \{root.x-s} \{root.y-sus} L \{root.x-r} \{root.y-floor}";
+
+    VerticalLayout {
+        padding: 4px;
+        spacing: 2px;
+
+        Text {
+            text: root.title;
+            font-size: 9px;
+            font-weight: 700;
+            color: Lx.text-muted;
+            horizontal-alignment: center;
+            vertical-stretch: 0;
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+            vertical-stretch: 1;
+            background: transparent;
+
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-x: 0;
+                viewbox-y: 0;
+                viewbox-width: root.vb-w;
+                viewbox-height: root.vb-h;
+                commands: root.cmds;
+                stroke: Lx.amber-hot;
+                stroke-width: 1.5px;
+                fill: transparent;
+            }
+        }
+    }
+}
