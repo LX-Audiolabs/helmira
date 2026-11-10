@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-09** (M5b FX/arp/step UI on `main`)
+Last update: **2026-11-10** (M5b.1 live reverb + AURA DcBlocker)
 
 ## Mission (short)
 
@@ -48,8 +48,9 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | **M4.5c** | **Product-local mono arpeggiator: IDs 178–184** | local merge M4.5 |
 | **M5a** | **VCO→VCF→ADSR controls; per-note ParamMod; tuning/tail; Init + Basic Saw** | local merge @ `907313d` |
 | **M5b** | **FX/arp/step/velocity controls; IDs 1–184 unchanged** | local merge @ `a081d43` |
+| **M5b.1** | **Live reverb damping/feedback; AURA DcBlocker with product exact-zero snap** | current branch |
 
-**Milestones 2–4 + M4.5 + M5a + M5b complete on `main`.**
+**Milestones 2–4 + M4.5 + M5a + M5b complete on `main`; M5b.1 is on the current feature branch.**
 
 **CLAP IDs on `main`:** **1–184**, next free = **185**.
 ID 1 = master. `sub_shuffle` no ID. `fil_env_depth` drives filter cutoff.
@@ -78,9 +79,14 @@ osc1/2/sub/noise vol, 7 cross (×0.5), 8 feedback, 9–10 osc transpose (×48),
 - Editor exposes velocity tracking, stutter, formant, distortion, delay,
   reverb, arp, step transport, and all 32 step values. No new CLAP IDs;
   IDs **1–184** remain stable, next free **185**.
-- Reverb damping and feedback apply at plugin init/reset only. Distortion type
-  3 maps to WaveFold. Step values need a modulation-matrix route to affect a
-  sound; matrix UI is outside this slice.
+- Distortion type 3 maps to WaveFold. Step values need a modulation-matrix
+  route to affect a sound; matrix UI is outside this slice.
+
+## M5b.1 (current branch)
+
+- Reverb damping and feedback update live through AURA setters. IDs **1–184**
+  stay unchanged; next free ID is **185**.
+- Bus DC uses AURA `DcBlocker`; Helmira keeps exact-zero snap in `apply_dc`.
 
 ## Next
 
@@ -92,19 +98,17 @@ osc1/2/sub/noise vol, 7 cross (×0.5), 8 feedback, 9–10 osc transpose (×48),
 **Path (live):** per-osc spread → voice filter→stutter→formant→velocity/amp; bus dist→delay→DC→reverb→out. Mono arp feeds voice notes.
 Next free ID **185**.
 
-**Plan (gitignored docs):** `docs/superpowers/plans/2026-11-09-m5b-fx-arp-step-ui.md`  
-**Spec:** `docs/superpowers/specs/2026-11-09-m5b-fx-arp-step-ui-design.md`
+**Plan (gitignored docs):** `docs/superpowers/plans/2026-11-10-m5b1-live-reverb-dc.md`
+**Spec:** `docs/superpowers/specs/2026-11-10-m5b1-live-reverb-dc-design.md`
 
-## AURA after M4.5
+## AURA after M5b.1
 
-No AURA PR required for M4 ship. Primitives used: SVF, Biquad shelf, `soft_clip_tanh`,
-`db_to_amplitude`, FormantFilter/Vowel, Distortion, DelayLine, tempo helpers, Reverb.
-Stutter product-local. Known product shortcuts (not merge-blockers):
+Primitives used: SVF, Biquad shelf, `soft_clip_tanh`, `db_to_amplitude`,
+FormantFilter/Vowel, Distortion, DelayLine, tempo helpers, Reverb setters,
+`DcBlocker`. Stutter product-local. Known product shortcuts:
 - distortion type 3 SinFold → WaveFold
-- reverb damping/feedback only at init/reset (AURA has no live setters; `mix` is pub)
-- local always-on 1-pole DC with exact-zero snap for dry silence tests
+- exact-zero DC snap remains product policy in Helmira
 Promote only after failing product A/B — `../AURA/docs/helmira-driven-gaps.md` § M4 12–20.
-Nice later AURA: **`Reverb::set_decay` / `set_damping`** (or RT-safe comb feedback/damp writes) so Helmira damp/fb knobs are live without init/reset — highest M5b follow-up. Also optional `DcBlocker`, SinFold if A/B fails.
 M4.5 uses existing `unison_voice_pan_gains` and tempo helpers. No AURA change required.
 
 ## Local-only risk
