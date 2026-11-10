@@ -291,6 +291,7 @@ fn apply_dc(
     dc_l: &mut DcBlocker,
     dc_r: &mut DcBlocker,
 ) {
+    // shortcut: exact-zero snap is product silence-test policy; AURA DcBlocker has none.
     if buffer.num_outputs() == 1 {
         for sample in &mut buffer.output(0)[range] {
             let input = if sample.is_finite() { *sample } else { 0.0 };
