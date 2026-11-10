@@ -118,6 +118,10 @@ FormantFilter/Vowel, Distortion, DelayLine, tempo helpers, Reverb setters,
 Promote only after failing product A/B — `../AURA/docs/helmira-driven-gaps.md` § M4 12–20.
 M4.5 uses existing `unison_voice_pan_gains` and tempo helpers. No AURA change required.
 
+## Later (flag, not scheduled)
+
+- **Filter types:** Moog Ladder (must) + 2–3 specialty filters TBD. Note: `docs/superpowers/specs/future-filter-types-note.md`. New IDs ≥ 185; keep 142–149.
+
 ## Local-only risk
 
 `docs/planning/*`, `AGENTS.md` — reconstruct from this file + git + AURA gaps.
