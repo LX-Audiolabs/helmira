@@ -120,7 +120,7 @@ M4.5 uses existing `unison_voice_pan_gains` and tempo helpers. No AURA change re
 
 ## Later (flag, not scheduled)
 
-- **Filter types:** Moog Ladder (must) + MS-20, Steiner-Parker, Oberheim SEM — **in `aura-dsp` first**, Helmira wires. Note: `docs/superpowers/specs/future-filter-types-note.md`. New IDs ≥ 185; keep 142–149.
+- **Filter types:** Moog Ladder (must) + MS-20, Steiner-Parker, Oberheim SEM, Polivoks — **in `aura-dsp` first**, Helmira wires. Note: `docs/superpowers/specs/future-filter-types-note.md`. New IDs ≥ 185; keep 142–149.
 
 ## Local-only risk
 
