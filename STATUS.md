@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-10** (M5c.1 LFO/mod/matrix UI)
+Last update: **2026-11-10** (UI layout B′ on `feat/ui-layout-bprime`)
 
 ## Mission (short)
 
@@ -50,11 +50,12 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | **M5b** | **FX/arp/step/velocity controls; IDs 1–184 unchanged** | local merge @ `a081d43` |
 | **M5b.1** | **Live reverb damping/feedback; AURA DcBlocker with product exact-zero snap** | local merge |
 | **M5c.1** | **Editor knobs for mod env, poly/mono LFOs, smooth random, and 16 matrix routes** | local merge |
+| **UI B′** | **Layout reorganize: LX header/footer, OSC\|Filter+LFO\|FX tabs, Arp+Step pack, MOD tabs (ENV/Matrix/KB Mods), ENV ADSR mini-displays, widget fit (toggles/cycles), logo UI zoom 75/100/125** | branch `feat/ui-layout-bprime` |
 
-**Milestones 2–4 + M4.5 + M5a + M5b + M5b.1 + M5c.1 complete on `main`.**
+**Milestones 2–4 + M4.5 + M5a + M5b + M5b.1 + M5c.1 complete on `main`.** UI B′ on feature branch (no new params).
 
-**CLAP IDs on `main`:** **1–184**, next free = **185**.
-ID 1 = master. `sub_shuffle` no ID. `fil_env_depth` drives filter cutoff.
+**CLAP IDs on `main` / B′:** **1–184**, next free = **185**.
+ID 1 = master (header VOLUME). `sub_shuffle` no ID. `fil_env_depth` drives filter cutoff. `velocity_track` lives in footer only.
 
 ### Src / dst after M4.5
 

@@ -15,6 +15,8 @@ Helmira is an independent **homage** to [Helm](https://github.com/mtytel/helm) b
 M5b editor adds FX, arp, step transport, 32 step values, and velocity tracking controls.
 M5c.1 editor exposes mod env, poly/mono LFOs, smooth random, and all 16 matrix routes.
 
+**UI layout B′** (feature branch): LX shell header/footer with logo UI zoom 75/100/125; always-on OSC and Filter+LFO columns; FX module tabs; Arp+Step rhythm pack; MOD tabs (ENV with ADSR mini-curves, Matrix, KB Mods placeholder); toggles/cycle buttons for on/off and small enums; `velocity_track` in the footer. No new CLAP IDs (next free still 185).
+
 Also supported: sample-accurate note on/off, voice stealing, MIDI fallback, and CLAP note expressions (Volume, Pan, Tuning, Pressure). Helm preset import, portamento, and Helm wavetables remain future work.
 
 The `crates/lx-ui-slint/` copy is sourced from `L:\LX-Audiolabs\lx-audiolabs-dev\crates\lx-ui-slint`; update it deliberately when the shared library changes. AURA is a path dependency on a sibling `../AURA` checkout (not crates.io). `docs/planning/` is local, Git-ignored migration research.
