@@ -48,9 +48,9 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | **M4.5c** | **Product-local mono arpeggiator: IDs 178–184** | local merge M4.5 |
 | **M5a** | **VCO→VCF→ADSR controls; per-note ParamMod; tuning/tail; Init + Basic Saw** | local merge @ `907313d` |
 | **M5b** | **FX/arp/step/velocity controls; IDs 1–184 unchanged** | local merge @ `a081d43` |
-| **M5b.1** | **Live reverb damping/feedback; AURA DcBlocker with product exact-zero snap** | current branch |
+| **M5b.1** | **Live reverb damping/feedback; AURA DcBlocker with product exact-zero snap** | local merge |
 
-**Milestones 2–4 + M4.5 + M5a + M5b complete on `main`; M5b.1 is on the current feature branch.**
+**Milestones 2–4 + M4.5 + M5a + M5b + M5b.1 complete on `main`.**
 
 **CLAP IDs on `main`:** **1–184**, next free = **185**.
 ID 1 = master. `sub_shuffle` no ID. `fil_env_depth` drives filter cutoff.
@@ -82,7 +82,7 @@ osc1/2/sub/noise vol, 7 cross (×0.5), 8 feedback, 9–10 osc transpose (×48),
 - Distortion type 3 maps to WaveFold. Step values need a modulation-matrix
   route to affect a sound; matrix UI is outside this slice.
 
-## M5b.1 (current branch)
+## M5b.1 (merged)
 
 - Reverb damping and feedback update live through AURA setters. IDs **1–184**
   stay unchanged; next free ID is **185**.
