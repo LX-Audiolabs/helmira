@@ -2023,6 +2023,47 @@ mod tests {
         assert!(dry.iter().zip(wet).any(|(a, b)| (a - b).abs() > 1e-6));
     }
 
+    #[test]
+    fn reverb_live_damping_changes_tail_without_reinit() {
+        fn render(change_damping: bool) -> Vec<f32> {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(6, 1.0);
+            params.set_plain(9, 4.0);
+            params.set_plain(10, 0.0);
+            params.set_plain(14, 0.0);
+            params.set_plain(17, 0.0);
+            params.set_plain(142, 0.0);
+            params.set_plain(150, 0.0);
+            params.set_plain(158, 0.0);
+            params.set_plain(161, 0.0);
+            params.set_plain(165, 0.0);
+            params.set_plain(171, 1.0);
+            params.set_plain(172, 0.0);
+            params.set_plain(173, 1.0);
+            params.set_plain(174, 0.95);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 69, 1.0));
+            let first = render_block(&mut state, &params, notes, 1024, 48_000.0).0;
+            if change_damping {
+                params.set_plain(172, 1.0);
+            }
+            let second = render_block(&mut state, &params, NoteBuffer::new(), 4096, 48_000.0).0;
+            first.into_iter().chain(second).collect()
+        }
+
+        let frozen = render(false);
+        let changed = render(true);
+        assert!(frozen.iter().any(|sample| sample.abs() > 1e-6));
+        assert!(frozen.iter().all(|sample| sample.is_finite()));
+        assert!(changed.iter().all(|sample| sample.is_finite()));
+        assert!(frozen[1024..]
+            .iter()
+            .zip(&changed[1024..])
+            .any(|(a, b)| (a - b).abs() > 1e-6));
+    }
+
     fn render_stutter_rates(on: f64, freq: f64, resample: f64) -> Vec<f32> {
         let params = HelmiraParams::default();
         instant_amp(&params);

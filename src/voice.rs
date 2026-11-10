@@ -294,19 +294,30 @@ impl DcBlocker {
     }
 }
 
-fn make_reverb(sample_rate: f32, damping: f32, feedback: f32) -> Reverb {
-    // shortcut: Reverb decay/damping are fixed at init/reset because AURA exposes no setters; add product-local control if measured live automation matters.
-    let damping = if damping.is_finite() {
-        damping.clamp(0.0, 1.0)
+fn map_reverb_damping(value: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(0.0, 1.0)
     } else {
         0.5
-    };
-    let feedback = if feedback.is_finite() {
-        feedback.clamp(0.8, 1.0)
+    }
+}
+
+fn map_reverb_feedback(value: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(0.8, 1.0)
     } else {
         0.9
-    };
-    Reverb::new(feedback, damping, 0.0, 1.0, sample_rate)
+    }
+}
+
+fn make_reverb(sample_rate: f32, damping: f32, feedback: f32) -> Reverb {
+    Reverb::new(
+        map_reverb_feedback(feedback),
+        map_reverb_damping(damping),
+        0.0,
+        1.0,
+        sample_rate,
+    )
         .unwrap_or_else(|_| unreachable!("sanitized sample rate permits valid reverb parameters"))
 }
 
@@ -339,6 +350,8 @@ fn apply_reverb(
     if params.reverb_on.value() < 0.5 {
         return;
     }
+    reverb.set_damping(map_reverb_damping(params.reverb_damping.value()));
+    reverb.set_decay(map_reverb_feedback(params.reverb_feedback.value()));
     let mix = if params.reverb_dry_wet.value().is_finite() {
         params.reverb_dry_wet.value().clamp(0.0, 1.0)
     } else {
