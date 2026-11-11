@@ -909,7 +909,12 @@ pub struct HelmiraParams {
     #[param(id = 185, name = "Sub Shuffle", range = "linear(0, 1)", default = 0.0)]
     pub sub_shuffle: FloatParam,
     // Pre-filter drive soft-clip arm (Helm soft_clip_tanh into SVF/shelf). Not a filter type / not SEM topology.
-    #[param(id = 186, name = "Filter Soft Clip", range = "linear(0, 1)", default = 1.0)]
+    #[param(
+        id = 186,
+        name = "Filter Soft Clip",
+        range = "linear(0, 1)",
+        default = 1.0
+    )]
     pub filter_tanh: FloatParam,
 }
 
