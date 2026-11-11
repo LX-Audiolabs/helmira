@@ -1,0 +1,53 @@
+// Thin discrete wave selector bar. Click/drag sets index.
+import { Lx } from "../crates/lx-ui-slint/ui/lx-theme.slint";
+
+export component WaveBar inherits Rectangle {
+    in-out property <float> value: 0.0;
+    in property <float> minimum: 0.0;
+    in property <float> maximum: 10.0;
+    callback changed(float);
+
+    preferred-height: 12px;
+    vertical-stretch: 0;
+    horizontal-stretch: 1;
+    border-radius: 2px;
+    background: Lx.well-hi;
+    border-width: 1px;
+    border-color: Lx.stage-rim;
+    clip: true;
+
+    property <int> count: max(round(root.maximum - root.minimum) + 1, 1);
+    property <int> sel: clamp(round(root.value - root.minimum), 0, root.count - 1);
+
+    Rectangle {
+        x: parent.width * root.sel / root.count;
+        width: parent.width / root.count;
+        height: 100%;
+        background: #424242;
+    }
+
+    for i in root.count: Rectangle {
+        x: parent.width * i / root.count;
+        width: 1px;
+        height: 100%;
+        background: Lx.grid;
+    }
+
+    TouchArea {
+        clicked => {
+            let ww = max(parent.width / 1px, 1.0);
+            let t = clamp((self.mouse-x / 1px) / ww, 0.0, 0.9999);
+            let idx = floor(t * root.count);
+            root.value = root.minimum + idx;
+            root.changed(root.value);
+        }
+        moved => {
+            if !self.pressed { return; }
+            let ww = max(parent.width / 1px, 1.0);
+            let t = clamp((self.mouse-x / 1px) / ww, 0.0, 0.9999);
+            let idx = floor(t * root.count);
+            root.value = root.minimum + idx;
+            root.changed(root.value);
+        }
+    }
+}

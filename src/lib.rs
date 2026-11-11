@@ -902,6 +902,12 @@ pub struct HelmiraParams {
     pub arp_octaves: FloatParam,
     #[param(id = 184, name = "Arp Pattern", range = "linear(0, 4)", default = 0.0)]
     pub arp_pattern: FloatParam,
+
+    // Helm sub oscillator phase asymmetry (FixedPointOscillator kShuffle).
+    // Product maps 0..1 → pulse-width asymmetry on Square/Pulse until a full
+    // phase-distortion path exists for all sub waves.
+    #[param(id = 185, name = "Sub Shuffle", range = "linear(0, 1)", default = 0.0)]
+    pub sub_shuffle: FloatParam,
 }
 
 pub struct Helmira;
@@ -1569,6 +1575,7 @@ mod tests {
             (182, "Arp Gate", 0.0, 1.0, 0.5),
             (183, "Arp Octaves", 1.0, 4.0, 1.0),
             (184, "Arp Pattern", 0.0, 4.0, 0.0),
+            (185, "Sub Shuffle", 0.0, 1.0, 0.0),
         ];
         let infos = params.param_infos();
         for (id, name, min, max, default) in expected {
@@ -2058,10 +2065,12 @@ mod tests {
         assert!(frozen.iter().any(|sample| sample.abs() > 1e-6));
         assert!(frozen.iter().all(|sample| sample.is_finite()));
         assert!(changed.iter().all(|sample| sample.is_finite()));
-        assert!(frozen[1024..]
-            .iter()
-            .zip(&changed[1024..])
-            .any(|(a, b)| (a - b).abs() > 1e-6));
+        assert!(
+            frozen[1024..]
+                .iter()
+                .zip(&changed[1024..])
+                .any(|(a, b)| (a - b).abs() > 1e-6)
+        );
     }
 
     fn render_stutter_rates(on: f64, freq: f64, resample: f64) -> Vec<f32> {
@@ -2303,6 +2312,35 @@ mod tests {
                 .zip(&three_octaves)
                 .any(|(a, b)| (a - b).abs() > 1e-6)
         );
+    }
+
+    #[test]
+    fn sub_shuffle_on_square_changes_output() {
+        // Square sub + shuffle → Pulse + duty; must differ from unshuffled square.
+        let plain = HelmiraParams::default();
+        instant_amp(&plain);
+        mute_main_oscs(&plain);
+        plain.set_plain(14, 0.8);
+        plain.set_plain(15, 2.0); // square
+        plain.set_plain(185, 0.0);
+        let mut plain_state = Helmira::init(&plain, 48_000.0);
+        let mut plain_notes = NoteBuffer::new();
+        plain_notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        let (a, _, _) = render_block(&mut plain_state, &plain, plain_notes, 96, 48_000.0);
+
+        let shuf = HelmiraParams::default();
+        instant_amp(&shuf);
+        mute_main_oscs(&shuf);
+        shuf.set_plain(14, 0.8);
+        shuf.set_plain(15, 2.0);
+        shuf.set_plain(185, 0.85);
+        let mut shuf_state = Helmira::init(&shuf, 48_000.0);
+        let mut shuf_notes = NoteBuffer::new();
+        shuf_notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        let (b, _, _) = render_block(&mut shuf_state, &shuf, shuf_notes, 96, 48_000.0);
+
+        assert!(a.iter().chain(&b).all(|s| s.is_finite()));
+        assert!(a.iter().zip(&b).any(|(x, y)| (x - y).abs() > 1e-5));
     }
 
     #[test]

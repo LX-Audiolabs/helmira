@@ -2,8 +2,8 @@
 
 use std::ops::Range;
 
-use aura::dsp::delay::DelayLine;
 use aura::dsp::dc_blocker::DcBlocker;
+use aura::dsp::delay::DelayLine;
 use aura::dsp::dsp_util::{db_to_amplitude, soft_clip_tanh};
 use aura::dsp::effects::{Distortion, DistortionType};
 use aura::dsp::envelope::Adsr;
@@ -282,7 +282,7 @@ fn make_reverb(sample_rate: f32, damping: f32, feedback: f32) -> Reverb {
         1.0,
         sample_rate,
     )
-        .unwrap_or_else(|_| unreachable!("sanitized sample rate permits valid reverb parameters"))
+    .unwrap_or_else(|_| unreachable!("sanitized sample rate permits valid reverb parameters"))
 }
 
 fn apply_dc(
@@ -1305,7 +1305,6 @@ fn apply_voice_hz(voice: &mut Voice, params: &HelmiraParams) {
 }
 
 fn apply_sub_hz(voice: &mut Voice, params: &HelmiraParams) {
-    // shortcut: Helm sub_shuffle unused until a PWM/phase-warp primitive exists.
     let octave = params.sub_octave.value();
     let extra = if octave.is_finite() && octave.round() >= 1.0 {
         -12.0
@@ -1313,6 +1312,39 @@ fn apply_sub_hz(voice: &mut Voice, params: &HelmiraParams) {
         0.0
     };
     apply_osc_hz(&mut voice.sub, voice.key, voice.tuning, -24.0 + extra, 0.0);
+}
+
+/// Helm `sub_shuffle` → AURA pulse-width on Square/Pulse.
+///
+/// Helm warps phase for every sub waveform (`FixedPointOscillator::kShuffle`).
+/// AURA only exposes variable width on `Waveform::Pulse` (Square is fixed 50%).
+/// When shuffle > 0 and wave is Square, switch to Pulse so the knob is audible.
+/// Sine/tri/saw stay unchanged until a phase-distortion sub path exists.
+fn apply_sub_shuffle(sub: &mut Oscillator, shuffle_raw: f32) {
+    let shuffle = if shuffle_raw.is_finite() {
+        shuffle_raw.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    if shuffle <= 0.001 {
+        sub.set_pulse_width(0.5);
+        return;
+    }
+    // 0 → 50% duty, 1 → ~5% (narrow pulse)
+    let pw = (0.5 - 0.45 * shuffle).clamp(0.05, 0.5);
+    match sub.waveform() {
+        Waveform::Pulse => sub.set_pulse_width(pw),
+        Waveform::Square => {
+            let phase = sub.phase();
+            let frequency = sub.frequency();
+            let sample_rate = sub.sample_rate();
+            *sub = Oscillator::from_host(Waveform::Pulse, frequency, sample_rate);
+            sub.set_phase(phase);
+            sub.set_pulse_width(pw);
+        }
+        // shortcut: other waves ignore shuffle until phase-distortion sub path
+        _ => {}
+    }
 }
 
 fn feedback_period(sr: f32, key: i16, expr_tuning: f32, transpose: f32, tune: f32) -> f32 {
@@ -1371,6 +1403,7 @@ fn apply_voice_wave(voice: &mut Voice, params: &HelmiraParams, sr: f32) {
     apply_osc_wave(&mut voice.osc1, sr, params.osc_1_waveform.value());
     apply_osc_wave(&mut voice.osc2, sr, params.osc_2_waveform.value());
     apply_osc_wave(&mut voice.sub, sr, params.sub_waveform.value());
+    apply_sub_shuffle(&mut voice.sub, params.sub_shuffle.value());
 }
 
 fn apply_unison_extras(

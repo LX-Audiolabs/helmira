@@ -17,7 +17,7 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | Repo | Remote | Notes |
 | --- | --- | --- |
 | Helmira | `http://192.168.129.29:3000/LXAudiolabs/Helmira.git` | this product |
-| AURA | sibling `../AURA`, Forgejo `LXAudiolabs/aura` | path-dep, workspace crate **0.14.3** + **Unreleased** |
+| AURA | sibling `../AURA`, Forgejo `LXAudiolabs/aura` | path-dep, workspace crate **0.14.5** |
 | Helm reference | `../helm` pin `abdedd527e6e1cf86636f0f1e8a3e75b06ed166a` | analysis only; not a submodule |
 
 ## Done (on `main` or current feature branch)
@@ -54,8 +54,8 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 
 **Milestones 2–4 + M4.5 + M5a + M5b + M5b.1 + M5c.1 complete on `main`.** UI B′ on feature branch (no new params).
 
-**CLAP IDs on `main` / B′:** **1–184**, next free = **185**.
-ID 1 = master (header VOLUME). `sub_shuffle` no ID. `fil_env_depth` drives filter cutoff. `velocity_track` lives in footer only.
+**CLAP IDs on `main`:** **1–185**, next free = **186**.
+ID 1 = master (header VOLUME). ID **185** = `sub_shuffle` (Square/Pulse duty map; other waves ignore until phase-dist path). `fil_env_depth` drives filter cutoff. `velocity_track` lives in footer only.
 
 ### Src / dst after M4.5
 
@@ -103,7 +103,7 @@ osc1/2/sub/noise vol, 7 cross (×0.5), 8 feedback, 9–10 osc transpose (×48),
 | later | CLAP polish | | |
 
 **Path (live):** per-osc spread → voice filter→stutter→formant→velocity/amp; bus dist→delay→DC→reverb→out. Mono arp feeds voice notes.
-Next free ID **185**.
+Next free ID **186**. ID 185 = Sub Shuffle.
 
 **Plan (gitignored docs):** `docs/superpowers/plans/2026-11-10-m5c1-lfo-matrix-ui.md`
 **Spec:** `docs/superpowers/specs/2026-11-10-m5c1-lfo-matrix-ui-design.md`

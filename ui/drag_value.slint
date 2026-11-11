@@ -1,0 +1,101 @@
+// Helm-style text rotary: show number, vertical drag changes value. No typing required.
+import { Lx } from "../crates/lx-ui-slint/ui/lx-theme.slint";
+
+export component DragValue inherits VerticalLayout {
+    in property <string> label: "";
+    in-out property <float> value: 0.0;
+    in property <float> minimum: 0.0;
+    in property <float> maximum: 1.0;
+    in property <float> step: 0.0; // 0 = continuous fine drag
+    in property <float> default-value: 0.0;
+    in property <int> decimals: 2;
+    in property <length> field-width: 48px;
+    in property <length> field-height: 18px;
+    // drag sensitivity: pixels for full range when step==0; when step>0 pixels per step
+    in property <float> drag-scale: 120.0;
+
+    callback changed(float);
+
+    spacing: 2px;
+    alignment: center;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+
+    pure function fmt(v: float) -> string {
+        if root.step >= 1.0 {
+            return "\{round(v)}";
+        }
+        if root.decimals <= 0 {
+            return "\{round(v)}";
+        }
+        if root.decimals == 1 {
+            return "\{round(v * 10.0) / 10.0}";
+        }
+        return "\{round(v * 100.0) / 100.0}";
+    }
+
+    pure function apply_delta(start-val: float, dy: length) -> float {
+        if root.step > 0.0 {
+            let steps = round((-dy / 1px) / 8.0);
+            return clamp(
+                round((start-val + steps * root.step) / root.step) * root.step,
+                root.minimum,
+                root.maximum
+            );
+        }
+        let n = (-dy / 1px) / root.drag-scale;
+        return clamp(start-val + n * (root.maximum - root.minimum), root.minimum, root.maximum);
+    }
+
+    if root.label != "": Text {
+        text: root.label;
+        font-size: Lx.font-xs;
+        color: Lx.text-label;
+        horizontal-alignment: center;
+        vertical-stretch: 0;
+    }
+
+    Rectangle {
+        width: root.field-width;
+        height: root.field-height;
+        border-radius: Lx.radius-sm;
+        border-width: 1px;
+        border-color: Lx.edge-dark;
+        background: @linear-gradient(180deg, Lx.raise-hi 0%, Lx.control 50%, Lx.raise-lo 100%);
+        horizontal-stretch: 0;
+        vertical-stretch: 0;
+
+        Text {
+            width: 100%;
+            height: 100%;
+            text: root.fmt(root.value);
+            font-size: 11px;
+            font-weight: 600;
+            color: Lx.text;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        TouchArea {
+            property <float> start-val: 0.0;
+            property <float> start-y: 0.0;
+
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down {
+                    if e.button == PointerEventButton.right {
+                        root.value = root.default-value;
+                        root.changed(root.value);
+                    } else if e.button == PointerEventButton.left {
+                        self.start-val = root.value;
+                        self.start-y = self.mouse-y / 1px;
+                    }
+                }
+            }
+            moved => {
+                if !self.pressed { return; }
+                root.value = root.apply_delta(self.start-val, self.mouse-y - self.start-y * 1px);
+                root.changed(root.value);
+            }
+        }
+    }
+}

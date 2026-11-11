@@ -1,0 +1,35 @@
+// Tiny ON badge + section title — one place for all panel headers with a switch.
+import { Lx, LxToggleBtn } from "../crates/lx-ui-slint/ui/lx.slint";
+
+export component OnTitle inherits HorizontalLayout {
+    in property <string> title: "";
+    in property <string> subtitle: ""; // optional muted trail (TYPE SVF, BPM, …)
+    in-out property <bool> on: false;
+    callback toggled(bool);
+
+    spacing: 6px;
+    alignment: center;
+    vertical-stretch: 0;
+
+    LxToggleBtn {
+        label: "ON";
+        small: true;
+        active <=> root.on;
+        toggled(v) => {
+            root.on = v;
+            root.toggled(v);
+        }
+    }
+    Text {
+        text: root.title;
+        color: Lx.amber-hot;
+        font-weight: 700;
+        vertical-alignment: center;
+    }
+    if root.subtitle != "": Text {
+        text: root.subtitle;
+        color: Lx.text-muted;
+        font-size: Lx.font-sm;
+        vertical-alignment: center;
+    }
+}

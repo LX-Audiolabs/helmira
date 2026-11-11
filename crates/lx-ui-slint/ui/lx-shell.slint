@@ -272,6 +272,8 @@ export component LxShellHeader inherits Rectangle {
     in property <string> plugin-name: "";
     in property <string> version: "";
     in property <string> status-text: "";
+    // Override shell height when actions need more than Lx.header-h (e.g. volume slider).
+    in property <length> bar-height: Lx.header-h;
 
     // Product UI zoom (fixed steps). Wired by plugins to aura-editor::ui_zoom::UiZoom.
     in-out property <int> ui-zoom-percent: 100;
@@ -287,7 +289,7 @@ export component LxShellHeader inherits Rectangle {
     in property <length> instance-field-width: 170px;
     callback instance-name-changed(string);
 
-    height: Lx.header-h;
+    height: root.bar-height;
     vertical-stretch: 0;
     // Menu drops below header — must paint over body siblings.
     clip: false;

@@ -8,8 +8,8 @@ use crate::HelmiraParams;
 
 slint::include_modules!();
 
-const WINDOW_W: u32 = 1600;
-const WINDOW_H: u32 = 1000;
+const WINDOW_W: u32 = 1280;
+const WINDOW_H: u32 = 820;
 
 pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
     let ui_zoom = UiZoom::new(WINDOW_W, WINDOW_H);
@@ -71,7 +71,9 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             bind!(on_osc2_tune_changed, 12);
             bind!(on_osc2_wave_changed, 13);
             bind!(on_sub_vol_changed, 14);
+            bind!(on_sub_wave_changed, 15);
             bind!(on_sub_octave_changed, 16);
+            bind!(on_sub_shuffle_changed, 185);
             bind!(on_noise_vol_changed, 17);
             bind!(on_cross_mod_changed, 18);
             bind!(on_feedback_amt_changed, 19);
@@ -262,6 +264,7 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             sync!(get_osc2_tune, set_osc2_tune, 12);
             sync!(get_osc2_wave, set_osc2_wave, 13);
             sync!(get_sub_vol, set_sub_vol, 14);
+            sync!(get_sub_wave, set_sub_wave, 15);
             sync!(get_sub_octave, set_sub_octave, 16);
             {
                 #[allow(clippy::cast_possible_truncation)]
@@ -270,6 +273,7 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
                     ui.set_ui_sub_octave(value.round() as i32);
                 }
             }
+            sync!(get_sub_shuffle, set_sub_shuffle, 185);
             sync!(get_noise_vol, set_noise_vol, 17);
             sync!(get_cross_mod, set_cross_mod, 18);
             sync!(get_feedback_amt, set_feedback_amt, 19);
@@ -628,12 +632,7 @@ fn automation_handler(
     move |value| ctx.automate(id, range.normalize(f64::from(value)))
 }
 
-fn sync_plain(
-    current: f32,
-    ctx: &LxPluginContext<HelmiraParams>,
-    id: u32,
-    set: impl FnOnce(f32),
-) {
+fn sync_plain(current: f32, ctx: &LxPluginContext<HelmiraParams>, id: u32, set: impl FnOnce(f32)) {
     #[allow(clippy::cast_possible_truncation)]
     let value = ctx.get_param_plain(id) as f32;
     if value.is_finite() && (value - current).abs() > 1.0e-4 {

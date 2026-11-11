@@ -1,13 +1,21 @@
-import { Lx, LxShellHeader, LxPanel, LxKnob, LxTabs, LxToggleBtn, LxCycleBtn } from "../crates/lx-ui-slint/ui/lx.slint";
+import { Lx, LxShellHeader, LxPanel, LxKnob, LxSlider, LxTabs, LxToggleBtn, LxCycleBtn } from "../crates/lx-ui-slint/ui/lx.slint";
 import { ScrollView } from "std-widgets.slint";
 import { AdsrDisplay } from "adsr_display.slint";
+import { WaveDisplay } from "wave_display.slint";
+import { StepSequencer } from "step_sequencer.slint";
+import { DragValue } from "drag_value.slint";
+import { WaveBar } from "wave_bar.slint";
+import { FilterResponse, FilterHBar, FilterVBar } from "filter_response.slint";
+import { FormantXy } from "formant_xy.slint";
+import { OnTitle } from "on_title.slint";
 
 export component AppWindow inherits Window {
     title: "Helmira";
-    preferred-width: 1600px;
-    preferred-height: 1000px;
-    min-width: 1600px;
-    min-height: 1000px;
+    // Three equal columns (~390 each) + padding/gaps — no stretch race
+    preferred-width: 1280px;
+    preferred-height: 820px;
+    min-width: 1280px;
+    min-height: 820px;
     background: Lx.window;
     default-font-family: "Noto Sans";
 
@@ -67,7 +75,9 @@ export component AppWindow inherits Window {
     in-out property <float> feedback_transpose: 0;
     in-out property <float> feedback_tune: 0;
     in-out property <float> sub_vol: 0;
+    in-out property <float> sub_wave: 2;
     in-out property <float> sub_octave: 0;
+    in-out property <float> sub_shuffle: 0;
     in-out property <float> noise_vol: 0;
     in-out property <float> filter_on: 0;
     in-out property <float> cutoff: 80;
@@ -251,7 +261,9 @@ export component AppWindow inherits Window {
     callback feedback_transpose_changed(float);
     callback feedback_tune_changed(float);
     callback sub_vol_changed(float);
+    callback sub_wave_changed(float);
     callback sub_octave_changed(float);
+    callback sub_shuffle_changed(float);
     callback noise_vol_changed(float);
     callback filter_on_changed(float);
     callback cutoff_changed(float);
@@ -417,474 +429,1122 @@ export component AppWindow inherits Window {
         spacing: 0px;
         LxShellHeader {
             plugin-name: "HELMIRA";
-            version: "M5c.1";
+            version: "UI-cols";
+            bar-height: 58px;
             ui-zoom-percent <=> root.ui_zoom_percent;
             ui-zoom-changed(p) => { root.ui_zoom_changed(p); }
 
             HorizontalLayout {
                 spacing: 8px;
                 alignment: center;
-                LxKnob {
-                    label: "VOLUME"; value <=> root.master; minimum: 0; maximum: 1;
-                    default-value: 0.8; small: true;
-                    changed(v) => { root.master_changed(v); }
+                // Horizontal slider — less header height than a knob
+                Rectangle {
+                    width: 140px;
+                    horizontal-stretch: 0;
+                    background: transparent;
+                    LxSlider {
+                        width: 100%;
+                        label: "VOLUME";
+                        value <=> root.master;
+                        minimum: 0; maximum: 1;
+                        default-value: 0.8;
+                        compact: true;
+                        changed(v) => { root.master_changed(v); }
+                    }
                 }
             }
         }
-        // shortcut: outer scroll until B' densifies, remove when row1+row2 fit
+        // shortcut: outer scroll until cols densify, remove when row1+row2 fit
         ScrollView {
             width: 100%;
             height: 100%;
             VerticalLayout {
                 spacing: Lx.gap-sm;
-                padding: Lx.pad-md;
+                padding: Lx.pad-sm;
 
-                // ROW1: OSC | FILTER+LFO | FX tabs
+                // ROW1: C1 OSC | C2 FILTER | C3 FX — fixed equal column width (no preferred-size stretch)
                 HorizontalLayout {
                     spacing: Lx.gap-sm;
 
-                    // OSC column
+                    // ── C1 OSC / sources ──
                     VerticalLayout {
                         spacing: Lx.gap-sm;
+                        width: 390px;
+                        horizontal-stretch: 0;
+
                         LxPanel {
-                            height: 258px;
                             VerticalLayout {
-                                Text { text: "VCO 1"; color: Lx.amber-hot; }
+                                padding: Lx.pad-sm;
+                                spacing: 4px;
+                                Text { text: "OSCILLATORS"; color: Lx.amber-hot; font-weight: 700; }
+
+                                // Thin wave bars over each viewer (Helm LinearBar)
                                 HorizontalLayout {
-                                    LxKnob { label: "VOL"; value <=> root.osc1_vol; minimum: 0; maximum: 1; default-value: 0.5477226; small: true; changed(v) => { root.osc1_vol_changed(v); } }
-                                    LxKnob { label: "WAVE"; value <=> root.osc1_wave; minimum: 0; maximum: 10; step: 1; default-value: 4; small: true; changed(v) => { root.osc1_wave_changed(v); } }
-                                    LxKnob { label: "TRANS"; value <=> root.osc1_transpose; minimum: -48; maximum: 48; default-value: 0; small: true; changed(v) => { root.osc1_transpose_changed(v); } }
-                                    LxKnob { label: "TUNE"; value <=> root.osc1_tune; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.osc1_tune_changed(v); } }
+                                    spacing: Lx.gap-sm;
+                                    WaveBar {
+                                        horizontal-stretch: 1;
+                                        value <=> root.osc1_wave; minimum: 0; maximum: 10;
+                                        changed(v) => { root.osc1_wave_changed(v); }
+                                    }
+                                    Rectangle { width: 56px; background: transparent; } // MOD column align
+                                    WaveBar {
+                                        horizontal-stretch: 1;
+                                        value <=> root.osc2_wave; minimum: 0; maximum: 10;
+                                        changed(v) => { root.osc2_wave_changed(v); }
+                                    }
                                 }
+
+                                // Big viewers fill beside center MOD (Helm geometry)
                                 HorizontalLayout {
-                                    LxKnob { label: "UNI VOICES"; value <=> root.osc1_uni_voices; minimum: 1; maximum: 15; step: 1; default-value: 1; small: true; changed(v) => { root.osc1_uni_voices_changed(v); } }
-                                    LxKnob { label: "DETUNE"; value <=> root.osc1_uni_detune; minimum: 0; maximum: 100; default-value: 10; small: true; changed(v) => { root.osc1_uni_detune_changed(v); } }
-                                    LxToggleBtn { label: "HARM"; active <=> root.ui_osc1_harm; toggled(on) => { root.ui_osc1_harm = on; root.osc1_harm = on ? 1.0 : 0.0; root.osc1_harm_changed(root.osc1_harm); } }
-                                    LxKnob { label: "SPREAD"; value <=> root.osc1_spread; minimum: 0; maximum: 1; default-value: 0; small: true; changed(v) => { root.osc1_spread_changed(v); } }
+                                    spacing: Lx.gap-sm;
+                                    alignment: stretch;
+                                    WaveDisplay {
+                                        horizontal-stretch: 1;
+                                        vertical-stretch: 1;
+                                        min-height: 120px;
+                                        preferred-height: 140px;
+                                        wave: root.osc1_wave;
+                                        clicked => {
+                                            root.osc1_wave = mod(round(root.osc1_wave) + 1, 11);
+                                            root.osc1_wave_changed(root.osc1_wave);
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        horizontal-stretch: 0;
+                                        vertical-stretch: 1;
+                                        alignment: center;
+                                        LxKnob {
+                                            label: "MOD"; value <=> root.cross_mod; minimum: 0; maximum: 0.5;
+                                            default-value: 0; small: true;
+                                            changed(v) => { root.cross_mod_changed(v); }
+                                        }
+                                    }
+                                    WaveDisplay {
+                                        horizontal-stretch: 1;
+                                        vertical-stretch: 1;
+                                        min-height: 120px;
+                                        preferred-height: 140px;
+                                        wave: root.osc2_wave;
+                                        clicked => {
+                                            root.osc2_wave = mod(round(root.osc2_wave) + 1, 11);
+                                            root.osc2_wave_changed(root.osc2_wave);
+                                        }
+                                    }
+                                }
+
+                                // Bottom: TUNE TRANS | UNI stack + H | (DET text)  mirrored  — Helm text-fields
+                                HorizontalLayout {
+                                    spacing: Lx.gap-sm;
+                                    // OSC1 left outer → inner
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        LxKnob {
+                                            label: "TUNE"; value <=> root.osc1_tune; minimum: -1; maximum: 1;
+                                            default-value: 0; small: true;
+                                            changed(v) => { root.osc1_tune_changed(v); }
+                                        }
+                                        LxKnob {
+                                            label: "TRANS"; value <=> root.osc1_transpose; minimum: -48; maximum: 48;
+                                            default-value: 0; small: true;
+                                            changed(v) => { root.osc1_transpose_changed(v); }
+                                        }
+                                        // Unison voices + H + detune stacked like Helm text rotaries
+                                        VerticalLayout {
+                                            spacing: 2px;
+                                            alignment: center;
+                                            HorizontalLayout {
+                                                spacing: 2px;
+                                                alignment: center;
+                                                DragValue {
+                                                    value <=> root.osc1_uni_voices; minimum: 1; maximum: 15; step: 1;
+                                                    default-value: 1; decimals: 0; field-width: 28px; field-height: 16px;
+                                                    changed(v) => { root.osc1_uni_voices_changed(v); }
+                                                }
+                                                LxToggleBtn {
+                                                    label: "H"; small: true; active <=> root.ui_osc1_harm;
+                                                    toggled(on) => {
+                                                        root.ui_osc1_harm = on;
+                                                        root.osc1_harm = on ? 1.0 : 0.0;
+                                                        root.osc1_harm_changed(root.osc1_harm);
+                                                    }
+                                                }
+                                            }
+                                            DragValue {
+                                                label: "UNISON"; value <=> root.osc1_uni_detune; minimum: 0; maximum: 100;
+                                                default-value: 10; decimals: 1; field-width: 52px;
+                                                changed(v) => { root.osc1_uni_detune_changed(v); }
+                                            }
+                                        }
+                                        DragValue {
+                                            label: "SPREAD"; value <=> root.osc1_spread; minimum: 0; maximum: 1;
+                                            default-value: 0; decimals: 2; field-width: 44px;
+                                            changed(v) => { root.osc1_spread_changed(v); }
+                                        }
+                                    }
+                                    // OSC2 mirror inner → outer
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        DragValue {
+                                            label: "SPREAD"; value <=> root.osc2_spread; minimum: 0; maximum: 1;
+                                            default-value: 0; decimals: 2; field-width: 44px;
+                                            changed(v) => { root.osc2_spread_changed(v); }
+                                        }
+                                        VerticalLayout {
+                                            spacing: 2px;
+                                            alignment: center;
+                                            HorizontalLayout {
+                                                spacing: 2px;
+                                                alignment: center;
+                                                DragValue {
+                                                    value <=> root.osc2_uni_voices; minimum: 1; maximum: 15; step: 1;
+                                                    default-value: 1; decimals: 0; field-width: 28px; field-height: 16px;
+                                                    changed(v) => { root.osc2_uni_voices_changed(v); }
+                                                }
+                                                LxToggleBtn {
+                                                    label: "H"; small: true; active <=> root.ui_osc2_harm;
+                                                    toggled(on) => {
+                                                        root.ui_osc2_harm = on;
+                                                        root.osc2_harm = on ? 1.0 : 0.0;
+                                                        root.osc2_harm_changed(root.osc2_harm);
+                                                    }
+                                                }
+                                            }
+                                            DragValue {
+                                                label: "UNISON"; value <=> root.osc2_uni_detune; minimum: 0; maximum: 100;
+                                                default-value: 10; decimals: 1; field-width: 52px;
+                                                changed(v) => { root.osc2_uni_detune_changed(v); }
+                                            }
+                                        }
+                                        LxKnob {
+                                            label: "TRANS"; value <=> root.osc2_transpose; minimum: -48; maximum: 48;
+                                            default-value: 0; small: true;
+                                            changed(v) => { root.osc2_transpose_changed(v); }
+                                        }
+                                        LxKnob {
+                                            label: "TUNE"; value <=> root.osc2_tune; minimum: -1; maximum: 1;
+                                            default-value: 0; small: true;
+                                            changed(v) => { root.osc2_tune_changed(v); }
+                                        }
+                                    }
                                 }
                             }
                         }
-                        LxPanel {
-                            height: 258px;
-                            VerticalLayout {
-                                Text { text: "VCO 2"; color: Lx.amber-hot; }
-                                HorizontalLayout {
-                                    LxKnob { label: "VOL"; value <=> root.osc2_vol; minimum: 0; maximum: 1; default-value: 0.5477226; small: true; changed(v) => { root.osc2_vol_changed(v); } }
-                                    LxKnob { label: "WAVE"; value <=> root.osc2_wave; minimum: 0; maximum: 10; step: 1; default-value: 4; small: true; changed(v) => { root.osc2_wave_changed(v); } }
-                                    LxKnob { label: "TRANS"; value <=> root.osc2_transpose; minimum: -48; maximum: 48; default-value: 0; small: true; changed(v) => { root.osc2_transpose_changed(v); } }
-                                    LxKnob { label: "TUNE"; value <=> root.osc2_tune; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.osc2_tune_changed(v); } }
+
+                        // SUB | FEEDBACK
+                        HorizontalLayout {
+                            spacing: Lx.gap-sm;
+                            LxPanel {
+                                horizontal-stretch: 1;
+                                VerticalLayout {
+                                    padding: Lx.pad-sm;
+                                    spacing: 4px;
+                                    Text { text: "SUB"; color: Lx.amber-hot; font-weight: 700; }
+                                    // Helm: wave bar over viewer; SHUFFLE + -OCT right of waveform
+                                    HorizontalLayout {
+                                        spacing: Lx.gap-sm;
+                                        VerticalLayout {
+                                            spacing: 2px;
+                                            horizontal-stretch: 1;
+                                            WaveBar {
+                                                value <=> root.sub_wave; minimum: 0; maximum: 10;
+                                                changed(v) => { root.sub_wave_changed(v); }
+                                            }
+                                            WaveDisplay {
+                                                horizontal-stretch: 1;
+                                                vertical-stretch: 1;
+                                                wave: root.sub_wave;
+                                                min-height: 72px;
+                                                preferred-height: 88px;
+                                                clicked => {
+                                                    root.sub_wave = mod(round(root.sub_wave) + 1, 11);
+                                                    root.sub_wave_changed(root.sub_wave);
+                                                }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            spacing: 6px;
+                                            horizontal-stretch: 0;
+                                            alignment: center;
+                                            LxKnob {
+                                                label: "SHUFFLE"; value <=> root.sub_shuffle; minimum: 0; maximum: 1;
+                                                default-value: 0; small: true;
+                                                changed(v) => { root.sub_shuffle_changed(v); }
+                                            }
+                                            LxToggleBtn {
+                                                label: "-OCT";
+                                                active: root.ui_sub_octave == 1;
+                                                toggled(on) => {
+                                                    root.ui_sub_octave = on ? 1 : 0;
+                                                    root.sub_octave = on ? 1.0 : 0.0;
+                                                    root.sub_octave_changed(root.sub_octave);
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
-                                HorizontalLayout {
-                                    LxKnob { label: "UNI VOICES"; value <=> root.osc2_uni_voices; minimum: 1; maximum: 15; step: 1; default-value: 1; small: true; changed(v) => { root.osc2_uni_voices_changed(v); } }
-                                    LxKnob { label: "DETUNE"; value <=> root.osc2_uni_detune; minimum: 0; maximum: 100; default-value: 10; small: true; changed(v) => { root.osc2_uni_detune_changed(v); } }
-                                    LxToggleBtn { label: "HARM"; active <=> root.ui_osc2_harm; toggled(on) => { root.ui_osc2_harm = on; root.osc2_harm = on ? 1.0 : 0.0; root.osc2_harm_changed(root.osc2_harm); } }
-                                    LxKnob { label: "SPREAD"; value <=> root.osc2_spread; minimum: 0; maximum: 1; default-value: 0; small: true; changed(v) => { root.osc2_spread_changed(v); } }
+                            }
+                            LxPanel {
+                                horizontal-stretch: 1;
+                                VerticalLayout {
+                                    padding: Lx.pad-sm;
+                                    spacing: Lx.gap-sm;
+                                    Text { text: "FEEDBACK"; color: Lx.amber-hot; font-weight: 700; }
+                                    HorizontalLayout {
+                                        spacing: 4px;
+                                        LxKnob { label: "AMOUNT"; value <=> root.feedback_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_amt_changed(v); } }
+                                        LxKnob { label: "TRANS"; value <=> root.feedback_transpose; minimum: -24; maximum: 24; default-value: 0; small: true; changed(v) => { root.feedback_transpose_changed(v); } }
+                                        LxKnob { label: "TUNE"; value <=> root.feedback_tune; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_tune_changed(v); } }
+                                    }
                                 }
                             }
                         }
+
+                        // MIXER — vols only
                         LxPanel {
-                            height: 190px;
                             VerticalLayout {
-                                Text { text: "MIX"; color: Lx.amber-hot; }
+                                padding: Lx.pad-sm;
+                                spacing: Lx.gap-sm;
+                                Text { text: "MIXER"; color: Lx.amber-hot; font-weight: 700; }
                                 HorizontalLayout {
+                                    spacing: Lx.gap-sm;
+                                    LxKnob { label: "OSC1"; value <=> root.osc1_vol; minimum: 0; maximum: 1; default-value: 0.5477226; small: true; changed(v) => { root.osc1_vol_changed(v); } }
+                                    LxKnob { label: "OSC2"; value <=> root.osc2_vol; minimum: 0; maximum: 1; default-value: 0.5477226; small: true; changed(v) => { root.osc2_vol_changed(v); } }
                                     LxKnob { label: "SUB"; value <=> root.sub_vol; minimum: 0; maximum: 1; default-value: 0; small: true; changed(v) => { root.sub_vol_changed(v); } }
-                                    LxCycleBtn { choices: ["-1", "-2"]; index <=> root.ui_sub_octave; btn-width: 52px; changed(i) => { root.ui_sub_octave = i; root.sub_octave = i; root.sub_octave_changed(root.sub_octave); } }
                                     LxKnob { label: "NOISE"; value <=> root.noise_vol; minimum: 0; maximum: 1; default-value: 0; small: true; changed(v) => { root.noise_vol_changed(v); } }
                                 }
+                            }
+                        }
+                    }
+
+                    // ── C2 FILTER path ──
+                    VerticalLayout {
+                        spacing: Lx.gap-sm;
+                        width: 390px;
+                        horizontal-stretch: 0;
+
+                        // Helm-like: blend bar · style · graph+cutoff/res bars · side DRIVE/ENV/KEY
+                        LxPanel {
+                            VerticalLayout {
+                                padding: Lx.pad-sm;
+                                spacing: 4px;
+                                // shortcut: type enum later (ID ≥ 185); SVF default subtitle
+                                OnTitle {
+                                    title: "FILTER";
+                                    subtitle: "SVF";
+                                    on <=> root.ui_filter_on;
+                                    toggled(on) => {
+                                        root.ui_filter_on = on;
+                                        root.filter_on = on ? 1.0 : 0.0;
+                                        root.filter_on_changed(root.filter_on);
+                                    }
+                                }
+
+                                // blend bar + 12/24/SH style (Helm filter_style short)
                                 HorizontalLayout {
-                                    LxKnob { label: "X-MOD"; value <=> root.cross_mod; minimum: 0; maximum: 0.5; default-value: 0; small: true; changed(v) => { root.cross_mod_changed(v); } }
-                                    LxKnob { label: "FEEDBACK"; value <=> root.feedback_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_amt_changed(v); } }
-                                    LxKnob { label: "FB TRANS"; value <=> root.feedback_transpose; minimum: -24; maximum: 24; default-value: 0; small: true; changed(v) => { root.feedback_transpose_changed(v); } }
-                                    LxKnob { label: "FB TUNE"; value <=> root.feedback_tune; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_tune_changed(v); } }
+                                    spacing: 4px;
+                                    Text { text: "LP"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
+                                    FilterHBar {
+                                        horizontal-stretch: 1;
+                                        value <=> root.blend; minimum: 0; maximum: 2; default-value: 0; bipolar: true;
+                                        changed(v) => { root.blend_changed(v); }
+                                    }
+                                    Text { text: "HP"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
+                                    LxCycleBtn {
+                                        choices: ["12", "24", "SH"];
+                                        index <=> root.ui_style;
+                                        btn-width: 44px;
+                                        changed(i) => {
+                                            root.ui_style = i;
+                                            root.style = i;
+                                            root.style_changed(root.style);
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    // response + bottom cutoff + right res
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        HorizontalLayout {
+                                            spacing: 2px;
+                                            FilterResponse {
+                                                horizontal-stretch: 1;
+                                                vertical-stretch: 1;
+                                                min-height: 110px;
+                                                preferred-height: 120px;
+                                                // one-way from host props — write via callbacks only (no <=> loop)
+                                                cutoff: root.cutoff;
+                                                resonance: root.resonance;
+                                                blend: root.blend;
+                                                style: root.style;
+                                                active: root.ui_filter_on;
+                                                cutoff_changed(v) => {
+                                                    root.cutoff = v;
+                                                    root.cutoff_changed(v);
+                                                }
+                                                resonance_changed(v) => {
+                                                    root.resonance = v;
+                                                    root.resonance_changed(v);
+                                                }
+                                            }
+                                            FilterVBar {
+                                                value: root.resonance; minimum: 0; maximum: 1; default-value: 0.5;
+                                                changed(v) => {
+                                                    root.resonance = v;
+                                                    root.resonance_changed(v);
+                                                }
+                                            }
+                                        }
+                                        FilterHBar {
+                                            value: root.cutoff; minimum: 28; maximum: 127; default-value: 80;
+                                            changed(v) => {
+                                                root.cutoff = v;
+                                                root.cutoff_changed(v);
+                                            }
+                                        }
+                                    }
+                                    // right column: drive, env depth, keytrack (Helm)
+                                    VerticalLayout {
+                                        spacing: 6px;
+                                        horizontal-stretch: 0;
+                                        alignment: center;
+                                        width: 64px;
+                                        LxKnob {
+                                            label: "DRIVE"; value <=> root.drive; minimum: -12; maximum: 20;
+                                            default-value: 0; small: true;
+                                            changed(v) => { root.drive_changed(v); }
+                                        }
+                                        LxKnob {
+                                            label: "ENV DEPTH"; value <=> root.fil_env_depth; minimum: -128; maximum: 128;
+                                            default-value: 0; small: true;
+                                            changed(v) => { root.fil_env_depth_changed(v); }
+                                        }
+                                        FilterHBar {
+                                            value <=> root.keytrack; minimum: -1; maximum: 1; default-value: 0; bipolar: true;
+                                            changed(v) => { root.keytrack_changed(v); }
+                                        }
+                                        Text { text: "KEY TRACK"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                        // shelf when style==HP (2) — always show compact cycle
+                                        LxCycleBtn {
+                                            choices: ["OFF", "LOW", "HIGH"];
+                                            index <=> root.ui_shelf;
+                                            btn-width: 52px;
+                                            changed(i) => {
+                                                root.ui_shelf = i;
+                                                root.shelf = i;
+                                                root.shelf_changed(root.shelf);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // STUTTER | FORMANT
+                        HorizontalLayout {
+                            spacing: Lx.gap-sm;
+                            LxPanel {
+                                horizontal-stretch: 1;
+                                VerticalLayout {
+                                    padding: Lx.pad-sm;
+                                    spacing: 6px;
+                                    OnTitle {
+                                        title: "STUTTER";
+                                        on <=> root.ui_stutter_on;
+                                        toggled(on) => {
+                                            root.ui_stutter_on = on;
+                                            root.stutter_on = on ? 1.0 : 0.0;
+                                            root.stutter_on_changed(root.stutter_on);
+                                        }
+                                    }
+                                    // Helm: FREQUENCY + RESAMPLE as text fields + sync; softness bar
+                                    HorizontalLayout {
+                                        spacing: Lx.gap-sm;
+                                        alignment: center;
+                                        // FREQUENCY = free or tempo (sync modes 0 free / 1+ tempo)
+                                        VerticalLayout {
+                                            spacing: 2px;
+                                            alignment: center;
+                                            horizontal-stretch: 1;
+                                            HorizontalLayout {
+                                                spacing: 2px;
+                                                alignment: center;
+                                                // free Hz when sync==0, else tempo division index
+                                                if root.ui_stutter_sync == 0: DragValue {
+                                                    value <=> root.stutter_freq; minimum: 0; maximum: 7; default-value: 3;
+                                                    decimals: 2; field-width: 44px;
+                                                    changed(v) => { root.stutter_freq_changed(v); }
+                                                }
+                                                if root.ui_stutter_sync != 0: DragValue {
+                                                    value <=> root.stutter_tempo; minimum: 6; maximum: 11; step: 1; default-value: 8;
+                                                    decimals: 0; field-width: 44px;
+                                                    changed(v) => { root.stutter_tempo_changed(v); }
+                                                }
+                                                LxCycleBtn {
+                                                    choices: ["Hz", "1/x", ".", "T"];
+                                                    index <=> root.ui_stutter_sync;
+                                                    btn-width: 36px;
+                                                    changed(i) => {
+                                                        root.ui_stutter_sync = i;
+                                                        root.stutter_sync = i;
+                                                        root.stutter_sync_changed(root.stutter_sync);
+                                                    }
+                                                }
+                                            }
+                                            Text { text: "FREQUENCY"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                        }
+                                        VerticalLayout {
+                                            spacing: 2px;
+                                            alignment: center;
+                                            horizontal-stretch: 1;
+                                            HorizontalLayout {
+                                                spacing: 2px;
+                                                alignment: center;
+                                                if root.ui_stutter_resamp_sync == 0: DragValue {
+                                                    value <=> root.stutter_resamp_freq; minimum: -7; maximum: 4; default-value: 1;
+                                                    decimals: 2; field-width: 44px;
+                                                    changed(v) => { root.stutter_resamp_freq_changed(v); }
+                                                }
+                                                if root.ui_stutter_resamp_sync != 0: DragValue {
+                                                    value <=> root.stutter_resamp_tempo; minimum: 0; maximum: 11; step: 1; default-value: 6;
+                                                    decimals: 0; field-width: 44px;
+                                                    changed(v) => { root.stutter_resamp_tempo_changed(v); }
+                                                }
+                                                LxCycleBtn {
+                                                    choices: ["Hz", "1/x", ".", "T"];
+                                                    index <=> root.ui_stutter_resamp_sync;
+                                                    btn-width: 36px;
+                                                    changed(i) => {
+                                                        root.ui_stutter_resamp_sync = i;
+                                                        root.stutter_resamp_sync = i;
+                                                        root.stutter_resamp_sync_changed(root.stutter_resamp_sync);
+                                                    }
+                                                }
+                                            }
+                                            Text { text: "RESAMPLE"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        spacing: 2px;
+                                        FilterHBar {
+                                            value <=> root.stutter_soft; minimum: 0; maximum: 1; default-value: 0.2;
+                                            changed(v) => { root.stutter_soft_changed(v); }
+                                        }
+                                        Text { text: "SOFTNESS"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                    }
+                                }
+                            }
+                            LxPanel {
+                                horizontal-stretch: 1;
+                                VerticalLayout {
+                                    padding: Lx.pad-sm;
+                                    spacing: 4px;
+                                    OnTitle {
+                                        title: "FORMANT";
+                                        on <=> root.ui_formant_on;
+                                        toggled(on) => {
+                                            root.ui_formant_on = on;
+                                            root.formant_on = on ? 1.0 : 0.0;
+                                            root.formant_on_changed(root.formant_on);
+                                        }
+                                    }
+                                    // Helm: XY pad + X bottom bar + Y right bar
+                                    FormantXy {
+                                        formant-x <=> root.formant_x;
+                                        formant-y <=> root.formant_y;
+                                        active: root.ui_formant_on;
+                                        x_changed(v) => { root.formant_x_changed(v); }
+                                        y_changed(v) => { root.formant_y_changed(v); }
+                                    }
                                 }
                             }
                         }
                     }
 
-                    // FILTER+LFO column
+                    // ── C3 FX + ARP + STEP ──
                     VerticalLayout {
                         spacing: Lx.gap-sm;
-                        LxPanel {
-                            height: 326px;
-                            VerticalLayout {
-                                Text { text: "VCF"; color: Lx.amber-hot; }
-                                HorizontalLayout {
-                                    LxToggleBtn { label: "ON"; active <=> root.ui_filter_on; toggled(on) => { root.ui_filter_on = on; root.filter_on = on ? 1.0 : 0.0; root.filter_on_changed(root.filter_on); } }
-                                    LxKnob { label: "CUTOFF"; value <=> root.cutoff; minimum: 28; maximum: 127; default-value: 80; small: true; changed(v) => { root.cutoff_changed(v); } }
-                                    LxKnob { label: "RESONANCE"; value <=> root.resonance; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.resonance_changed(v); } }
-                                }
-                                HorizontalLayout {
-                                    LxKnob { label: "KEYTRACK"; value <=> root.keytrack; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.keytrack_changed(v); } }
-                                    LxKnob { label: "BLEND"; value <=> root.blend; minimum: 0; maximum: 2; default-value: 0; small: true; changed(v) => { root.blend_changed(v); } }
-                                    LxKnob { label: "DRIVE"; value <=> root.drive; minimum: -12; maximum: 20; default-value: 0; small: true; changed(v) => { root.drive_changed(v); } }
-                                }
-                                HorizontalLayout {
-                                    LxCycleBtn { choices: ["12dB", "24dB", "HP"]; index <=> root.ui_style; btn-width: 52px; changed(i) => { root.ui_style = i; root.style = i; root.style_changed(root.style); } }
-                                    LxCycleBtn { choices: ["OFF", "LOW", "HIGH"]; index <=> root.ui_shelf; btn-width: 52px; changed(i) => { root.ui_shelf = i; root.shelf = i; root.shelf_changed(root.shelf); } }
-                                }
-                            }
-                        }
-                        LxPanel {
-                            VerticalLayout {
-                                Text { text: "FORMANT"; color: Lx.amber-hot; }
-                                HorizontalLayout {
-                                    LxToggleBtn { label: "ON"; active <=> root.ui_formant_on; toggled(on) => { root.ui_formant_on = on; root.formant_on = on ? 1.0 : 0.0; root.formant_on_changed(root.formant_on); } }
-                                    LxKnob { label: "X"; value <=> root.formant_x; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.formant_x_changed(v); } }
-                                    LxKnob { label: "Y"; value <=> root.formant_y; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.formant_y_changed(v); } }
-                                }
-                            }
-                        }
-                        LxPanel {
-                            VerticalLayout {
-                                Text { text: "POLY LFO"; color: Lx.amber-hot; }
-                                HorizontalLayout {
-                                    LxKnob { label: "AMP"; value <=> root.poly_lfo_amp; minimum: -1; maximum: 1; default-value: 1; small: true; changed(v) => { root.poly_lfo_amp_changed(v); } }
-                                    LxKnob { label: "FREQ"; value <=> root.poly_lfo_freq; minimum: 0.01; maximum: 20; default-value: 1; small: true; changed(v) => { root.poly_lfo_freq_changed(v); } }
-                                    LxKnob { label: "WAVE"; value <=> root.poly_lfo_wave; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.poly_lfo_wave_changed(v); } }
-                                    LxCycleBtn { choices: ["0", "1", "2", "3"]; index <=> root.ui_poly_lfo_sync; btn-width: 44px; changed(i) => { root.ui_poly_lfo_sync = i; root.poly_lfo_sync = i; root.poly_lfo_sync_changed(root.poly_lfo_sync); } }
-                                    LxKnob { label: "TEMPO"; value <=> root.poly_lfo_tempo; minimum: 0; maximum: 11; step: 1; default-value: 7; small: true; changed(v) => { root.poly_lfo_tempo_changed(v); } }
-                                }
-                            }
-                        }
-                        LxPanel {
-                            VerticalLayout {
-                                Text { text: "MONO LFO 1"; color: Lx.amber-hot; }
-                                HorizontalLayout {
-                                    LxKnob { label: "AMP"; value <=> root.mono_lfo1_amp; minimum: -1; maximum: 1; default-value: 1; small: true; changed(v) => { root.mono_lfo1_amp_changed(v); } }
-                                    LxKnob { label: "FREQ"; value <=> root.mono_lfo1_freq; minimum: 0.01; maximum: 20; default-value: 1; small: true; changed(v) => { root.mono_lfo1_freq_changed(v); } }
-                                    LxKnob { label: "WAVE"; value <=> root.mono_lfo1_wave; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.mono_lfo1_wave_changed(v); } }
-                                    LxCycleBtn { choices: ["0", "1", "2", "3"]; index <=> root.ui_mono_lfo1_sync; btn-width: 44px; changed(i) => { root.ui_mono_lfo1_sync = i; root.mono_lfo1_sync = i; root.mono_lfo1_sync_changed(root.mono_lfo1_sync); } }
-                                    LxKnob { label: "TEMPO"; value <=> root.mono_lfo1_tempo; minimum: 0; maximum: 11; step: 1; default-value: 6; small: true; changed(v) => { root.mono_lfo1_tempo_changed(v); } }
-                                    LxCycleBtn { choices: ["OFF", "ON", "GATE"]; index <=> root.ui_mono_lfo1_retrigger; btn-width: 52px; changed(i) => { root.ui_mono_lfo1_retrigger = i; root.mono_lfo1_retrigger = i; root.mono_lfo1_retrigger_changed(root.mono_lfo1_retrigger); } }
-                                }
-                            }
-                        }
-                        LxPanel {
-                            VerticalLayout {
-                                Text { text: "MONO LFO 2"; color: Lx.amber-hot; }
-                                HorizontalLayout {
-                                    LxKnob { label: "AMP"; value <=> root.mono_lfo2_amp; minimum: -1; maximum: 1; default-value: 1; small: true; changed(v) => { root.mono_lfo2_amp_changed(v); } }
-                                    LxKnob { label: "FREQ"; value <=> root.mono_lfo2_freq; minimum: 0.01; maximum: 20; default-value: 1; small: true; changed(v) => { root.mono_lfo2_freq_changed(v); } }
-                                    LxKnob { label: "WAVE"; value <=> root.mono_lfo2_wave; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.mono_lfo2_wave_changed(v); } }
-                                    LxCycleBtn { choices: ["0", "1", "2", "3"]; index <=> root.ui_mono_lfo2_sync; btn-width: 44px; changed(i) => { root.ui_mono_lfo2_sync = i; root.mono_lfo2_sync = i; root.mono_lfo2_sync_changed(root.mono_lfo2_sync); } }
-                                    LxKnob { label: "TEMPO"; value <=> root.mono_lfo2_tempo; minimum: 0; maximum: 11; step: 1; default-value: 7; small: true; changed(v) => { root.mono_lfo2_tempo_changed(v); } }
-                                    LxCycleBtn { choices: ["OFF", "ON", "GATE"]; index <=> root.ui_mono_lfo2_retrigger; btn-width: 52px; changed(i) => { root.ui_mono_lfo2_retrigger = i; root.mono_lfo2_retrigger = i; root.mono_lfo2_retrigger_changed(root.mono_lfo2_retrigger); } }
-                                }
-                            }
-                        }
-                        LxPanel {
-                            VerticalLayout {
-                                Text { text: "SMOOTH RANDOM"; color: Lx.amber-hot; }
-                                HorizontalLayout {
-                                    LxKnob { label: "AMP"; value <=> root.smooth_rnd_amp; minimum: -1; maximum: 1; default-value: 1; small: true; changed(v) => { root.smooth_rnd_amp_changed(v); } }
-                                    LxKnob { label: "SMOOTH"; value <=> root.smooth_rnd_smooth; minimum: 0; maximum: 0.999; default-value: 0.9; small: true; changed(v) => { root.smooth_rnd_smooth_changed(v); } }
-                                }
-                            }
-                        }
-                    }
+                        width: 390px;
+                        horizontal-stretch: 0;
 
-                    // FX tabs column
-                    VerticalLayout {
-                        spacing: Lx.gap-sm;
-                        LxTabs {
-                            pages: ["DELAY", "REVERB", "DIST", "STUTTER"];
-                            index <=> root.fx_tab;
-                        }
-                        if root.fx_tab == 0: LxPanel {
-                            VerticalLayout {
-                                Text { text: "DELAY"; color: Lx.amber-hot; }
-                                HorizontalLayout {
-                                    LxToggleBtn { label: "ON"; active <=> root.ui_delay_on; toggled(on) => { root.ui_delay_on = on; root.delay_on = on ? 1.0 : 0.0; root.delay_on_changed(root.delay_on); } }
-                                    LxKnob { label: "FB"; value <=> root.delay_fb; minimum: -1; maximum: 1; default-value: 0.4; small: true; changed(v) => { root.delay_fb_changed(v); } }
-                                    LxKnob { label: "MIX"; value <=> root.delay_mix; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.delay_mix_changed(v); } }
-                                    LxKnob { label: "FREQ"; value <=> root.delay_freq; minimum: -2; maximum: 5; default-value: 2; small: true; changed(v) => { root.delay_freq_changed(v); } }
-                                    LxCycleBtn { choices: ["0", "1", "2", "3"]; index <=> root.ui_delay_sync; btn-width: 44px; changed(i) => { root.ui_delay_sync = i; root.delay_sync = i; root.delay_sync_changed(root.delay_sync); } }
-                                    LxKnob { label: "TEMPO"; value <=> root.delay_tempo; minimum: 0; maximum: 11; step: 1; default-value: 9; small: true; changed(v) => { root.delay_tempo_changed(v); } }
+                        // FX tabs — DELAY | REVERB | DIST (no stutter)
+                        VerticalLayout {
+                            spacing: 4px;
+                            LxTabs {
+                                pages: ["DELAY", "REVERB", "DIST"];
+                                index <=> root.fx_tab;
+                            }
+                            if root.fx_tab == 0: LxPanel {
+                                VerticalLayout {
+                                    padding: Lx.pad-sm;
+                                    spacing: Lx.gap-sm;
+                                    OnTitle {
+                                        title: "DELAY";
+                                        on <=> root.ui_delay_on;
+                                        toggled(on) => {
+                                            root.ui_delay_on = on;
+                                            root.delay_on = on ? 1.0 : 0.0;
+                                            root.delay_on_changed(root.delay_on);
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 4px;
+                                        LxKnob { label: "FB"; value <=> root.delay_fb; minimum: -1; maximum: 1; default-value: 0.4; small: true; changed(v) => { root.delay_fb_changed(v); } }
+                                        LxKnob { label: "MIX"; value <=> root.delay_mix; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.delay_mix_changed(v); } }
+                                        LxKnob { label: "FREQ"; value <=> root.delay_freq; minimum: -2; maximum: 5; default-value: 2; small: true; changed(v) => { root.delay_freq_changed(v); } }
+                                        LxCycleBtn {
+                                            choices: ["0", "1", "2", "3"];
+                                            index <=> root.ui_delay_sync;
+                                            btn-width: 44px;
+                                            changed(i) => {
+                                                root.ui_delay_sync = i;
+                                                root.delay_sync = i;
+                                                root.delay_sync_changed(root.delay_sync);
+                                            }
+                                        }
+                                        LxKnob { label: "TEMPO"; value <=> root.delay_tempo; minimum: 0; maximum: 11; step: 1; default-value: 9; small: true; changed(v) => { root.delay_tempo_changed(v); } }
+                                    }
+                                }
+                            }
+                            if root.fx_tab == 1: LxPanel {
+                                VerticalLayout {
+                                    padding: Lx.pad-sm;
+                                    spacing: Lx.gap-sm;
+                                    OnTitle {
+                                        title: "REVERB";
+                                        on <=> root.ui_reverb_on;
+                                        toggled(on) => {
+                                            root.ui_reverb_on = on;
+                                            root.reverb_on = on ? 1.0 : 0.0;
+                                            root.reverb_on_changed(root.reverb_on);
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 4px;
+                                        LxKnob { label: "DAMP"; value <=> root.reverb_damp; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_damp_changed(v); } }
+                                        LxKnob { label: "MIX"; value <=> root.reverb_mix; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_mix_changed(v); } }
+                                        LxKnob { label: "FB"; value <=> root.reverb_fb; minimum: 0.8; maximum: 1; default-value: 0.9; small: true; changed(v) => { root.reverb_fb_changed(v); } }
+                                    }
+                                }
+                            }
+                            if root.fx_tab == 2: LxPanel {
+                                VerticalLayout {
+                                    padding: Lx.pad-sm;
+                                    spacing: Lx.gap-sm;
+                                    OnTitle {
+                                        title: "DIST";
+                                        on <=> root.ui_dist_on;
+                                        toggled(on) => {
+                                            root.ui_dist_on = on;
+                                            root.dist_on = on ? 1.0 : 0.0;
+                                            root.dist_on_changed(root.dist_on);
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 4px;
+                                        LxCycleBtn {
+                                            choices: ["SOFT", "HARD", "TANH", "FOLD"];
+                                            index <=> root.ui_dist_type;
+                                            btn-width: 52px;
+                                            changed(i) => {
+                                                root.ui_dist_type = i;
+                                                root.dist_type = i;
+                                                root.dist_type_changed(root.dist_type);
+                                            }
+                                        }
+                                        LxKnob { label: "DRIVE"; value <=> root.dist_drive; minimum: -30; maximum: 30; default-value: 0; small: true; changed(v) => { root.dist_drive_changed(v); } }
+                                        LxKnob { label: "MIX"; value <=> root.dist_mix; minimum: 0; maximum: 1; default-value: 1; small: true; changed(v) => { root.dist_mix_changed(v); } }
+                                    }
                                 }
                             }
                         }
-                        if root.fx_tab == 1: LxPanel {
+
+                        // ARP
+                        LxPanel {
                             VerticalLayout {
-                                Text { text: "REVERB"; color: Lx.amber-hot; }
+                                padding: Lx.pad-sm;
+                                spacing: Lx.gap-sm;
+                                OnTitle {
+                                    title: "ARP";
+                                    subtitle: "BPM host/120";
+                                    on <=> root.ui_arp_on;
+                                    toggled(on) => {
+                                        root.ui_arp_on = on;
+                                        root.arp_on = on ? 1.0 : 0.0;
+                                        root.arp_on_changed(root.arp_on);
+                                    }
+                                }
                                 HorizontalLayout {
-                                    LxToggleBtn { label: "ON"; active <=> root.ui_reverb_on; toggled(on) => { root.ui_reverb_on = on; root.reverb_on = on ? 1.0 : 0.0; root.reverb_on_changed(root.reverb_on); } }
-                                    LxKnob { label: "DAMP"; value <=> root.reverb_damp; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_damp_changed(v); } }
-                                    LxKnob { label: "MIX"; value <=> root.reverb_mix; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_mix_changed(v); } }
-                                    LxKnob { label: "FB"; value <=> root.reverb_fb; minimum: 0.8; maximum: 1; default-value: 0.9; small: true; changed(v) => { root.reverb_fb_changed(v); } }
+                                    spacing: 4px;
+                                    LxKnob { label: "FREQ"; value <=> root.arp_freq; minimum: -1; maximum: 4; default-value: 2; small: true; changed(v) => { root.arp_freq_changed(v); } }
+                                    LxCycleBtn {
+                                        choices: ["0", "1", "2", "3"];
+                                        index <=> root.ui_arp_sync;
+                                        btn-width: 44px;
+                                        changed(i) => {
+                                            root.ui_arp_sync = i;
+                                            root.arp_sync = i;
+                                            root.arp_sync_changed(root.arp_sync);
+                                        }
+                                    }
+                                    LxKnob { label: "TEMPO"; value <=> root.arp_tempo; minimum: 0; maximum: 11; step: 1; default-value: 9; small: true; changed(v) => { root.arp_tempo_changed(v); } }
+                                    LxKnob { label: "GATE"; value <=> root.arp_gate; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.arp_gate_changed(v); } }
+                                    LxKnob { label: "OCT"; value <=> root.arp_octaves; minimum: 1; maximum: 4; step: 1; default-value: 1; small: true; changed(v) => { root.arp_octaves_changed(v); } }
+                                    LxCycleBtn {
+                                        choices: ["UP", "DOWN", "UPDN", "ORD", "RAND"];
+                                        index <=> root.ui_arp_pattern;
+                                        btn-width: 52px;
+                                        changed(i) => {
+                                            root.ui_arp_pattern = i;
+                                            root.arp_pattern = i;
+                                            root.arp_pattern_changed(root.arp_pattern);
+                                        }
+                                    }
                                 }
                             }
                         }
-                        if root.fx_tab == 2: LxPanel {
+
+                        // STEP SEQUENCER
+                        LxPanel {
                             VerticalLayout {
-                                Text { text: "DIST"; color: Lx.amber-hot; }
-                                HorizontalLayout {
-                                    LxToggleBtn { label: "ON"; active <=> root.ui_dist_on; toggled(on) => { root.ui_dist_on = on; root.dist_on = on ? 1.0 : 0.0; root.dist_on_changed(root.dist_on); } }
-                                    LxCycleBtn { choices: ["SOFT", "HARD", "TANH", "FOLD"]; index <=> root.ui_dist_type; btn-width: 52px; changed(i) => { root.ui_dist_type = i; root.dist_type = i; root.dist_type_changed(root.dist_type); } }
-                                    LxKnob { label: "DRIVE"; value <=> root.dist_drive; minimum: -30; maximum: 30; default-value: 0; small: true; changed(v) => { root.dist_drive_changed(v); } }
-                                    LxKnob { label: "MIX"; value <=> root.dist_mix; minimum: 0; maximum: 1; default-value: 1; small: true; changed(v) => { root.dist_mix_changed(v); } }
+                                padding: Lx.pad-sm;
+                                spacing: Lx.gap-sm;
+                                Text { text: "STEP SEQUENCER"; color: Lx.amber-hot; font-weight: 700; }
+                                StepSequencer {
+                                    height: 120px;
+                                    num-steps: root.step_num;
+                                    s01 <=> root.step_01;
+                                    s02 <=> root.step_02;
+                                    s03 <=> root.step_03;
+                                    s04 <=> root.step_04;
+                                    s05 <=> root.step_05;
+                                    s06 <=> root.step_06;
+                                    s07 <=> root.step_07;
+                                    s08 <=> root.step_08;
+                                    s09 <=> root.step_09;
+                                    s10 <=> root.step_10;
+                                    s11 <=> root.step_11;
+                                    s12 <=> root.step_12;
+                                    s13 <=> root.step_13;
+                                    s14 <=> root.step_14;
+                                    s15 <=> root.step_15;
+                                    s16 <=> root.step_16;
+                                    s17 <=> root.step_17;
+                                    s18 <=> root.step_18;
+                                    s19 <=> root.step_19;
+                                    s20 <=> root.step_20;
+                                    s21 <=> root.step_21;
+                                    s22 <=> root.step_22;
+                                    s23 <=> root.step_23;
+                                    s24 <=> root.step_24;
+                                    s25 <=> root.step_25;
+                                    s26 <=> root.step_26;
+                                    s27 <=> root.step_27;
+                                    s28 <=> root.step_28;
+                                    s29 <=> root.step_29;
+                                    s30 <=> root.step_30;
+                                    s31 <=> root.step_31;
+                                    s32 <=> root.step_32;
+                                    s01_changed(v) => { root.step_01_changed(v); }
+                                    s02_changed(v) => { root.step_02_changed(v); }
+                                    s03_changed(v) => { root.step_03_changed(v); }
+                                    s04_changed(v) => { root.step_04_changed(v); }
+                                    s05_changed(v) => { root.step_05_changed(v); }
+                                    s06_changed(v) => { root.step_06_changed(v); }
+                                    s07_changed(v) => { root.step_07_changed(v); }
+                                    s08_changed(v) => { root.step_08_changed(v); }
+                                    s09_changed(v) => { root.step_09_changed(v); }
+                                    s10_changed(v) => { root.step_10_changed(v); }
+                                    s11_changed(v) => { root.step_11_changed(v); }
+                                    s12_changed(v) => { root.step_12_changed(v); }
+                                    s13_changed(v) => { root.step_13_changed(v); }
+                                    s14_changed(v) => { root.step_14_changed(v); }
+                                    s15_changed(v) => { root.step_15_changed(v); }
+                                    s16_changed(v) => { root.step_16_changed(v); }
+                                    s17_changed(v) => { root.step_17_changed(v); }
+                                    s18_changed(v) => { root.step_18_changed(v); }
+                                    s19_changed(v) => { root.step_19_changed(v); }
+                                    s20_changed(v) => { root.step_20_changed(v); }
+                                    s21_changed(v) => { root.step_21_changed(v); }
+                                    s22_changed(v) => { root.step_22_changed(v); }
+                                    s23_changed(v) => { root.step_23_changed(v); }
+                                    s24_changed(v) => { root.step_24_changed(v); }
+                                    s25_changed(v) => { root.step_25_changed(v); }
+                                    s26_changed(v) => { root.step_26_changed(v); }
+                                    s27_changed(v) => { root.step_27_changed(v); }
+                                    s28_changed(v) => { root.step_28_changed(v); }
+                                    s29_changed(v) => { root.step_29_changed(v); }
+                                    s30_changed(v) => { root.step_30_changed(v); }
+                                    s31_changed(v) => { root.step_31_changed(v); }
+                                    s32_changed(v) => { root.step_32_changed(v); }
                                 }
-                            }
-                        }
-                        if root.fx_tab == 3: LxPanel {
-                            VerticalLayout {
-                                Text { text: "STUTTER"; color: Lx.amber-hot; }
                                 HorizontalLayout {
-                                    LxToggleBtn { label: "ON"; active <=> root.ui_stutter_on; toggled(on) => { root.ui_stutter_on = on; root.stutter_on = on ? 1.0 : 0.0; root.stutter_on_changed(root.stutter_on); } }
-                                    LxKnob { label: "FREQ"; value <=> root.stutter_freq; minimum: 0; maximum: 7; default-value: 3; small: true; changed(v) => { root.stutter_freq_changed(v); } }
-                                    LxCycleBtn { choices: ["0", "1", "2", "3"]; index <=> root.ui_stutter_sync; btn-width: 44px; changed(i) => { root.ui_stutter_sync = i; root.stutter_sync = i; root.stutter_sync_changed(root.stutter_sync); } }
-                                    LxKnob { label: "TEMPO"; value <=> root.stutter_tempo; minimum: 6; maximum: 11; step: 1; default-value: 8; small: true; changed(v) => { root.stutter_tempo_changed(v); } }
-                                }
-                                HorizontalLayout {
-                                    LxKnob { label: "RESAMP F"; value <=> root.stutter_resamp_freq; minimum: -7; maximum: 4; default-value: 1; small: true; changed(v) => { root.stutter_resamp_freq_changed(v); } }
-                                    LxCycleBtn { choices: ["0", "1", "2", "3"]; index <=> root.ui_stutter_resamp_sync; btn-width: 52px; changed(i) => { root.ui_stutter_resamp_sync = i; root.stutter_resamp_sync = i; root.stutter_resamp_sync_changed(root.stutter_resamp_sync); } }
-                                    LxKnob { label: "RESAMP T"; value <=> root.stutter_resamp_tempo; minimum: 0; maximum: 11; step: 1; default-value: 6; small: true; changed(v) => { root.stutter_resamp_tempo_changed(v); } }
-                                    LxKnob { label: "SOFT"; value <=> root.stutter_soft; minimum: 0; maximum: 1; default-value: 0.2; small: true; changed(v) => { root.stutter_soft_changed(v); } }
+                                    spacing: 4px;
+                                    LxKnob {
+                                        label: "STEPS"; value <=> root.step_num; minimum: 1; maximum: 32; step: 1;
+                                        default-value: 8; small: true;
+                                        changed(v) => { root.step_num_changed(v); }
+                                    }
+                                    LxKnob {
+                                        label: "RATE"; value <=> root.step_rate; minimum: 0.01; maximum: 20;
+                                        default-value: 4; small: true;
+                                        changed(v) => { root.step_rate_changed(v); }
+                                    }
+                                    LxCycleBtn {
+                                        choices: ["0", "1", "2", "3"];
+                                        index <=> root.ui_step_sync;
+                                        btn-width: 44px;
+                                        changed(i) => {
+                                            root.ui_step_sync = i;
+                                            root.step_sync = i;
+                                            root.step_sync_changed(root.step_sync);
+                                        }
+                                    }
+                                    LxKnob {
+                                        label: "TEMPO"; value <=> root.step_tempo; minimum: 0; maximum: 11; step: 1;
+                                        default-value: 7; small: true;
+                                        changed(v) => { root.step_tempo_changed(v); }
+                                    }
+                                    LxCycleBtn {
+                                        choices: ["OFF", "ON", "GATE"];
+                                        index <=> root.ui_step_retrigger;
+                                        btn-width: 52px;
+                                        changed(i) => {
+                                            root.ui_step_retrigger = i;
+                                            root.step_retrigger = i;
+                                            root.step_retrigger_changed(root.step_retrigger);
+                                        }
+                                    }
+                                    LxKnob {
+                                        label: "SLIDE"; value <=> root.step_smooth; minimum: 0; maximum: 0.5;
+                                        default-value: 0; small: true;
+                                        changed(v) => { root.step_smooth_changed(v); }
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                // ROW2: Rhythm | MOD tabs
-                HorizontalLayout {
-                    spacing: Lx.gap-sm;
+                // ROW2 MOD — full canvas width under equal cols; keep short (matrix rebuild later)
+                VerticalLayout {
+                    spacing: 4px;
+                    vertical-stretch: 0;
+                    LxTabs {
+                        pages: ["ENV", "LFO", "MATRIX", "KB MODS"];
+                        index <=> root.mod_tab;
+                    }
 
-                    // Rhythm pack
-                    VerticalLayout {
+                    // ENV — 3 equal panels, compact ADSR
+                    if root.mod_tab == 0: HorizontalLayout {
                         spacing: Lx.gap-sm;
+                        vertical-stretch: 0;
                         LxPanel {
+                            horizontal-stretch: 1;
                             VerticalLayout {
-                                Text { text: "ARP"; color: Lx.amber-hot; }
+                                padding: 4px;
+                                spacing: 2px;
+                                Text { text: "AMP ENV"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; }
+                                AdsrDisplay {
+                                    title: "";
+                                    a: root.amp_a; d: root.amp_d; s: root.amp_s; r: root.amp_r;
+                                    width: 100%;
+                                    height: 44px;
+                                }
                                 HorizontalLayout {
-                                    LxToggleBtn { label: "ON"; active <=> root.ui_arp_on; toggled(on) => { root.ui_arp_on = on; root.arp_on = on ? 1.0 : 0.0; root.arp_on_changed(root.arp_on); } }
-                                    LxKnob { label: "FREQ"; value <=> root.arp_freq; minimum: -1; maximum: 4; default-value: 2; small: true; changed(v) => { root.arp_freq_changed(v); } }
-                                    LxCycleBtn { choices: ["0", "1", "2", "3"]; index <=> root.ui_arp_sync; btn-width: 44px; changed(i) => { root.ui_arp_sync = i; root.arp_sync = i; root.arp_sync_changed(root.arp_sync); } }
-                                    LxKnob { label: "TEMPO"; value <=> root.arp_tempo; minimum: 0; maximum: 11; step: 1; default-value: 9; small: true; changed(v) => { root.arp_tempo_changed(v); } }
-                                    LxKnob { label: "GATE"; value <=> root.arp_gate; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.arp_gate_changed(v); } }
-                                    LxKnob { label: "OCT"; value <=> root.arp_octaves; minimum: 1; maximum: 4; step: 1; default-value: 1; small: true; changed(v) => { root.arp_octaves_changed(v); } }
-                                    LxCycleBtn { choices: ["UP", "DOWN", "UPDN", "ORD", "RAND"]; index <=> root.ui_arp_pattern; btn-width: 52px; changed(i) => { root.ui_arp_pattern = i; root.arp_pattern = i; root.arp_pattern_changed(root.arp_pattern); } }
+                                    spacing: 2px;
+                                    LxKnob { label: "A"; value <=> root.amp_a; minimum: 0; maximum: 4; default-value: 0.109545; small: true; changed(v) => { root.amp_a_changed(v); } }
+                                    LxKnob { label: "D"; value <=> root.amp_d; minimum: 0; maximum: 4; default-value: 1.5; small: true; changed(v) => { root.amp_d_changed(v); } }
+                                    LxKnob { label: "S"; value <=> root.amp_s; minimum: 0; maximum: 1; default-value: 1; small: true; changed(v) => { root.amp_s_changed(v); } }
+                                    LxKnob { label: "R"; value <=> root.amp_r; minimum: 0; maximum: 4; default-value: 0.3; small: true; changed(v) => { root.amp_r_changed(v); } }
                                 }
                             }
                         }
                         LxPanel {
+                            horizontal-stretch: 1;
                             VerticalLayout {
-                                Text { text: "STEP TRANSPORT"; color: Lx.amber-hot; }
+                                padding: 4px;
+                                spacing: 2px;
+                                Text { text: "FIL ENV"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; }
+                                AdsrDisplay {
+                                    title: "";
+                                    a: root.fil_a; d: root.fil_d; s: root.fil_s; r: root.fil_r;
+                                    width: 100%;
+                                    height: 44px;
+                                }
                                 HorizontalLayout {
-                                    LxKnob { label: "NUM"; value <=> root.step_num; minimum: 1; maximum: 32; step: 1; default-value: 8; small: true; changed(v) => { root.step_num_changed(v); } }
-                                    LxKnob { label: "RATE"; value <=> root.step_rate; minimum: 0.01; maximum: 20; default-value: 4; small: true; changed(v) => { root.step_rate_changed(v); } }
-                                    LxCycleBtn { choices: ["0", "1", "2", "3"]; index <=> root.ui_step_sync; btn-width: 44px; changed(i) => { root.ui_step_sync = i; root.step_sync = i; root.step_sync_changed(root.step_sync); } }
-                                    LxKnob { label: "TEMPO"; value <=> root.step_tempo; minimum: 0; maximum: 11; step: 1; default-value: 7; small: true; changed(v) => { root.step_tempo_changed(v); } }
-                                    LxCycleBtn { choices: ["OFF", "ON", "GATE"]; index <=> root.ui_step_retrigger; btn-width: 52px; changed(i) => { root.ui_step_retrigger = i; root.step_retrigger = i; root.step_retrigger_changed(root.step_retrigger); } }
-                                    LxKnob { label: "SMOOTH"; value <=> root.step_smooth; minimum: 0; maximum: 0.5; default-value: 0; small: true; changed(v) => { root.step_smooth_changed(v); } }
+                                    spacing: 2px;
+                                    LxKnob { label: "A"; value <=> root.fil_a; minimum: 0; maximum: 4; default-value: 0; small: true; changed(v) => { root.fil_a_changed(v); } }
+                                    LxKnob { label: "D"; value <=> root.fil_d; minimum: 0; maximum: 4; default-value: 1.5; small: true; changed(v) => { root.fil_d_changed(v); } }
+                                    LxKnob { label: "S"; value <=> root.fil_s; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.fil_s_changed(v); } }
+                                    LxKnob { label: "R"; value <=> root.fil_r; minimum: 0; maximum: 4; default-value: 1.5; small: true; changed(v) => { root.fil_r_changed(v); } }
+                                    LxKnob { label: "DEP"; value <=> root.fil_env_depth; minimum: -128; maximum: 128; default-value: 0; small: true; changed(v) => { root.fil_env_depth_changed(v); } }
                                 }
                             }
                         }
                         LxPanel {
+                            horizontal-stretch: 1;
                             VerticalLayout {
-                                Text { text: "STEP VALUES"; color: Lx.amber-hot; }
-                                HorizontalLayout {
-                                    LxKnob { label: "01"; value <=> root.step_01; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_01_changed(v); } }
-                                    LxKnob { label: "02"; value <=> root.step_02; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_02_changed(v); } }
-                                    LxKnob { label: "03"; value <=> root.step_03; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_03_changed(v); } }
-                                    LxKnob { label: "04"; value <=> root.step_04; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_04_changed(v); } }
-                                    LxKnob { label: "05"; value <=> root.step_05; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_05_changed(v); } }
-                                    LxKnob { label: "06"; value <=> root.step_06; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_06_changed(v); } }
-                                    LxKnob { label: "07"; value <=> root.step_07; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_07_changed(v); } }
-                                    LxKnob { label: "08"; value <=> root.step_08; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_08_changed(v); } }
+                                padding: 4px;
+                                spacing: 2px;
+                                Text { text: "MOD ENV"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; }
+                                AdsrDisplay {
+                                    title: "";
+                                    a: root.mod_a; d: root.mod_d; s: root.mod_s; r: root.mod_r;
+                                    width: 100%;
+                                    height: 44px;
                                 }
                                 HorizontalLayout {
-                                    LxKnob { label: "09"; value <=> root.step_09; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_09_changed(v); } }
-                                    LxKnob { label: "10"; value <=> root.step_10; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_10_changed(v); } }
-                                    LxKnob { label: "11"; value <=> root.step_11; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_11_changed(v); } }
-                                    LxKnob { label: "12"; value <=> root.step_12; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_12_changed(v); } }
-                                    LxKnob { label: "13"; value <=> root.step_13; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_13_changed(v); } }
-                                    LxKnob { label: "14"; value <=> root.step_14; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_14_changed(v); } }
-                                    LxKnob { label: "15"; value <=> root.step_15; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_15_changed(v); } }
-                                    LxKnob { label: "16"; value <=> root.step_16; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_16_changed(v); } }
-                                }
-                                HorizontalLayout {
-                                    LxKnob { label: "17"; value <=> root.step_17; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_17_changed(v); } }
-                                    LxKnob { label: "18"; value <=> root.step_18; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_18_changed(v); } }
-                                    LxKnob { label: "19"; value <=> root.step_19; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_19_changed(v); } }
-                                    LxKnob { label: "20"; value <=> root.step_20; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_20_changed(v); } }
-                                    LxKnob { label: "21"; value <=> root.step_21; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_21_changed(v); } }
-                                    LxKnob { label: "22"; value <=> root.step_22; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_22_changed(v); } }
-                                    LxKnob { label: "23"; value <=> root.step_23; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_23_changed(v); } }
-                                    LxKnob { label: "24"; value <=> root.step_24; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_24_changed(v); } }
-                                }
-                                HorizontalLayout {
-                                    LxKnob { label: "25"; value <=> root.step_25; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_25_changed(v); } }
-                                    LxKnob { label: "26"; value <=> root.step_26; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_26_changed(v); } }
-                                    LxKnob { label: "27"; value <=> root.step_27; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_27_changed(v); } }
-                                    LxKnob { label: "28"; value <=> root.step_28; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_28_changed(v); } }
-                                    LxKnob { label: "29"; value <=> root.step_29; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_29_changed(v); } }
-                                    LxKnob { label: "30"; value <=> root.step_30; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_30_changed(v); } }
-                                    LxKnob { label: "31"; value <=> root.step_31; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_31_changed(v); } }
-                                    LxKnob { label: "32"; value <=> root.step_32; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.step_32_changed(v); } }
+                                    spacing: 2px;
+                                    LxKnob { label: "A"; value <=> root.mod_a; minimum: 0; maximum: 4; default-value: 0; small: true; changed(v) => { root.mod_a_changed(v); } }
+                                    LxKnob { label: "D"; value <=> root.mod_d; minimum: 0; maximum: 4; default-value: 1.5; small: true; changed(v) => { root.mod_d_changed(v); } }
+                                    LxKnob { label: "S"; value <=> root.mod_s; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.mod_s_changed(v); } }
+                                    LxKnob { label: "R"; value <=> root.mod_r; minimum: 0; maximum: 4; default-value: 1.5; small: true; changed(v) => { root.mod_r_changed(v); } }
                                 }
                             }
                         }
                     }
 
-                    // MOD tabs
-                    VerticalLayout {
+                    // LFO — one short row of 4 strips (full width)
+                    if root.mod_tab == 1: HorizontalLayout {
                         spacing: Lx.gap-sm;
-                        LxTabs {
-                            pages: ["ENV", "MATRIX", "KB MODS"];
-                            index <=> root.mod_tab;
+                        vertical-stretch: 0;
+                        LxPanel {
+                            horizontal-stretch: 1;
+                            VerticalLayout {
+                                padding: 4px;
+                                spacing: 2px;
+                                Text { text: "POLY LFO"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; }
+                                HorizontalLayout {
+                                    spacing: 2px;
+                                    LxKnob { label: "AMP"; value <=> root.poly_lfo_amp; minimum: -1; maximum: 1; default-value: 1; small: true; changed(v) => { root.poly_lfo_amp_changed(v); } }
+                                    LxKnob { label: "FREQ"; value <=> root.poly_lfo_freq; minimum: 0.01; maximum: 20; default-value: 1; small: true; changed(v) => { root.poly_lfo_freq_changed(v); } }
+                                    LxKnob { label: "WAVE"; value <=> root.poly_lfo_wave; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.poly_lfo_wave_changed(v); } }
+                                    LxCycleBtn {
+                                        choices: ["0", "1", "2", "3"];
+                                        index <=> root.ui_poly_lfo_sync;
+                                        btn-width: 36px;
+                                        changed(i) => {
+                                            root.ui_poly_lfo_sync = i;
+                                            root.poly_lfo_sync = i;
+                                            root.poly_lfo_sync_changed(root.poly_lfo_sync);
+                                        }
+                                    }
+                                    LxKnob { label: "TMP"; value <=> root.poly_lfo_tempo; minimum: 0; maximum: 11; step: 1; default-value: 7; small: true; changed(v) => { root.poly_lfo_tempo_changed(v); } }
+                                }
+                            }
                         }
-                        if root.mod_tab == 0: VerticalLayout {
+                        LxPanel {
+                            horizontal-stretch: 1;
+                            VerticalLayout {
+                                padding: 4px;
+                                spacing: 2px;
+                                Text { text: "MONO 1"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; }
+                                HorizontalLayout {
+                                    spacing: 2px;
+                                    LxKnob { label: "AMP"; value <=> root.mono_lfo1_amp; minimum: -1; maximum: 1; default-value: 1; small: true; changed(v) => { root.mono_lfo1_amp_changed(v); } }
+                                    LxKnob { label: "FREQ"; value <=> root.mono_lfo1_freq; minimum: 0.01; maximum: 20; default-value: 1; small: true; changed(v) => { root.mono_lfo1_freq_changed(v); } }
+                                    LxKnob { label: "WAVE"; value <=> root.mono_lfo1_wave; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.mono_lfo1_wave_changed(v); } }
+                                    LxCycleBtn {
+                                        choices: ["0", "1", "2", "3"];
+                                        index <=> root.ui_mono_lfo1_sync;
+                                        btn-width: 36px;
+                                        changed(i) => {
+                                            root.ui_mono_lfo1_sync = i;
+                                            root.mono_lfo1_sync = i;
+                                            root.mono_lfo1_sync_changed(root.mono_lfo1_sync);
+                                        }
+                                    }
+                                    LxKnob { label: "TMP"; value <=> root.mono_lfo1_tempo; minimum: 0; maximum: 11; step: 1; default-value: 6; small: true; changed(v) => { root.mono_lfo1_tempo_changed(v); } }
+                                    LxCycleBtn {
+                                        choices: ["OFF", "ON", "GATE"];
+                                        index <=> root.ui_mono_lfo1_retrigger;
+                                        btn-width: 44px;
+                                        changed(i) => {
+                                            root.ui_mono_lfo1_retrigger = i;
+                                            root.mono_lfo1_retrigger = i;
+                                            root.mono_lfo1_retrigger_changed(root.mono_lfo1_retrigger);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        LxPanel {
+                            horizontal-stretch: 1;
+                            VerticalLayout {
+                                padding: 4px;
+                                spacing: 2px;
+                                Text { text: "MONO 2"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; }
+                                HorizontalLayout {
+                                    spacing: 2px;
+                                    LxKnob { label: "AMP"; value <=> root.mono_lfo2_amp; minimum: -1; maximum: 1; default-value: 1; small: true; changed(v) => { root.mono_lfo2_amp_changed(v); } }
+                                    LxKnob { label: "FREQ"; value <=> root.mono_lfo2_freq; minimum: 0.01; maximum: 20; default-value: 1; small: true; changed(v) => { root.mono_lfo2_freq_changed(v); } }
+                                    LxKnob { label: "WAVE"; value <=> root.mono_lfo2_wave; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.mono_lfo2_wave_changed(v); } }
+                                    LxCycleBtn {
+                                        choices: ["0", "1", "2", "3"];
+                                        index <=> root.ui_mono_lfo2_sync;
+                                        btn-width: 36px;
+                                        changed(i) => {
+                                            root.ui_mono_lfo2_sync = i;
+                                            root.mono_lfo2_sync = i;
+                                            root.mono_lfo2_sync_changed(root.mono_lfo2_sync);
+                                        }
+                                    }
+                                    LxKnob { label: "TMP"; value <=> root.mono_lfo2_tempo; minimum: 0; maximum: 11; step: 1; default-value: 7; small: true; changed(v) => { root.mono_lfo2_tempo_changed(v); } }
+                                    LxCycleBtn {
+                                        choices: ["OFF", "ON", "GATE"];
+                                        index <=> root.ui_mono_lfo2_retrigger;
+                                        btn-width: 44px;
+                                        changed(i) => {
+                                            root.ui_mono_lfo2_retrigger = i;
+                                            root.mono_lfo2_retrigger = i;
+                                            root.mono_lfo2_retrigger_changed(root.mono_lfo2_retrigger);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        LxPanel {
+                            horizontal-stretch: 1;
+                            VerticalLayout {
+                                padding: 4px;
+                                spacing: 2px;
+                                Text { text: "SMOOTH RND"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; }
+                                HorizontalLayout {
+                                    spacing: 2px;
+                                    LxKnob { label: "AMP"; value <=> root.smooth_rnd_amp; minimum: -1; maximum: 1; default-value: 1; small: true; changed(v) => { root.smooth_rnd_amp_changed(v); } }
+                                    LxKnob { label: "SMTH"; value <=> root.smooth_rnd_smooth; minimum: 0; maximum: 0.999; default-value: 0.9; small: true; changed(v) => { root.smooth_rnd_smooth_changed(v); } }
+                                }
+                            }
+                        }
+                    }
+
+                    // MATRIX — placeholder list (node-graph rebuild later); short scroll
+                    if root.mod_tab == 2: LxPanel {
+                        vertical-stretch: 0;
+                        VerticalLayout {
+                            padding: 4px;
+                            spacing: 2px;
+                            Text { text: "MATRIX (list temp — graph later)"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; }
+                            ScrollView {
+                                height: 140px;
+                                VerticalLayout {
+                                    spacing: 2px;
+                                    HorizontalLayout {
+                                        Text { text: "01"; color: Lx.amber-hot; vertical-alignment: center; }
+                                        LxKnob { label: "SRC"; value <=> root.route_01_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_01_src_changed(v); } }
+                                        LxKnob { label: "DST"; value <=> root.route_01_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_01_dst_changed(v); } }
+                                        LxKnob { label: "AMT"; value <=> root.route_01_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_01_amt_changed(v); } }
+                                    }
+                                    HorizontalLayout {
+                                        Text { text: "02"; color: Lx.amber-hot; vertical-alignment: center; }
+                                        LxKnob { label: "SRC"; value <=> root.route_02_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_02_src_changed(v); } }
+                                        LxKnob { label: "DST"; value <=> root.route_02_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_02_dst_changed(v); } }
+                                        LxKnob { label: "AMT"; value <=> root.route_02_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_02_amt_changed(v); } }
+                                    }
+                                    HorizontalLayout {
+                                        Text { text: "03"; color: Lx.amber-hot; vertical-alignment: center; }
+                                        LxKnob { label: "SRC"; value <=> root.route_03_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_03_src_changed(v); } }
+                                        LxKnob { label: "DST"; value <=> root.route_03_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_03_dst_changed(v); } }
+                                        LxKnob { label: "AMT"; value <=> root.route_03_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_03_amt_changed(v); } }
+                                    }
+                                    HorizontalLayout {
+                                        Text { text: "04"; color: Lx.amber-hot; vertical-alignment: center; }
+                                        LxKnob { label: "SRC"; value <=> root.route_04_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_04_src_changed(v); } }
+                                        LxKnob { label: "DST"; value <=> root.route_04_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_04_dst_changed(v); } }
+                                        LxKnob { label: "AMT"; value <=> root.route_04_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_04_amt_changed(v); } }
+                                    }
+                                    HorizontalLayout {
+                                        Text { text: "05"; color: Lx.amber-hot; vertical-alignment: center; }
+                                        LxKnob { label: "SRC"; value <=> root.route_05_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_05_src_changed(v); } }
+                                        LxKnob { label: "DST"; value <=> root.route_05_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_05_dst_changed(v); } }
+                                        LxKnob { label: "AMT"; value <=> root.route_05_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_05_amt_changed(v); } }
+                                    }
+                                    HorizontalLayout {
+                                        Text { text: "06"; color: Lx.amber-hot; vertical-alignment: center; }
+                                        LxKnob { label: "SRC"; value <=> root.route_06_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_06_src_changed(v); } }
+                                        LxKnob { label: "DST"; value <=> root.route_06_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_06_dst_changed(v); } }
+                                        LxKnob { label: "AMT"; value <=> root.route_06_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_06_amt_changed(v); } }
+                                    }
+                                    HorizontalLayout {
+                                        Text { text: "07"; color: Lx.amber-hot; vertical-alignment: center; }
+                                        LxKnob { label: "SRC"; value <=> root.route_07_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_07_src_changed(v); } }
+                                        LxKnob { label: "DST"; value <=> root.route_07_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_07_dst_changed(v); } }
+                                        LxKnob { label: "AMT"; value <=> root.route_07_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_07_amt_changed(v); } }
+                                    }
+                                    HorizontalLayout {
+                                        Text { text: "08"; color: Lx.amber-hot; vertical-alignment: center; }
+                                        LxKnob { label: "SRC"; value <=> root.route_08_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_08_src_changed(v); } }
+                                        LxKnob { label: "DST"; value <=> root.route_08_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_08_dst_changed(v); } }
+                                        LxKnob { label: "AMT"; value <=> root.route_08_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_08_amt_changed(v); } }
+                                    }
+                                    HorizontalLayout {
+                                        Text { text: "09"; color: Lx.amber-hot; vertical-alignment: center; }
+                                        LxKnob { label: "SRC"; value <=> root.route_09_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_09_src_changed(v); } }
+                                        LxKnob { label: "DST"; value <=> root.route_09_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_09_dst_changed(v); } }
+                                        LxKnob { label: "AMT"; value <=> root.route_09_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_09_amt_changed(v); } }
+                                    }
+                                    HorizontalLayout {
+                                        Text { text: "10"; color: Lx.amber-hot; vertical-alignment: center; }
+                                        LxKnob { label: "SRC"; value <=> root.route_10_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_10_src_changed(v); } }
+                                        LxKnob { label: "DST"; value <=> root.route_10_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_10_dst_changed(v); } }
+                                        LxKnob { label: "AMT"; value <=> root.route_10_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_10_amt_changed(v); } }
+                                    }
+                                    HorizontalLayout {
+                                        Text { text: "11"; color: Lx.amber-hot; vertical-alignment: center; }
+                                        LxKnob { label: "SRC"; value <=> root.route_11_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_11_src_changed(v); } }
+                                        LxKnob { label: "DST"; value <=> root.route_11_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_11_dst_changed(v); } }
+                                        LxKnob { label: "AMT"; value <=> root.route_11_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_11_amt_changed(v); } }
+                                    }
+                                    HorizontalLayout {
+                                        Text { text: "12"; color: Lx.amber-hot; vertical-alignment: center; }
+                                        LxKnob { label: "SRC"; value <=> root.route_12_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_12_src_changed(v); } }
+                                        LxKnob { label: "DST"; value <=> root.route_12_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_12_dst_changed(v); } }
+                                        LxKnob { label: "AMT"; value <=> root.route_12_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_12_amt_changed(v); } }
+                                    }
+                                    HorizontalLayout {
+                                        Text { text: "13"; color: Lx.amber-hot; vertical-alignment: center; }
+                                        LxKnob { label: "SRC"; value <=> root.route_13_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_13_src_changed(v); } }
+                                        LxKnob { label: "DST"; value <=> root.route_13_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_13_dst_changed(v); } }
+                                        LxKnob { label: "AMT"; value <=> root.route_13_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_13_amt_changed(v); } }
+                                    }
+                                    HorizontalLayout {
+                                        Text { text: "14"; color: Lx.amber-hot; vertical-alignment: center; }
+                                        LxKnob { label: "SRC"; value <=> root.route_14_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_14_src_changed(v); } }
+                                        LxKnob { label: "DST"; value <=> root.route_14_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_14_dst_changed(v); } }
+                                        LxKnob { label: "AMT"; value <=> root.route_14_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_14_amt_changed(v); } }
+                                    }
+                                    HorizontalLayout {
+                                        Text { text: "15"; color: Lx.amber-hot; vertical-alignment: center; }
+                                        LxKnob { label: "SRC"; value <=> root.route_15_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_15_src_changed(v); } }
+                                        LxKnob { label: "DST"; value <=> root.route_15_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_15_dst_changed(v); } }
+                                        LxKnob { label: "AMT"; value <=> root.route_15_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_15_amt_changed(v); } }
+                                    }
+                                    HorizontalLayout {
+                                        Text { text: "16"; color: Lx.amber-hot; vertical-alignment: center; }
+                                        LxKnob { label: "SRC"; value <=> root.route_16_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_16_src_changed(v); } }
+                                        LxKnob { label: "DST"; value <=> root.route_16_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_16_dst_changed(v); } }
+                                        LxKnob { label: "AMT"; value <=> root.route_16_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_16_amt_changed(v); } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // KB MODS placeholder
+                    if root.mod_tab == 3: LxPanel {
+                        VerticalLayout {
+                            padding: Lx.pad-sm;
                             spacing: Lx.gap-sm;
-                            LxPanel {
-                                VerticalLayout {
-                                    Text { text: "AMP ADSR"; color: Lx.amber-hot; }
-                                    AdsrDisplay { title: "AMP"; a: root.amp_a; d: root.amp_d; s: root.amp_s; r: root.amp_r; }
-                                    HorizontalLayout {
-                                        LxKnob { label: "ATTACK"; value <=> root.amp_a; minimum: 0; maximum: 4; default-value: 0.109545; small: true; changed(v) => { root.amp_a_changed(v); } }
-                                        LxKnob { label: "DECAY"; value <=> root.amp_d; minimum: 0; maximum: 4; default-value: 1.5; small: true; changed(v) => { root.amp_d_changed(v); } }
-                                        LxKnob { label: "SUSTAIN"; value <=> root.amp_s; minimum: 0; maximum: 1; default-value: 1; small: true; changed(v) => { root.amp_s_changed(v); } }
-                                        LxKnob { label: "RELEASE"; value <=> root.amp_r; minimum: 0; maximum: 4; default-value: 0.3; small: true; changed(v) => { root.amp_r_changed(v); } }
-                                    }
-                                }
-                            }
-                            LxPanel {
-                                VerticalLayout {
-                                    Text { text: "FILTER ADSR"; color: Lx.amber-hot; }
-                                    AdsrDisplay { title: "FIL"; a: root.fil_a; d: root.fil_d; s: root.fil_s; r: root.fil_r; }
-                                    HorizontalLayout {
-                                        LxKnob { label: "ATTACK"; value <=> root.fil_a; minimum: 0; maximum: 4; default-value: 0; small: true; changed(v) => { root.fil_a_changed(v); } }
-                                        LxKnob { label: "DECAY"; value <=> root.fil_d; minimum: 0; maximum: 4; default-value: 1.5; small: true; changed(v) => { root.fil_d_changed(v); } }
-                                        LxKnob { label: "SUSTAIN"; value <=> root.fil_s; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.fil_s_changed(v); } }
-                                        LxKnob { label: "RELEASE"; value <=> root.fil_r; minimum: 0; maximum: 4; default-value: 1.5; small: true; changed(v) => { root.fil_r_changed(v); } }
-                                        LxKnob { label: "FIL ENV"; value <=> root.fil_env_depth; minimum: -128; maximum: 128; default-value: 0; small: true; changed(v) => { root.fil_env_depth_changed(v); } }
-                                    }
-                                }
-                            }
-                            LxPanel {
-                                VerticalLayout {
-                                    Text { text: "MOD ENV"; color: Lx.amber-hot; }
-                                    AdsrDisplay { title: "MOD"; a: root.mod_a; d: root.mod_d; s: root.mod_s; r: root.mod_r; }
-                                    HorizontalLayout {
-                                        LxKnob { label: "ATTACK"; value <=> root.mod_a; minimum: 0; maximum: 4; default-value: 0; small: true; changed(v) => { root.mod_a_changed(v); } }
-                                        LxKnob { label: "DECAY"; value <=> root.mod_d; minimum: 0; maximum: 4; default-value: 1.5; small: true; changed(v) => { root.mod_d_changed(v); } }
-                                        LxKnob { label: "SUSTAIN"; value <=> root.mod_s; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.mod_s_changed(v); } }
-                                        LxKnob { label: "RELEASE"; value <=> root.mod_r; minimum: 0; maximum: 4; default-value: 1.5; small: true; changed(v) => { root.mod_r_changed(v); } }
-                                    }
-                                }
-                            }
-                        }
-                        if root.mod_tab == 1: LxPanel {
-                            VerticalLayout {
-                                Text { text: "MATRIX"; color: Lx.amber-hot; }
-                                ScrollView {
-                                    height: 320px;
-                                    VerticalLayout {
-                                        HorizontalLayout {
-                                            Text { text: "01"; color: Lx.amber-hot; vertical-alignment: center; }
-                                            LxKnob { label: "SRC"; value <=> root.route_01_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_01_src_changed(v); } }
-                                            LxKnob { label: "DST"; value <=> root.route_01_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_01_dst_changed(v); } }
-                                            LxKnob { label: "AMT"; value <=> root.route_01_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_01_amt_changed(v); } }
-                                        }
-                                        HorizontalLayout {
-                                            Text { text: "02"; color: Lx.amber-hot; vertical-alignment: center; }
-                                            LxKnob { label: "SRC"; value <=> root.route_02_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_02_src_changed(v); } }
-                                            LxKnob { label: "DST"; value <=> root.route_02_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_02_dst_changed(v); } }
-                                            LxKnob { label: "AMT"; value <=> root.route_02_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_02_amt_changed(v); } }
-                                        }
-                                        HorizontalLayout {
-                                            Text { text: "03"; color: Lx.amber-hot; vertical-alignment: center; }
-                                            LxKnob { label: "SRC"; value <=> root.route_03_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_03_src_changed(v); } }
-                                            LxKnob { label: "DST"; value <=> root.route_03_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_03_dst_changed(v); } }
-                                            LxKnob { label: "AMT"; value <=> root.route_03_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_03_amt_changed(v); } }
-                                        }
-                                        HorizontalLayout {
-                                            Text { text: "04"; color: Lx.amber-hot; vertical-alignment: center; }
-                                            LxKnob { label: "SRC"; value <=> root.route_04_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_04_src_changed(v); } }
-                                            LxKnob { label: "DST"; value <=> root.route_04_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_04_dst_changed(v); } }
-                                            LxKnob { label: "AMT"; value <=> root.route_04_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_04_amt_changed(v); } }
-                                        }
-                                        HorizontalLayout {
-                                            Text { text: "05"; color: Lx.amber-hot; vertical-alignment: center; }
-                                            LxKnob { label: "SRC"; value <=> root.route_05_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_05_src_changed(v); } }
-                                            LxKnob { label: "DST"; value <=> root.route_05_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_05_dst_changed(v); } }
-                                            LxKnob { label: "AMT"; value <=> root.route_05_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_05_amt_changed(v); } }
-                                        }
-                                        HorizontalLayout {
-                                            Text { text: "06"; color: Lx.amber-hot; vertical-alignment: center; }
-                                            LxKnob { label: "SRC"; value <=> root.route_06_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_06_src_changed(v); } }
-                                            LxKnob { label: "DST"; value <=> root.route_06_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_06_dst_changed(v); } }
-                                            LxKnob { label: "AMT"; value <=> root.route_06_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_06_amt_changed(v); } }
-                                        }
-                                        HorizontalLayout {
-                                            Text { text: "07"; color: Lx.amber-hot; vertical-alignment: center; }
-                                            LxKnob { label: "SRC"; value <=> root.route_07_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_07_src_changed(v); } }
-                                            LxKnob { label: "DST"; value <=> root.route_07_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_07_dst_changed(v); } }
-                                            LxKnob { label: "AMT"; value <=> root.route_07_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_07_amt_changed(v); } }
-                                        }
-                                        HorizontalLayout {
-                                            Text { text: "08"; color: Lx.amber-hot; vertical-alignment: center; }
-                                            LxKnob { label: "SRC"; value <=> root.route_08_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_08_src_changed(v); } }
-                                            LxKnob { label: "DST"; value <=> root.route_08_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_08_dst_changed(v); } }
-                                            LxKnob { label: "AMT"; value <=> root.route_08_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_08_amt_changed(v); } }
-                                        }
-                                        HorizontalLayout {
-                                            Text { text: "09"; color: Lx.amber-hot; vertical-alignment: center; }
-                                            LxKnob { label: "SRC"; value <=> root.route_09_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_09_src_changed(v); } }
-                                            LxKnob { label: "DST"; value <=> root.route_09_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_09_dst_changed(v); } }
-                                            LxKnob { label: "AMT"; value <=> root.route_09_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_09_amt_changed(v); } }
-                                        }
-                                        HorizontalLayout {
-                                            Text { text: "10"; color: Lx.amber-hot; vertical-alignment: center; }
-                                            LxKnob { label: "SRC"; value <=> root.route_10_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_10_src_changed(v); } }
-                                            LxKnob { label: "DST"; value <=> root.route_10_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_10_dst_changed(v); } }
-                                            LxKnob { label: "AMT"; value <=> root.route_10_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_10_amt_changed(v); } }
-                                        }
-                                        HorizontalLayout {
-                                            Text { text: "11"; color: Lx.amber-hot; vertical-alignment: center; }
-                                            LxKnob { label: "SRC"; value <=> root.route_11_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_11_src_changed(v); } }
-                                            LxKnob { label: "DST"; value <=> root.route_11_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_11_dst_changed(v); } }
-                                            LxKnob { label: "AMT"; value <=> root.route_11_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_11_amt_changed(v); } }
-                                        }
-                                        HorizontalLayout {
-                                            Text { text: "12"; color: Lx.amber-hot; vertical-alignment: center; }
-                                            LxKnob { label: "SRC"; value <=> root.route_12_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_12_src_changed(v); } }
-                                            LxKnob { label: "DST"; value <=> root.route_12_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_12_dst_changed(v); } }
-                                            LxKnob { label: "AMT"; value <=> root.route_12_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_12_amt_changed(v); } }
-                                        }
-                                        HorizontalLayout {
-                                            Text { text: "13"; color: Lx.amber-hot; vertical-alignment: center; }
-                                            LxKnob { label: "SRC"; value <=> root.route_13_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_13_src_changed(v); } }
-                                            LxKnob { label: "DST"; value <=> root.route_13_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_13_dst_changed(v); } }
-                                            LxKnob { label: "AMT"; value <=> root.route_13_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_13_amt_changed(v); } }
-                                        }
-                                        HorizontalLayout {
-                                            Text { text: "14"; color: Lx.amber-hot; vertical-alignment: center; }
-                                            LxKnob { label: "SRC"; value <=> root.route_14_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_14_src_changed(v); } }
-                                            LxKnob { label: "DST"; value <=> root.route_14_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_14_dst_changed(v); } }
-                                            LxKnob { label: "AMT"; value <=> root.route_14_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_14_amt_changed(v); } }
-                                        }
-                                        HorizontalLayout {
-                                            Text { text: "15"; color: Lx.amber-hot; vertical-alignment: center; }
-                                            LxKnob { label: "SRC"; value <=> root.route_15_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_15_src_changed(v); } }
-                                            LxKnob { label: "DST"; value <=> root.route_15_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_15_dst_changed(v); } }
-                                            LxKnob { label: "AMT"; value <=> root.route_15_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_15_amt_changed(v); } }
-                                        }
-                                        HorizontalLayout {
-                                            Text { text: "16"; color: Lx.amber-hot; vertical-alignment: center; }
-                                            LxKnob { label: "SRC"; value <=> root.route_16_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_16_src_changed(v); } }
-                                            LxKnob { label: "DST"; value <=> root.route_16_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_16_dst_changed(v); } }
-                                            LxKnob { label: "AMT"; value <=> root.route_16_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_16_amt_changed(v); } }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        if root.mod_tab == 2: LxPanel {
-                            VerticalLayout {
-                                Text {
-                                    text: "KB MODS — placeholder (velocity in footer)";
-                                    color: Lx.text-muted;
-                                }
+                            Text {
+                                text: "KB MODS — placeholder (velocity in footer)";
+                                color: Lx.text-muted;
                             }
                         }
                     }

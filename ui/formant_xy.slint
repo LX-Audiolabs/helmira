@@ -1,0 +1,119 @@
+// Helm formant: XY pad + bottom X bar + right Y bar.
+import { Lx } from "../crates/lx-ui-slint/ui/lx-theme.slint";
+import { FilterHBar, FilterVBar } from "filter_response.slint";
+
+component XyPad inherits Rectangle {
+    in-out property <float> x-val: 0.5;
+    in-out property <float> y-val: 0.5;
+    in property <bool> active: true;
+    callback x_changed(float);
+    callback y_changed(float);
+
+    background: Lx.stage;
+    border-radius: Lx.radius-sm;
+    border-width: 1px;
+    border-color: Lx.stage-rim;
+    clip: true;
+    opacity: root.active ? 1.0 : 0.45;
+    min-height: 72px;
+
+    Rectangle { x: parent.width * 0.25; width: 1px; height: 100%; background: Lx.grid; }
+    Rectangle { x: parent.width * 0.5; width: 1px; height: 100%; background: Lx.grid; }
+    Rectangle { x: parent.width * 0.75; width: 1px; height: 100%; background: Lx.grid; }
+    Rectangle { y: parent.height * 0.25; height: 1px; width: 100%; background: Lx.grid; }
+    Rectangle { y: parent.height * 0.5; height: 1px; width: 100%; background: Lx.grid; }
+    Rectangle { y: parent.height * 0.75; height: 1px; width: 100%; background: Lx.grid; }
+
+    Rectangle {
+        x: parent.width * clamp(root.x-val, 0, 1) - 0.5px;
+        width: 1px; height: 100%;
+        background: #ffffff33;
+    }
+    Rectangle {
+        y: parent.height * (1.0 - clamp(root.y-val, 0, 1)) - 0.5px;
+        height: 1px; width: 100%;
+        background: #ffffff33;
+    }
+    Rectangle {
+        x: parent.width * clamp(root.x-val, 0, 1) - 5px;
+        y: parent.height * (1.0 - clamp(root.y-val, 0, 1)) - 5px;
+        width: 10px; height: 10px;
+        border-radius: 5px;
+        background: Lx.spectrum;
+        border-width: 1px;
+        border-color: Lx.text;
+    }
+
+    Text { x: 4px; y: 2px; text: "A"; color: Lx.text-muted; font-size: 9px; }
+    Text {
+        x: parent.width - 14px; y: 2px;
+        text: "E"; color: Lx.text-muted; font-size: 9px;
+    }
+    Text {
+        x: 4px; y: parent.height - 14px;
+        text: "O"; color: Lx.text-muted; font-size: 9px;
+    }
+    Text {
+        x: parent.width - 12px; y: parent.height - 14px;
+        text: "I"; color: Lx.text-muted; font-size: 9px;
+    }
+
+    TouchArea {
+        clicked => {
+            root.x-val = clamp((self.mouse-x / 1px) / max(parent.width / 1px, 1), 0, 1);
+            root.y-val = 1.0 - clamp((self.mouse-y / 1px) / max(parent.height / 1px, 1), 0, 1);
+            root.x_changed(root.x-val);
+            root.y_changed(root.y-val);
+        }
+        moved => {
+            if !self.pressed { return; }
+            root.x-val = clamp((self.mouse-x / 1px) / max(parent.width / 1px, 1), 0, 1);
+            root.y-val = 1.0 - clamp((self.mouse-y / 1px) / max(parent.height / 1px, 1), 0, 1);
+            root.x_changed(root.x-val);
+            root.y_changed(root.y-val);
+        }
+    }
+}
+
+export component FormantXy inherits VerticalLayout {
+    in-out property <float> formant-x: 0.5;
+    in-out property <float> formant-y: 0.5;
+    in property <bool> active: true;
+    callback x_changed(float);
+    callback y_changed(float);
+
+    spacing: 2px;
+
+    HorizontalLayout {
+        spacing: 2px;
+        XyPad {
+            horizontal-stretch: 1;
+            vertical-stretch: 1;
+            min-height: 80px;
+            preferred-height: 100px;
+            x-val <=> root.formant-x;
+            y-val <=> root.formant-y;
+            active: root.active;
+            // pad already wrote via <=>; notify host only
+            x_changed(v) => { root.x_changed(v); }
+            y_changed(v) => { root.y_changed(v); }
+        }
+        FilterVBar {
+            // one-way display + write so we don't double two-way with pad
+            value: root.formant-y;
+            minimum: 0; maximum: 1; default-value: 0.5;
+            changed(v) => {
+                root.formant-y = v;
+                root.y_changed(v);
+            }
+        }
+    }
+    FilterHBar {
+        value: root.formant-x;
+        minimum: 0; maximum: 1; default-value: 0.5;
+        changed(v) => {
+            root.formant-x = v;
+            root.x_changed(v);
+        }
+    }
+}

@@ -284,16 +284,17 @@ checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
 name = "baseview"
-version = "0.3.4"
+version = "0.3.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cf732d87e8d8ac8c1960e6c360006e914467aae53e1c385c8c087e54a9f80292"
+checksum = "398beed857a4f7300a2b0c35d968768a5bfdb3264c12c166d478f9d728c6db5c"
 dependencies = [
  "block2 0.6.2",
  "bytemuck",
- "calloop 0.14.5",
+ "calloop 0.14.4",
  "dispatch2",
  "dpi",
  "keyboard-types 0.8.3",
+ "libloading",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-core-foundation",
@@ -469,13 +470,14 @@ dependencies = [
 
 [[package]]
 name = "calloop"
-version = "0.14.5"
+version = "0.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "43b32313e937c8721c9d17ee9bf60699a6402b4b7c2cb6ac1bee0ffcaa4b4e5e"
+checksum = "4dbf9978365bac10f54d1d4b04f7ce4427e51f71d61f2fe15e3fed5166474df7"
 dependencies = [
  "bitflags 2.13.2",
  "polling",
  "rustix 1.1.6",
+ "slab",
  "tracing",
 ]
 
@@ -485,7 +487,7 @@ version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "138efcf0940a02ebf0cc8d1eff41a1682a46b431630f4c52450d6265876021fa"
 dependencies = [
- "calloop 0.14.5",
+ "calloop 0.14.4",
  "rustix 1.1.6",
  "wayland-backend",
  "wayland-client",
@@ -1568,7 +1570,7 @@ version = "1.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0f519a8611a4982921e46e391015e5e40ceac5cc63813333ef91ada77df180d8"
 dependencies = [
- "calloop 0.14.5",
+ "calloop 0.14.4",
  "cfg_aliases",
  "drm 0.14.1",
  "i-slint-common",
@@ -2400,7 +2402,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "lx-aura"
-version = "0.14.3"
+version = "0.14.5"
 dependencies = [
  "lx-aura-clap",
  "lx-aura-core",
@@ -2412,7 +2414,7 @@ dependencies = [
 
 [[package]]
 name = "lx-aura-baseview"
-version = "0.14.3"
+version = "0.14.5"
 dependencies = [
  "baseview",
  "copypasta",
@@ -2425,14 +2427,14 @@ dependencies = [
 
 [[package]]
 name = "lx-aura-build"
-version = "0.14.3"
+version = "0.14.5"
 dependencies = [
  "slint-build",
 ]
 
 [[package]]
 name = "lx-aura-clap"
-version = "0.14.3"
+version = "0.14.5"
 dependencies = [
  "clap-sys",
  "lx-aura-core",
@@ -2441,7 +2443,7 @@ dependencies = [
 
 [[package]]
 name = "lx-aura-core"
-version = "0.14.3"
+version = "0.14.5"
 dependencies = [
  "lx-aura-midi",
  "lx-aura-params",
@@ -2449,7 +2451,7 @@ dependencies = [
 
 [[package]]
 name = "lx-aura-derive"
-version = "0.14.3"
+version = "0.14.5"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2458,7 +2460,7 @@ dependencies = [
 
 [[package]]
 name = "lx-aura-dsp"
-version = "0.14.3"
+version = "0.14.5"
 dependencies = [
  "atomic_float",
  "ebur128",
@@ -2474,7 +2476,7 @@ dependencies = [
 
 [[package]]
 name = "lx-aura-editor"
-version = "0.14.3"
+version = "0.14.5"
 dependencies = [
  "baseview",
  "i-slint-common",
@@ -2489,11 +2491,11 @@ dependencies = [
 
 [[package]]
 name = "lx-aura-midi"
-version = "0.14.3"
+version = "0.14.5"
 
 [[package]]
 name = "lx-aura-params"
-version = "0.14.3"
+version = "0.14.5"
 dependencies = [
  "bitflags 2.13.2",
 ]
@@ -3966,7 +3968,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0512da38f5e2b31201a93524adb8d3136276fa4fe4aafab4e1f727a82b534cc0"
 dependencies = [
  "bitflags 2.13.2",
- "calloop 0.14.5",
+ "calloop 0.14.4",
  "calloop-wayland-source",
  "cursor-icon",
  "libc",

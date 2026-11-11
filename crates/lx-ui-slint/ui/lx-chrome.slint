@@ -196,9 +196,10 @@ export component LxToggleBtn inherits Rectangle {
 
     callback toggled(bool);
 
-    height: root.small ? Lx.button-h-sm : Lx.button-h;
-    min-width: root.small ? 36px : 56px;
-    border-radius: Lx.radius-sm;
+    // small = micro badge (ON / H / -OCT): just tall/wide enough for label glyphs
+    height: root.small ? 14px : Lx.button-h;
+    min-width: root.small ? 20px : 56px;
+    border-radius: root.small ? 2px : Lx.radius-sm;
     border-width: 1px;
     border-color: root.active ? #ffffff33 : Lx.edge-dark;
     background: root.active
@@ -209,8 +210,8 @@ export component LxToggleBtn inherits Rectangle {
             ? @linear-gradient(180deg, #4a2020 0%, Lx.danger-bg 100%)
             : @linear-gradient(180deg, Lx.raise-hi 0%, Lx.control 50%, Lx.raise-lo 100%));
     drop-shadow-offset-x: 0px;
-    drop-shadow-offset-y: Lx.shadow-btn-y;
-    drop-shadow-blur: Lx.shadow-btn-blur;
+    drop-shadow-offset-y: root.small ? 0px : Lx.shadow-btn-y;
+    drop-shadow-blur: root.small ? 0px : Lx.shadow-btn-blur;
     drop-shadow-color: Lx.shadow-soft;
     opacity: root.enabled ? 1.0 : 0.4;
 
@@ -218,8 +219,8 @@ export component LxToggleBtn inherits Rectangle {
         width: 100%;
         height: 100%;
         text: root.label;
-        font-size: root.small ? Lx.font-xs : Lx.font-md;
-        font-weight: 600;
+        font-size: root.small ? 8px : Lx.font-md;
+        font-weight: 700;
         color: root.active
             ? Lx.text
             : (root.danger ? Lx.danger-text : Lx.text);
