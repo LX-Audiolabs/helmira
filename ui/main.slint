@@ -457,7 +457,7 @@ export component AppWindow inherits Window {
         // shortcut: outer scroll until cols densify, remove when row1+row2 fit
         ScrollView {
             width: 100%;
-            height: 100%;
+            vertical-stretch: 1;
             VerticalLayout {
                 spacing: Lx.gap-sm;
                 padding: Lx.pad-sm;
@@ -465,6 +465,7 @@ export component AppWindow inherits Window {
                 // ROW1: C1 OSC | C2 FILTER | C3 FX — fixed equal column width (no preferred-size stretch)
                 HorizontalLayout {
                     spacing: Lx.gap-sm;
+                    vertical-stretch: 0;
 
                     // ── C1 OSC / sources ──
                     VerticalLayout {
@@ -473,6 +474,8 @@ export component AppWindow inherits Window {
                         horizontal-stretch: 0;
 
                         LxPanel {
+                            vertical-stretch: 0;
+                            height: 172px;
                             VerticalLayout {
                                 padding: Lx.pad-sm;
                                 spacing: 4px;
@@ -482,48 +485,51 @@ export component AppWindow inherits Window {
                                 HorizontalLayout {
                                     spacing: Lx.gap-sm;
                                     WaveBar {
+                                        height: 12px;
                                         horizontal-stretch: 1;
                                         value <=> root.osc1_wave; minimum: 0; maximum: 10;
                                         changed(v) => { root.osc1_wave_changed(v); }
                                     }
-                                    Rectangle { width: 56px; background: transparent; } // MOD column align
+                                    Rectangle { width: 50px; background: transparent; } // MOD column align
                                     WaveBar {
+                                        height: 12px;
                                         horizontal-stretch: 1;
                                         value <=> root.osc2_wave; minimum: 0; maximum: 10;
                                         changed(v) => { root.osc2_wave_changed(v); }
                                     }
                                 }
 
-                                // Big viewers fill beside center MOD (Helm geometry)
+                                // Three wave viewers use the same footprint as SUB.
                                 HorizontalLayout {
                                     spacing: Lx.gap-sm;
-                                    alignment: stretch;
+                                    alignment: center;
                                     WaveDisplay {
-                                        horizontal-stretch: 1;
-                                        vertical-stretch: 1;
-                                        min-height: 120px;
-                                        preferred-height: 140px;
+                                        width: 158px;
+                                        height: 72px;
+                                        horizontal-stretch: 0;
+                                        vertical-stretch: 0;
                                         wave: root.osc1_wave;
                                         clicked => {
                                             root.osc1_wave = mod(round(root.osc1_wave) + 1, 11);
                                             root.osc1_wave_changed(root.osc1_wave);
                                         }
                                     }
-                                    VerticalLayout {
+                                    HorizontalLayout {
+                                        width: 50px;
                                         horizontal-stretch: 0;
-                                        vertical-stretch: 1;
                                         alignment: center;
                                         LxKnob {
+                                            horizontal-stretch: 0;
                                             label: "MOD"; value <=> root.cross_mod; minimum: 0; maximum: 0.5;
                                             default-value: 0; small: true;
                                             changed(v) => { root.cross_mod_changed(v); }
                                         }
                                     }
                                     WaveDisplay {
-                                        horizontal-stretch: 1;
-                                        vertical-stretch: 1;
-                                        min-height: 120px;
-                                        preferred-height: 140px;
+                                        width: 158px;
+                                        height: 72px;
+                                        horizontal-stretch: 0;
+                                        vertical-stretch: 0;
                                         wave: root.osc2_wave;
                                         clicked => {
                                             root.osc2_wave = mod(round(root.osc2_wave) + 1, 11);
@@ -550,20 +556,35 @@ export component AppWindow inherits Window {
                                             default-value: 0; small: true;
                                             changed(v) => { root.osc1_transpose_changed(v); }
                                         }
-                                        // Unison voices + H + detune stacked like Helm text rotaries
+                                        // Voices | detune over spread | harmonize.
                                         VerticalLayout {
-                                            spacing: 2px;
+                                            spacing: 1px;
                                             alignment: center;
                                             HorizontalLayout {
                                                 spacing: 2px;
                                                 alignment: center;
                                                 DragValue {
                                                     value <=> root.osc1_uni_voices; minimum: 1; maximum: 15; step: 1;
-                                                    default-value: 1; decimals: 0; field-width: 28px; field-height: 16px;
+                                                    default-value: 1; decimals: 0; field-width: 22px; field-height: 16px;
                                                     changed(v) => { root.osc1_uni_voices_changed(v); }
                                                 }
+                                                DragValue {
+                                                    value <=> root.osc1_uni_detune; minimum: 0; maximum: 100;
+                                                    default-value: 10; decimals: 2; field-width: 42px; field-height: 16px;
+                                                    changed(v) => { root.osc1_uni_detune_changed(v); }
+                                                }
+                                            }
+                                            HorizontalLayout {
+                                                spacing: 2px;
+                                                alignment: center;
+                                                DragValue {
+                                                    value <=> root.osc1_spread; minimum: 0; maximum: 1;
+                                                    default-value: 0; decimals: 2; field-width: 42px; field-height: 16px;
+                                                    changed(v) => { root.osc1_spread_changed(v); }
+                                                }
                                                 LxToggleBtn {
-                                                    label: "H"; small: true; active <=> root.ui_osc1_harm;
+                                                    label: "H"; small: true; width: 22px; height: 16px;
+                                                    active <=> root.ui_osc1_harm;
                                                     toggled(on) => {
                                                         root.ui_osc1_harm = on;
                                                         root.osc1_harm = on ? 1.0 : 0.0;
@@ -571,16 +592,7 @@ export component AppWindow inherits Window {
                                                     }
                                                 }
                                             }
-                                            DragValue {
-                                                label: "UNISON"; value <=> root.osc1_uni_detune; minimum: 0; maximum: 100;
-                                                default-value: 10; decimals: 1; field-width: 52px;
-                                                changed(v) => { root.osc1_uni_detune_changed(v); }
-                                            }
-                                        }
-                                        DragValue {
-                                            label: "SPREAD"; value <=> root.osc1_spread; minimum: 0; maximum: 1;
-                                            default-value: 0; decimals: 2; field-width: 44px;
-                                            changed(v) => { root.osc1_spread_changed(v); }
+                                            Text { text: "UNISON"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
                                         }
                                     }
                                     // OSC2 mirror inner → outer
@@ -588,24 +600,34 @@ export component AppWindow inherits Window {
                                         spacing: 6px;
                                         horizontal-stretch: 1;
                                         alignment: center;
-                                        DragValue {
-                                            label: "SPREAD"; value <=> root.osc2_spread; minimum: 0; maximum: 1;
-                                            default-value: 0; decimals: 2; field-width: 44px;
-                                            changed(v) => { root.osc2_spread_changed(v); }
-                                        }
                                         VerticalLayout {
-                                            spacing: 2px;
+                                            spacing: 1px;
                                             alignment: center;
                                             HorizontalLayout {
                                                 spacing: 2px;
                                                 alignment: center;
                                                 DragValue {
                                                     value <=> root.osc2_uni_voices; minimum: 1; maximum: 15; step: 1;
-                                                    default-value: 1; decimals: 0; field-width: 28px; field-height: 16px;
+                                                    default-value: 1; decimals: 0; field-width: 22px; field-height: 16px;
                                                     changed(v) => { root.osc2_uni_voices_changed(v); }
                                                 }
+                                                DragValue {
+                                                    value <=> root.osc2_uni_detune; minimum: 0; maximum: 100;
+                                                    default-value: 10; decimals: 2; field-width: 42px; field-height: 16px;
+                                                    changed(v) => { root.osc2_uni_detune_changed(v); }
+                                                }
+                                            }
+                                            HorizontalLayout {
+                                                spacing: 2px;
+                                                alignment: center;
+                                                DragValue {
+                                                    value <=> root.osc2_spread; minimum: 0; maximum: 1;
+                                                    default-value: 0; decimals: 2; field-width: 42px; field-height: 16px;
+                                                    changed(v) => { root.osc2_spread_changed(v); }
+                                                }
                                                 LxToggleBtn {
-                                                    label: "H"; small: true; active <=> root.ui_osc2_harm;
+                                                    label: "H"; small: true; width: 22px; height: 16px;
+                                                    active <=> root.ui_osc2_harm;
                                                     toggled(on) => {
                                                         root.ui_osc2_harm = on;
                                                         root.osc2_harm = on ? 1.0 : 0.0;
@@ -613,11 +635,7 @@ export component AppWindow inherits Window {
                                                     }
                                                 }
                                             }
-                                            DragValue {
-                                                label: "UNISON"; value <=> root.osc2_uni_detune; minimum: 0; maximum: 100;
-                                                default-value: 10; decimals: 1; field-width: 52px;
-                                                changed(v) => { root.osc2_uni_detune_changed(v); }
-                                            }
+                                            Text { text: "UNISON"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
                                         }
                                         LxKnob {
                                             label: "TRANS"; value <=> root.osc2_transpose; minimum: -48; maximum: 48;
@@ -637,8 +655,12 @@ export component AppWindow inherits Window {
                         // SUB | FEEDBACK
                         HorizontalLayout {
                             spacing: Lx.gap-sm;
+                            vertical-stretch: 0;
+                            height: 140px;
+                            width: 390px;
                             LxPanel {
-                                horizontal-stretch: 1;
+                                width: 232px;
+                                horizontal-stretch: 0;
                                 VerticalLayout {
                                     padding: Lx.pad-sm;
                                     spacing: 4px;
@@ -650,15 +672,16 @@ export component AppWindow inherits Window {
                                             spacing: 2px;
                                             horizontal-stretch: 1;
                                             WaveBar {
+                                                height: 12px;
                                                 value <=> root.sub_wave; minimum: 0; maximum: 10;
                                                 changed(v) => { root.sub_wave_changed(v); }
                                             }
                                             WaveDisplay {
-                                                horizontal-stretch: 1;
-                                                vertical-stretch: 1;
+                                                width: 158px;
+                                                height: 72px;
+                                                horizontal-stretch: 0;
+                                                vertical-stretch: 0;
                                                 wave: root.sub_wave;
-                                                min-height: 72px;
-                                                preferred-height: 88px;
                                                 clicked => {
                                                     root.sub_wave = mod(round(root.sub_wave) + 1, 11);
                                                     root.sub_wave_changed(root.sub_wave);
@@ -669,10 +692,18 @@ export component AppWindow inherits Window {
                                             spacing: 6px;
                                             horizontal-stretch: 0;
                                             alignment: center;
-                                            LxKnob {
-                                                label: "SHUFFLE"; value <=> root.sub_shuffle; minimum: 0; maximum: 1;
-                                                default-value: 0; small: true;
-                                                changed(v) => { root.sub_shuffle_changed(v); }
+                                            VerticalLayout {
+                                                spacing: 2px;
+                                                Text { text: "SHUFFLE"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                                HorizontalLayout {
+                                                    alignment: center;
+                                                    LxKnob {
+                                                        horizontal-stretch: 0;
+                                                        value <=> root.sub_shuffle; minimum: 0; maximum: 1;
+                                                        default-value: 0; small: true;
+                                                        changed(v) => { root.sub_shuffle_changed(v); }
+                                                    }
+                                                }
                                             }
                                             LxToggleBtn {
                                                 label: "-OCT";
@@ -688,13 +719,15 @@ export component AppWindow inherits Window {
                                 }
                             }
                             LxPanel {
-                                horizontal-stretch: 1;
+                                width: 152px;
+                                horizontal-stretch: 0;
                                 VerticalLayout {
                                     padding: Lx.pad-sm;
                                     spacing: Lx.gap-sm;
                                     Text { text: "FEEDBACK"; color: Lx.amber-hot; font-weight: 700; }
                                     HorizontalLayout {
                                         spacing: 4px;
+                                        alignment: center;
                                         LxKnob { label: "AMOUNT"; value <=> root.feedback_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_amt_changed(v); } }
                                         LxKnob { label: "TRANS"; value <=> root.feedback_transpose; minimum: -24; maximum: 24; default-value: 0; small: true; changed(v) => { root.feedback_transpose_changed(v); } }
                                         LxKnob { label: "TUNE"; value <=> root.feedback_tune; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_tune_changed(v); } }
@@ -705,6 +738,8 @@ export component AppWindow inherits Window {
 
                         // MIXER — vols only
                         LxPanel {
+                            vertical-stretch: 0;
+                            height: 90px;
                             VerticalLayout {
                                 padding: Lx.pad-sm;
                                 spacing: Lx.gap-sm;
@@ -728,6 +763,7 @@ export component AppWindow inherits Window {
 
                         // Helm-like: blend bar · style · graph+cutoff/res bars · side DRIVE/ENV/KEY
                         LxPanel {
+                            vertical-stretch: 0;
                             VerticalLayout {
                                 padding: Lx.pad-sm;
                                 spacing: 4px;
@@ -746,13 +782,31 @@ export component AppWindow inherits Window {
                                 // blend bar + 12/24/SH style (Helm filter_style short)
                                 HorizontalLayout {
                                     spacing: 4px;
-                                    Text { text: "LP"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
-                                    FilterHBar {
+                                    if root.ui_style != 2: Text { text: "LP"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
+                                    if root.ui_style != 2: FilterHBar {
+                                        height: 12px;
                                         horizontal-stretch: 1;
                                         value <=> root.blend; minimum: 0; maximum: 2; default-value: 0; bipolar: true;
                                         changed(v) => { root.blend_changed(v); }
                                     }
-                                    Text { text: "HP"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
+                                    if root.ui_style != 2: Text { text: "HP"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
+                                    if root.ui_style == 2: HorizontalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        spacing: 6px;
+                                        Text { text: "SHELF"; color: Lx.text-label; font-size: 9px; vertical-alignment: center; }
+                                        LxCycleBtn {
+                                            choices: ["LOW", "BAND", "HIGH"];
+                                            index <=> root.ui_shelf;
+                                            inactive-index: -1;
+                                            btn-width: 72px;
+                                            changed(i) => {
+                                                root.ui_shelf = i;
+                                                root.shelf = i;
+                                                root.shelf_changed(root.shelf);
+                                            }
+                                        }
+                                    }
                                     LxCycleBtn {
                                         choices: ["12", "24", "SH"];
                                         index <=> root.ui_style;
@@ -775,9 +829,8 @@ export component AppWindow inherits Window {
                                             spacing: 2px;
                                             FilterResponse {
                                                 horizontal-stretch: 1;
-                                                vertical-stretch: 1;
-                                                min-height: 110px;
-                                                preferred-height: 120px;
+                                                vertical-stretch: 0;
+                                                height: 188px;
                                                 // one-way from host props — write via callbacks only (no <=> loop)
                                                 cutoff: root.cutoff;
                                                 resonance: root.resonance;
@@ -802,6 +855,7 @@ export component AppWindow inherits Window {
                                             }
                                         }
                                         FilterHBar {
+                                            height: 12px;
                                             value: root.cutoff; minimum: 28; maximum: 127; default-value: 80;
                                             changed(v) => {
                                                 root.cutoff = v;
@@ -815,32 +869,38 @@ export component AppWindow inherits Window {
                                         horizontal-stretch: 0;
                                         alignment: center;
                                         width: 64px;
-                                        LxKnob {
-                                            label: "DRIVE"; value <=> root.drive; minimum: -12; maximum: 20;
-                                            default-value: 0; small: true;
-                                            changed(v) => { root.drive_changed(v); }
+                                        VerticalLayout {
+                                            spacing: 2px;
+                                            Text { text: "DRIVE"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                            HorizontalLayout {
+                                                alignment: center;
+                                                LxKnob {
+                                                    horizontal-stretch: 0;
+                                                    value <=> root.drive; minimum: -12; maximum: 20;
+                                                    default-value: 0; small: true;
+                                                    changed(v) => { root.drive_changed(v); }
+                                                }
+                                            }
                                         }
-                                        LxKnob {
-                                            label: "ENV DEPTH"; value <=> root.fil_env_depth; minimum: -128; maximum: 128;
-                                            default-value: 0; small: true;
-                                            changed(v) => { root.fil_env_depth_changed(v); }
+                                        VerticalLayout {
+                                            spacing: 2px;
+                                            Text { text: "ENV DEPTH"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                            HorizontalLayout {
+                                                alignment: center;
+                                                LxKnob {
+                                                    horizontal-stretch: 0;
+                                                    value <=> root.fil_env_depth; minimum: -128; maximum: 128;
+                                                    default-value: 0; small: true;
+                                                    changed(v) => { root.fil_env_depth_changed(v); }
+                                                }
+                                            }
                                         }
                                         FilterHBar {
+                                            height: 12px;
                                             value <=> root.keytrack; minimum: -1; maximum: 1; default-value: 0; bipolar: true;
                                             changed(v) => { root.keytrack_changed(v); }
                                         }
                                         Text { text: "KEY TRACK"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                        // shelf when style==HP (2) — always show compact cycle
-                                        LxCycleBtn {
-                                            choices: ["OFF", "LOW", "HIGH"];
-                                            index <=> root.ui_shelf;
-                                            btn-width: 52px;
-                                            changed(i) => {
-                                                root.ui_shelf = i;
-                                                root.shelf = i;
-                                                root.shelf_changed(root.shelf);
-                                            }
-                                        }
                                     }
                                 }
                             }
@@ -849,6 +909,7 @@ export component AppWindow inherits Window {
                         // STUTTER | FORMANT
                         HorizontalLayout {
                             spacing: Lx.gap-sm;
+                            vertical-stretch: 0;
                             LxPanel {
                                 horizontal-stretch: 1;
                                 VerticalLayout {
@@ -933,6 +994,7 @@ export component AppWindow inherits Window {
                                     VerticalLayout {
                                         spacing: 2px;
                                         FilterHBar {
+                                            height: 12px;
                                             value <=> root.stutter_soft; minimum: 0; maximum: 1; default-value: 0.2;
                                             changed(v) => { root.stutter_soft_changed(v); }
                                         }
@@ -956,6 +1018,8 @@ export component AppWindow inherits Window {
                                     }
                                     // Helm: XY pad + X bottom bar + Y right bar
                                     FormantXy {
+                                        height: 118px;
+                                        vertical-stretch: 0;
                                         formant-x <=> root.formant_x;
                                         formant-y <=> root.formant_y;
                                         active: root.ui_formant_on;
@@ -976,6 +1040,7 @@ export component AppWindow inherits Window {
                         // FX tabs — DELAY | REVERB | DIST (no stutter)
                         VerticalLayout {
                             spacing: 4px;
+                            vertical-stretch: 0;
                             LxTabs {
                                 pages: ["DELAY", "REVERB", "DIST"];
                                 index <=> root.fx_tab;
@@ -1067,6 +1132,7 @@ export component AppWindow inherits Window {
 
                         // ARP
                         LxPanel {
+                            vertical-stretch: 0;
                             VerticalLayout {
                                 padding: Lx.pad-sm;
                                 spacing: Lx.gap-sm;
@@ -1112,12 +1178,14 @@ export component AppWindow inherits Window {
 
                         // STEP SEQUENCER
                         LxPanel {
+                            vertical-stretch: 0;
+                            height: 180px;
                             VerticalLayout {
                                 padding: Lx.pad-sm;
                                 spacing: Lx.gap-sm;
                                 Text { text: "STEP SEQUENCER"; color: Lx.amber-hot; font-weight: 700; }
                                 StepSequencer {
-                                    height: 120px;
+                                    height: 96px;
                                     num-steps: root.step_num;
                                     s01 <=> root.step_01;
                                     s02 <=> root.step_02;
