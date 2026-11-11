@@ -7,6 +7,8 @@ import { Lx } from "lx-theme.slint";
 
 export component LxKnob inherits VerticalLayout {
     in property <string> label: "";
+    in property <string> hover-label: root.label;
+    in property <string> hover-unit: "";
     in-out property <float> value: 0.5;
     in property <string> value-text: "";
     in property <float> minimum: 0.0;
@@ -23,6 +25,8 @@ export component LxKnob inherits VerticalLayout {
     in property <int> indication: 0;
 
     callback changed(float);
+    property <string> hover-display: root.hover-label + ": " + root.value + (root.hover-unit == "" ? "" : " " + root.hover-unit);
+    changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     spacing: Lx.knob-gap;
     alignment: center;
@@ -224,6 +228,7 @@ export component LxKnob inherits VerticalLayout {
 
         ta := TouchArea {
             enabled: root.enabled;
+            changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
             property <length> drag_start_y;
             property <float> drag_start_norm;
 
@@ -416,6 +421,7 @@ export component LxParamField inherits VerticalLayout {
 // ─── Cycle button (click to advance LSC/PK/HSC/OFF, STANDARD/LIFE/HYPER, …) ─
 
 export component LxCycleBtn inherits Rectangle {
+    in property <string> hover-label: "";
     in property <[string]> choices: ["OFF", "LSC", "PK", "HSC"];
     in-out property <int> index: 0;
     // When true, amber fill if index != inactive-index (default 0 = OFF).
@@ -431,6 +437,8 @@ export component LxCycleBtn inherits Rectangle {
         ? 0
         : min(max(root.index, 0), root.choices.length - 1);
     property <string> label: root.choices.length == 0 ? "" : root.choices[root.safe-index];
+    property <string> hover-display: root.hover-label == "" ? root.label : (root.hover-label + ": " + root.label);
+    changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     width: root.btn-width;
     height: root.btn-height;
@@ -459,6 +467,7 @@ export component LxCycleBtn inherits Rectangle {
     }
 
     ta := TouchArea {
+        changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
         clicked => {
             if root.choices.length > 0 {
                 root.index = Math.mod(root.safe-index + 1, root.choices.length);
@@ -750,6 +759,8 @@ export component LxSegmentedButton inherits Rectangle {
 
 export component LxSlider inherits VerticalLayout {
     in property <string> label: "";
+    in property <string> hover-label: root.label;
+    in property <string> hover-unit: "";
     in-out property <float> value: 0.5;
     in property <float> minimum: 0.0;
     in property <float> maximum: 1.0;
@@ -759,6 +770,8 @@ export component LxSlider inherits VerticalLayout {
     in property <bool> compact: false;
 
     callback changed(float);
+    property <string> hover-display: root.hover-label + ": " + root.value + (root.hover-unit == "" ? "" : " " + root.hover-unit);
+    changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     spacing: root.compact ? 1px : Lx.knob-gap;
     alignment: stretch;
@@ -839,6 +852,7 @@ export component LxSlider inherits VerticalLayout {
 
         ta := TouchArea {
             property <length> drag_start_x;
+            changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
             property <float> drag_start_norm;
 
             function set_from_x(x: length) {

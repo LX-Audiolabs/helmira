@@ -8,14 +8,14 @@ Helmira is an independent **homage** to [Helm](https://github.com/mtytel/helm) b
 
 **M4 FX chain (IDs 147–174):** Per-voice filter drive, 12/24 dB style and shelf → stutter → A/E/O/I formant morph; bus distortion → delay → AURA DC blocker → reverb. Stutter freerun uses `2^control`; reverb damping and feedback update live through AURA setters, with Helmira retaining its exact-zero DC snap.
 
-**M4.5 DSP leftovers (IDs 175–184):** Independent oscillator unison spread, note velocity as modulation source 9 with bipolar `velocity_track`, and a product-local mono arpeggiator with free/tempo sync and five Helm-style patterns. Next free parameter ID: **185**.
+**M4.5 DSP leftovers (IDs 175–184):** Independent oscillator unison spread, note velocity as modulation source 9 with bipolar `velocity_track`, and a product-local mono arpeggiator with free/tempo sync and five Helm-style patterns. `sub_shuffle` uses ID 185; ID 186 = Filter Soft Clip (drive tanh into SVF/shelf — not a SEM topology swap). Next free parameter ID: **187**.
 
 **M5a editor and CLAP:** VCO, mixer, VCF, Amp ADSR, and Filter ADSR knobs are wired to CLAP parameters. Per-note ParamMod supports master/amp (ID 1), pitch (IDs 7 and 11), cutoff (143), resonance (144), and filter drive (147). Tuning is advertised, and tail length reports zero with delay/reverb off and an unknown long tail when either is on. Factory presets include Init and Basic Saw; AURA state encode/decode is covered.
 
 M5b editor adds FX, arp, step transport, 32 step values, and velocity tracking controls.
 M5c.1 editor exposes mod env, poly/mono LFOs, smooth random, and all 16 matrix routes.
 
-**UI layout B′** (feature branch): LX shell header/footer with logo UI zoom 75/100/125; always-on OSC and Filter+LFO columns; FX module tabs; Arp+Step rhythm pack; MOD tabs (ENV with ADSR mini-curves, Matrix, KB Mods placeholder); toggles/cycle buttons for on/off and small enums; `velocity_track` in the footer. No new CLAP IDs (next free still 185).
+**UI layout B′** (feature branch): LX shell header/footer with logo UI zoom 75/100/125; always-on OSC and Filter+LFO columns; FX module tabs; Arp+Step rhythm pack; MOD tabs (ENV with ADSR mini-curves, Matrix, KB Mods placeholder); toggles/cycle buttons for on/off and small enums; `velocity_track` in the footer.
 
 Also supported: sample-accurate note on/off, voice stealing, MIDI fallback, and CLAP note expressions (Volume, Pan, Tuning, Pressure). Helm preset import, portamento, and Helm wavetables remain future work.
 

@@ -2,6 +2,7 @@
 import { Lx } from "../crates/lx-ui-slint/ui/lx-theme.slint";
 
 export component FilterVBar inherits Rectangle {
+    in property <string> hover-label: "Filter Resonance";
     in-out property <float> value: 0.5;
     in property <float> minimum: 0.0;
     in property <float> maximum: 1.0;
@@ -17,6 +18,8 @@ export component FilterVBar inherits Rectangle {
     clip: true;
 
     property <float> norm: clamp((root.value - root.minimum) / max(root.maximum - root.minimum, 0.0001), 0, 1);
+    property <string> hover-display: root.hover-label + ": " + root.value;
+    changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     Rectangle {
         y: parent.height * (1 - root.norm);
@@ -25,7 +28,8 @@ export component FilterVBar inherits Rectangle {
         background: @linear-gradient(0deg, Lx.amber-lo 0%, Lx.amber 55%, Lx.amber-hi 100%);
     }
 
-    TouchArea {
+    ta := TouchArea {
+        changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
         clicked => {
             let n = 1.0 - clamp((self.mouse-y / 1px) / max(parent.height / 1px, 1.0), 0, 1);
             root.value = root.minimum + n * (root.maximum - root.minimum);
@@ -47,6 +51,7 @@ export component FilterVBar inherits Rectangle {
 }
 
 export component FilterHBar inherits Rectangle {
+    in property <string> hover-label: "Filter Cutoff";
     in-out property <float> value: 0.5;
     in property <float> minimum: 0.0;
     in property <float> maximum: 1.0;
@@ -64,6 +69,8 @@ export component FilterHBar inherits Rectangle {
     clip: true;
 
     property <float> norm: clamp((root.value - root.minimum) / max(root.maximum - root.minimum, 0.0001), 0, 1);
+    property <string> hover-display: root.hover-label + ": " + root.value;
+    changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     if root.bipolar: Rectangle {
         x: parent.width / 2 - 0.5px;
@@ -91,7 +98,8 @@ export component FilterHBar inherits Rectangle {
         background: Lx.text;
     }
 
-    TouchArea {
+    ta := TouchArea {
+        changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
         clicked => {
             let n = clamp((self.mouse-x / 1px) / max(parent.width / 1px, 1.0), 0, 1);
             root.value = root.minimum + n * (root.maximum - root.minimum);
@@ -116,12 +124,24 @@ export component FilterResponse inherits Rectangle {
     in-out property <float> cutoff: 80.0;
     in-out property <float> resonance: 0.5;
     in-out property <float> blend: 0.0;
+    // in-out so shelf Y-drag can write Drive (boost) same as knob
+    in-out property <float> drive: 0.0;
     in property <float> style: 0.0;
+    in property <float> shelf: 0.0;
+    // soft-clip arm before SVF/shelf (UI: Drive Soft-Clip)
+    in property <bool> soft-clip: true;
     in property <bool> active: true;
 
     callback cutoff_changed(float);
     callback resonance_changed(float);
+    callback drive_changed(float);
     callback blend_changed(float);
+
+    property <bool> shelf-mode: root.style >= 1.5;
+    property <string> hover-display: root.shelf-mode
+        ? ("Filter Cutoff: " + root.cutoff + " · Drive: " + root.drive + " dB")
+        : ("Filter Cutoff: " + root.cutoff + " · Resonance: " + root.resonance);
+    changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     background: Lx.stage;
     border-radius: Lx.radius-sm;
@@ -131,27 +151,79 @@ export component FilterResponse inherits Rectangle {
     opacity: root.active ? 1.0 : 0.45;
     min-height: 120px;
 
-    // Normalized inputs
-    property <float> cut-n: clamp((root.cutoff - 28.0) / 99.0, 0.02, 0.98);
-    property <float> res-n: clamp(root.resonance, 0, 1);
-    property <float> blend-n: clamp(root.blend, 0, 2);
-    property <float> steep: root.style >= 0.5 ? 2.0 : 1.3;
+    // Magnitude sketch — not bit-true DSP. Drive = boost; soft-clip is nonlinear (draw linear gain only).
+    pure function response-level(note: float) -> float {
+        let ratio = pow(2, (note - clamp(root.cutoff, 28, 127)) / 12);
+        let q = pow(2, -1 + 5 * clamp(root.resonance, 0, 1));
+        let response-q = root.style >= 0.5 && root.style < 1.5 ? sqrt(q) : q;
+        let denominator = sqrt((1 - ratio * ratio) * (1 - ratio * ratio) + (ratio / response-q) * (ratio / response-q));
+        let blend = clamp(root.blend, 0, 2);
+        let low = clamp(1 - blend, 0, 1);
+        let band = clamp(1 - abs(blend - 1), 0, 1);
+        let high = clamp(blend - 1, 0, 1);
+        let gain = (low + band * ratio + high * ratio * ratio) / max(denominator, 0.000000001);
+        // Drive dB → linear amp (same control as DSP filter_drive / shelf gain)
+        // drive=0 → 1 → flat shelf / no vertical shift on SVF sketch
+        let drive-amp = pow(10, clamp(root.drive, -12, 20) / 20);
+        // Q tightens shelf transition / peak width (Resonance V-bar still useful in SH mode)
+        let slope = max(response-q, 0.5);
+        let low-shelf = pow((drive-amp * drive-amp + pow(ratio, slope)) / (1 + pow(ratio, slope)), 0.5);
+        let peak-w = abs(ratio - 1 / max(ratio, 0.0001)) * response-q;
+        let band-shelf = 1 + (drive-amp - 1) / (1 + peak-w * peak-w);
+        let high-shelf = pow((1 + drive-amp * drive-amp * pow(ratio, slope)) / (1 + pow(ratio, slope)), 0.5);
+        let shelf-response = root.shelf < 0.5 ? low-shelf : (root.shelf < 1.5 ? band-shelf : high-shelf);
+        // SVF 12/24: show drive as overall gain so knob moves the curve; soft-clip not modeled
+        let svf-gain = (root.style >= 0.5 ? gain * gain : gain) * drive-amp;
+        let styled-gain = root.shelf-mode ? shelf-response : svf-gain;
+        let db = 20 * ln(max(styled-gain, 0.000000001)) / ln(10);
+        // tiny cue when soft-clip arm on (does not fake saturation curve)
+        let clip-bias = root.soft-clip && !root.shelf-mode ? 0.015 : 0.0;
+        return clamp((db + 30) / 54 + clip-bias, 0, 1);
+    }
 
-    // Shortcut path: 3 control points only (no 21-prop binding chain)
-    // Peak x ≈ cut-n; height boosted by res; LP/HP tilt via blend
-    property <float> peak-x: root.cut-n * 100;
-    property <float> peak-y: 12 + (1.0 - root.res-n) * 40;
-    property <float> left-y: root.blend-n >= 1.0
-        ? (20 + (root.blend-n - 1.0) * 50)
-        : (70 - root.blend-n * 40);
-    property <float> right-y: root.blend-n <= 1.0
-        ? (20 + (1.0 - root.blend-n) * 55 * root.steep)
-        : (70 - (root.blend-n - 1.0) * 45);
+    pure function point_cmd(i: int) -> string {
+        // float literals keep evenly spaced samples (avoid int-trunc staircase)
+        let t = i / 32.0;
+        let x = 100.0 * t;
+        let note = 28.0 + 99.0 * t;
+        return " L \{x} \{100 * (1 - root.response-level(note))}";
+    }
 
-    property <string> stroke-cmds:
-        "M 0 \{root.left-y} Q \{root.peak-x * 0.5} \{root.left-y} \{root.peak-x} \{root.peak-y} Q \{(root.peak-x + 100) * 0.5} \{root.right-y} 100 \{root.right-y}";
-    property <string> fill-cmds:
-        root.stroke-cmds + " L 100 100 L 0 100 Z";
+    property <string> curve-path:
+        "M 0 \{100 * (1 - root.response-level(28))}"
+        + root.point_cmd(1)
+        + root.point_cmd(2)
+        + root.point_cmd(3)
+        + root.point_cmd(4)
+        + root.point_cmd(5)
+        + root.point_cmd(6)
+        + root.point_cmd(7)
+        + root.point_cmd(8)
+        + root.point_cmd(9)
+        + root.point_cmd(10)
+        + root.point_cmd(11)
+        + root.point_cmd(12)
+        + root.point_cmd(13)
+        + root.point_cmd(14)
+        + root.point_cmd(15)
+        + root.point_cmd(16)
+        + root.point_cmd(17)
+        + root.point_cmd(18)
+        + root.point_cmd(19)
+        + root.point_cmd(20)
+        + root.point_cmd(21)
+        + root.point_cmd(22)
+        + root.point_cmd(23)
+        + root.point_cmd(24)
+        + root.point_cmd(25)
+        + root.point_cmd(26)
+        + root.point_cmd(27)
+        + root.point_cmd(28)
+        + root.point_cmd(29)
+        + root.point_cmd(30)
+        + root.point_cmd(31)
+        + root.point_cmd(32);
+    property <string> fill-cmds: root.curve-path + " L 100 100 L 0 100 Z";
 
     // static light grid
     Rectangle { x: parent.width * 0.25; width: 1px; height: 100%; background: Lx.grid; }
@@ -174,25 +246,41 @@ export component FilterResponse inherits Rectangle {
         height: 100%;
         fit: ImageFit.fill;
         viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
-        commands: root.stroke-cmds;
+        commands: root.curve-path;
         stroke: Lx.spectrum;
         stroke-width: 1.8px;
         fill: transparent;
     }
 
-    TouchArea {
+    ta := TouchArea {
+        changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
         clicked => {
-            root.cutoff = 28 + clamp((self.mouse-x / 1px) / max(parent.width / 1px, 1), 0, 1) * 99;
-            root.resonance = 1.0 - clamp((self.mouse-y / 1px) / max(parent.height / 1px, 1), 0, 1);
+            let w = max(parent.width / 1px, 1.0);
+            let h = max(parent.height / 1px, 1.0);
+            root.cutoff = 28 + clamp((self.mouse-x / 1px) / w, 0, 1) * 99;
             root.cutoff_changed(root.cutoff);
-            root.resonance_changed(root.resonance);
+            if root.shelf-mode {
+                // Y → Drive dB (−12…20); matches shelf boost control
+                root.drive = -12 + (1.0 - clamp((self.mouse-y / 1px) / h, 0, 1)) * 32;
+                root.drive_changed(root.drive);
+            } else {
+                root.resonance = 1.0 - clamp((self.mouse-y / 1px) / h, 0, 1);
+                root.resonance_changed(root.resonance);
+            }
         }
         moved => {
             if !self.pressed { return; }
-            root.cutoff = 28 + clamp((self.mouse-x / 1px) / max(parent.width / 1px, 1), 0, 1) * 99;
-            root.resonance = 1.0 - clamp((self.mouse-y / 1px) / max(parent.height / 1px, 1), 0, 1);
+            let w = max(parent.width / 1px, 1.0);
+            let h = max(parent.height / 1px, 1.0);
+            root.cutoff = 28 + clamp((self.mouse-x / 1px) / w, 0, 1) * 99;
             root.cutoff_changed(root.cutoff);
-            root.resonance_changed(root.resonance);
+            if root.shelf-mode {
+                root.drive = -12 + (1.0 - clamp((self.mouse-y / 1px) / h, 0, 1)) * 32;
+                root.drive_changed(root.drive);
+            } else {
+                root.resonance = 1.0 - clamp((self.mouse-y / 1px) / h, 0, 1);
+                root.resonance_changed(root.resonance);
+            }
         }
     }
 }

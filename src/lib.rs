@@ -908,6 +908,9 @@ pub struct HelmiraParams {
     // phase-distortion path exists for all sub waves.
     #[param(id = 185, name = "Sub Shuffle", range = "linear(0, 1)", default = 0.0)]
     pub sub_shuffle: FloatParam,
+    // Pre-filter drive soft-clip arm (Helm soft_clip_tanh into SVF/shelf). Not a filter type / not SEM topology.
+    #[param(id = 186, name = "Filter Soft Clip", range = "linear(0, 1)", default = 1.0)]
+    pub filter_tanh: FloatParam,
 }
 
 pub struct Helmira;
@@ -1837,6 +1840,29 @@ mod tests {
         let clean = render_filter_style(0.0, 0.0, 0.0);
         let driven = render_filter_style(0.0, 12.0, 0.0);
         assert!(clean.iter().zip(driven).any(|(a, b)| (a - b).abs() > 1e-6));
+    }
+
+    #[test]
+    fn filter_tanh_can_be_bypassed_without_disabling_drive() {
+        let on = HelmiraParams::default();
+        on.set_plain(142, 1.0);
+        on.set_plain(143, 64.0);
+        on.set_plain(147, 12.0);
+        assert_eq!(on.get_plain(186), Some(1.0));
+        let off = HelmiraParams::default();
+        off.set_plain(142, 1.0);
+        off.set_plain(143, 64.0);
+        off.set_plain(147, 12.0);
+        off.set_plain(186, 0.0);
+        let on_audio = render_filter_case(&on);
+        let off_audio = render_filter_case(&off);
+        assert!(off_audio.iter().all(|sample| sample.is_finite()));
+        assert!(
+            on_audio
+                .iter()
+                .zip(off_audio)
+                .any(|(a, b)| (a - b).abs() > 1e-6)
+        );
     }
 
     #[test]

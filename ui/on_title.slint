@@ -13,6 +13,7 @@ export component OnTitle inherits HorizontalLayout {
 
     LxToggleBtn {
         label: "ON";
+        hover-label: root.title;
         small: true;
         active <=> root.on;
         toggled(v) => {

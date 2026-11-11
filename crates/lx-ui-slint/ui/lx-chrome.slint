@@ -187,6 +187,7 @@ export component LxSection inherits Rectangle {
 // Default height = Lx.button-h (shared chrome). `small` only for dense body rows.
 export component LxToggleBtn inherits Rectangle {
     in property <string> label: "";
+    in property <string> hover-label: root.label;
     in-out property <bool> active: false;
     in property <bool> danger: false;
     // Dense body only (e.g. solo "S"). Never set true for LxShellHeader actions.
@@ -195,6 +196,8 @@ export component LxToggleBtn inherits Rectangle {
     in property <bool> enabled: true;
 
     callback toggled(bool);
+    property <string> hover-display: root.hover-label + ": " + (root.active ? "On" : "Off");
+    changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     // small = micro badge (ON / H / -OCT): just tall/wide enough for label glyphs
     height: root.small ? 14px : Lx.button-h;
@@ -230,6 +233,7 @@ export component LxToggleBtn inherits Rectangle {
 
     ta := TouchArea {
         enabled: root.enabled;
+        changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
         clicked => {
             root.active = !root.active;
             root.toggled(root.active);

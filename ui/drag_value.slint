@@ -3,6 +3,8 @@ import { Lx } from "../crates/lx-ui-slint/ui/lx-theme.slint";
 
 export component DragValue inherits VerticalLayout {
     in property <string> label: "";
+    in property <string> hover-label: root.label;
+    in property <string> hover-unit: "";
     in-out property <float> value: 0.0;
     in property <float> minimum: 0.0;
     in property <float> maximum: 1.0;
@@ -15,6 +17,8 @@ export component DragValue inherits VerticalLayout {
     in property <float> drag-scale: 120.0;
 
     callback changed(float);
+    property <string> hover-display: root.hover-label + ": " + root.value + (root.hover-unit == "" ? "" : " " + root.hover-unit);
+    changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     spacing: 2px;
     alignment: center;
@@ -76,7 +80,8 @@ export component DragValue inherits VerticalLayout {
             vertical-alignment: center;
         }
 
-        TouchArea {
+        ta := TouchArea {
+            changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
             property <float> start-val: 0.0;
             property <float> start-y: 0.0;
 

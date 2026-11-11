@@ -8,7 +8,7 @@ use crate::HelmiraParams;
 
 slint::include_modules!();
 
-const WINDOW_W: u32 = 1280;
+const WINDOW_W: u32 = 1194;
 const WINDOW_H: u32 = 820;
 
 pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
@@ -22,6 +22,7 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             ui.set_ui_zoom_percent(zoom_build.percent() as i32);
             // Seed Toggle/Cycle aliases from float defaults (<=> survives kit writes).
             ui.set_ui_filter_on(ui.get_filter_on() > 0.5);
+            ui.set_ui_filter_tanh(ui.get_filter_tanh() > 0.5);
             ui.set_ui_formant_on(ui.get_formant_on() > 0.5);
             ui.set_ui_dist_on(ui.get_dist_on() > 0.5);
             ui.set_ui_delay_on(ui.get_delay_on() > 0.5);
@@ -100,6 +101,7 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             bind!(on_keytrack_changed, 145);
             bind!(on_blend_changed, 146);
             bind!(on_drive_changed, 147);
+            bind!(on_filter_tanh_changed, 186);
             bind!(on_style_changed, 148);
             bind!(on_shelf_changed, 149);
             bind!(on_osc1_spread_changed, 175);
@@ -321,6 +323,13 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             sync!(get_keytrack, set_keytrack, 145);
             sync!(get_blend, set_blend, 146);
             sync!(get_drive, set_drive, 147);
+            sync!(get_filter_tanh, set_filter_tanh, 186);
+            {
+                let value = ctx.get_param_plain(186u32);
+                if value.is_finite() {
+                    ui.set_ui_filter_tanh(value > 0.5);
+                }
+            }
             sync!(get_style, set_style, 148);
             {
                 #[allow(clippy::cast_possible_truncation)]

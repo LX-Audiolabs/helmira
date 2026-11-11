@@ -54,8 +54,8 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 
 **Milestones 2–4 + M4.5 + M5a + M5b + M5b.1 + M5c.1 complete on `main`.** UI B′ on feature branch (no new params).
 
-**CLAP IDs on `main`:** **1–185**, next free = **186**.
-ID 1 = master (header VOLUME). ID **185** = `sub_shuffle` (Square/Pulse duty map; other waves ignore until phase-dist path). `fil_env_depth` drives filter cutoff. `velocity_track` lives in footer only.
+**CLAP IDs on `main`:** **1–186**, next free = **187**.
+ID 1 = master (header VOLUME). ID **185** = `sub_shuffle` (Square/Pulse duty map; other waves ignore until phase-dist path). ID **186** = `filter_tanh` / CLAP **Filter Soft Clip** (pre-filter drive tanh on/off — Helm character, not Oberheim SEM). `fil_env_depth` drives filter cutoff. `velocity_track` lives in footer only.
 
 ### Src / dst after M4.5
 
@@ -103,7 +103,14 @@ osc1/2/sub/noise vol, 7 cross (×0.5), 8 feedback, 9–10 osc transpose (×48),
 | later | CLAP polish | | |
 
 **Path (live):** per-osc spread → voice filter→stutter→formant→velocity/amp; bus dist→delay→DC→reverb→out. Mono arp feeds voice notes.
-Next free ID **186**. ID 185 = Sub Shuffle.
+Next free ID **187**. ID 185 = Sub Shuffle. ID 186 = Filter Soft Clip (`filter_tanh`).
+
+**FX routing lock:** fixed Helm order only. Distortion stays **post voice-sum bus** (before delay). No Dist pre/post-filter switch — filter character is SC+Drive on the voice path; Dist is separate bus FX.
+
+**Host-only / CLAP product locks:**
+- **No BPM slider** (Helm standalone had one). Tempo = CLAP host transport; missing → 120 fallback already in DSP. Sync knobs keep division index only.
+- **No on-screen keyboard** (Helm bottom keys). Notes from host/MIDI only.
+- Later FX pimp: Rust/AURA ports of *needed* Vital-style algorithms only; no C++ wrap, no Vital reorder UI.
 
 **Plan (gitignored docs):** `docs/superpowers/plans/2026-11-10-m5c1-lfo-matrix-ui.md`
 **Spec:** `docs/superpowers/specs/2026-11-10-m5c1-lfo-matrix-ui-design.md`
