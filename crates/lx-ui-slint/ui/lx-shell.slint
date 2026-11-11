@@ -373,12 +373,6 @@ export component LxShellHeader inherits Rectangle {
                     }
                 }
 
-                if root.status-text != "": Text {
-                    text: root.status-text;
-                    font-size: Lx.font-sm;
-                    color: Lx.text-secondary;
-                    vertical-alignment: center;
-                }
             }
         }
 
@@ -393,6 +387,14 @@ export component LxShellHeader inherits Rectangle {
                 horizontal-stretch: 0;
                 vertical-stretch: 0;
                 alignment: center;
+
+                if root.status-text != "": Text {
+                    text: root.status-text;
+                    font-size: Lx.font-md;
+                    color: Lx.text-secondary;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
 
                 if root.show-instance-name: LxLineEdit {
                     text <=> root.instance-name;

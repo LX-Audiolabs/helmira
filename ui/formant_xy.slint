@@ -8,6 +8,8 @@ component XyPad inherits Rectangle {
     in property <bool> active: true;
     callback x_changed(float);
     callback y_changed(float);
+    property <string> hover-display: "Formant X: " + root.x-val + " · Y: " + root.y-val;
+    changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     background: Lx.stage;
     border-radius: Lx.radius-sm;
@@ -58,7 +60,8 @@ component XyPad inherits Rectangle {
         text: "I"; color: Lx.text-muted; font-size: 9px;
     }
 
-    TouchArea {
+    ta := TouchArea {
+        changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
         clicked => {
             root.x-val = clamp((self.mouse-x / 1px) / max(parent.width / 1px, 1), 0, 1);
             root.y-val = 1.0 - clamp((self.mouse-y / 1px) / max(parent.height / 1px, 1), 0, 1);
@@ -99,6 +102,7 @@ export component FormantXy inherits VerticalLayout {
             y_changed(v) => { root.y_changed(v); }
         }
         FilterVBar {
+            hover-label: "Formant Y";
             // one-way display + write so we don't double two-way with pad
             value: root.formant-y;
             minimum: 0; maximum: 1; default-value: 0.5;
@@ -109,6 +113,7 @@ export component FormantXy inherits VerticalLayout {
         }
     }
     FilterHBar {
+        hover-label: "Formant X";
         value: root.formant-x;
         minimum: 0; maximum: 1; default-value: 0.5;
         changed(v) => {

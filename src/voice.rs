@@ -2136,21 +2136,28 @@ impl DspState {
                     };
                     let drive = filter_drive_lin(drive_db);
                     let input = if mix.is_finite() { mix } else { 0.0 };
+                    let pre_filter_input = if params.filter_tanh.value() >= 0.5 {
+                        soft_clip_tanh(input, drive)
+                    } else {
+                        input * drive
+                    };
                     match style_index(params.filter_style.value()) {
                         0 => {
-                            let input = soft_clip_tanh(input, drive);
                             let _ = voice.filter.set_params(cutoff, q);
-                            let output = voice.filter.process_sample(input);
-                            mix = mix_svf_helm(&output, input, params.filter_blend.value());
+                            let output = voice.filter.process_sample(pre_filter_input);
+                            mix = mix_svf_helm(
+                                &output,
+                                pre_filter_input,
+                                params.filter_blend.value(),
+                            );
                         }
                         1 => {
-                            let input = soft_clip_tanh(input, drive);
                             let q = cascade_q(q);
                             let _ = voice.filter.set_params(cutoff, q);
                             let _ = voice.filter2.set_params(cutoff, q);
-                            let first = voice.filter.process_sample(input);
+                            let first = voice.filter.process_sample(pre_filter_input);
                             let middle = soft_clip_tanh(
-                                mix_svf_helm(&first, input, params.filter_blend.value()),
+                                mix_svf_helm(&first, pre_filter_input, params.filter_blend.value()),
                                 1.0,
                             );
                             let second = voice.filter2.process_sample(middle);
@@ -2160,7 +2167,7 @@ impl DspState {
                             let shelf_index = usize::from(shelf_index(params.filter_shelf.value()));
                             let shelf = &mut voice.shelves[shelf_index];
                             let _ = shelf.set_params(cutoff, q, drive_db);
-                            mix = shelf.process_sample(soft_clip_tanh(input, drive));
+                            mix = shelf.process_sample(pre_filter_input);
                         }
                     }
                 }

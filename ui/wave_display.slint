@@ -4,6 +4,7 @@ import { Lx } from "../crates/lx-ui-slint/ui/lx-theme.slint";
 export component WaveDisplay inherits Rectangle {
     in property <float> wave: 4.0;
     in property <string> title: "";
+    in property <string> hover-label: "Waveform";
     callback clicked();
 
     border-radius: Lx.radius-sm;
@@ -14,6 +15,8 @@ export component WaveDisplay inherits Rectangle {
     min-height: 72px;
 
     property <int> idx: clamp(round(root.wave), 0, 10);
+    property <string> hover-display: root.hover-label + ": " + root.idx;
+    changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
     // viewBox 0..100 × 0..40; mid y = 20
     property <string> cmds:
         root.idx == 0 ? "M 0 20 C 12 0 18 0 25 20 C 32 40 38 40 50 20 C 62 0 68 0 75 20 C 82 40 88 40 100 20"
@@ -59,7 +62,8 @@ export component WaveDisplay inherits Rectangle {
                 fill: transparent;
             }
 
-            TouchArea {
+            ta := TouchArea {
+                changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
                 clicked => { root.clicked(); }
             }
         }
