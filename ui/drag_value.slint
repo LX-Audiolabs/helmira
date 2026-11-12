@@ -11,6 +11,7 @@ export component DragValue inherits VerticalLayout {
     in property <float> step: 0.0; // 0 = continuous fine drag
     in property <float> default-value: 0.0;
     in property <int> decimals: 2;
+    in property <[string]> choices: [];
     in property <length> field-width: 48px;
     in property <length> field-height: 18px;
     // drag sensitivity: pixels for full range when step==0; when step>0 pixels per step
@@ -26,6 +27,9 @@ export component DragValue inherits VerticalLayout {
     vertical-stretch: 0;
 
     pure function fmt(v: float) -> string {
+        if root.choices.length > 0 {
+            return root.choices[min(max(round(v), 0), root.choices.length - 1)];
+        }
         if root.step >= 1.0 {
             return "\{round(v)}";
         }
