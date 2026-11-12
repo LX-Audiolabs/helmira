@@ -64,6 +64,7 @@ export component AppWindow inherits Window {
     in-out property <float> osc1_uni_detune: 10;
     in-out property <float> osc1_harm: 0;
     in-out property <float> osc1_spread: 0;
+    in-out property <float> osc1_supersaw_mix: 0.5;
     in-out property <float> osc2_vol: 0.5477226;
     in-out property <float> osc2_wave: 4;
     in-out property <float> osc2_transpose: 0;
@@ -72,6 +73,7 @@ export component AppWindow inherits Window {
     in-out property <float> osc2_uni_detune: 10;
     in-out property <float> osc2_harm: 0;
     in-out property <float> osc2_spread: 0;
+    in-out property <float> osc2_supersaw_mix: 0.5;
     in-out property <float> cross_mod: 0;
     in-out property <float> feedback_amt: 0;
     in-out property <float> feedback_transpose: 0;
@@ -251,6 +253,7 @@ export component AppWindow inherits Window {
     callback osc1_uni_detune_changed(float);
     callback osc1_harm_changed(float);
     callback osc1_spread_changed(float);
+    callback osc1_supersaw_mix_changed(float);
     callback osc2_vol_changed(float);
     callback osc2_wave_changed(float);
     callback osc2_transpose_changed(float);
@@ -259,6 +262,7 @@ export component AppWindow inherits Window {
     callback osc2_uni_detune_changed(float);
     callback osc2_harm_changed(float);
     callback osc2_spread_changed(float);
+    callback osc2_supersaw_mix_changed(float);
     callback cross_mod_changed(float);
     callback feedback_amt_changed(float);
     callback feedback_transpose_changed(float);
@@ -492,14 +496,14 @@ export component AppWindow inherits Window {
                                     WaveBar { hover-label: "OSC 1 Waveform";
                                         height: 12px;
                                         horizontal-stretch: 1;
-                                        value <=> root.osc1_wave; minimum: 0; maximum: 10;
+                                        value <=> root.osc1_wave; minimum: 0; maximum: 11;
                                         changed(v) => { root.osc1_wave_changed(v); }
                                     }
                                     Rectangle { width: 50px; background: transparent; } // MOD column align
                                     WaveBar { hover-label: "OSC 2 Waveform";
                                         height: 12px;
                                         horizontal-stretch: 1;
-                                        value <=> root.osc2_wave; minimum: 0; maximum: 10;
+                                        value <=> root.osc2_wave; minimum: 0; maximum: 11;
                                         changed(v) => { root.osc2_wave_changed(v); }
                                     }
                                 }
@@ -514,8 +518,9 @@ export component AppWindow inherits Window {
                                         horizontal-stretch: 0;
                                         vertical-stretch: 0;
                                         wave: root.osc1_wave;
+                                        maximum: 11; index-11-name: "Supersaw";
                                         clicked => {
-                                            root.osc1_wave = mod(round(root.osc1_wave) + 1, 11);
+                                            root.osc1_wave = mod(round(root.osc1_wave) + 1, 12);
                                             root.osc1_wave_changed(root.osc1_wave);
                                         }
                                     }
@@ -536,8 +541,9 @@ export component AppWindow inherits Window {
                                         horizontal-stretch: 0;
                                         vertical-stretch: 0;
                                         wave: root.osc2_wave;
+                                        maximum: 11; index-11-name: "Supersaw";
                                         clicked => {
-                                            root.osc2_wave = mod(round(root.osc2_wave) + 1, 11);
+                                            root.osc2_wave = mod(round(root.osc2_wave) + 1, 12);
                                             root.osc2_wave_changed(root.osc2_wave);
                                         }
                                     }
@@ -568,11 +574,12 @@ export component AppWindow inherits Window {
                                             HorizontalLayout {
                                                 spacing: 2px;
                                                 alignment: center;
-                                                DragValue { hover-label: "OSC 1 Unison Voices";
+                                                if round(root.osc1_wave) != 11: DragValue { hover-label: "OSC 1 Unison Voices";
                                                     value <=> root.osc1_uni_voices; minimum: 1; maximum: 15; step: 1;
                                                     default-value: 1; decimals: 0; field-width: 22px; field-height: 16px;
                                                     changed(v) => { root.osc1_uni_voices_changed(v); }
                                                 }
+                                                if round(root.osc1_wave) == 11: Text { text: "7"; color: Lx.text; font-size: 11px; }
                                                 DragValue { hover-label: "OSC 1 Unison Detune";
                                                     value <=> root.osc1_uni_detune; minimum: 0; maximum: 100;
                                                     default-value: 10; decimals: 2; field-width: 42px; field-height: 16px;
@@ -587,7 +594,12 @@ export component AppWindow inherits Window {
                                                     default-value: 0; decimals: 2; field-width: 42px; field-height: 16px;
                                                     changed(v) => { root.osc1_spread_changed(v); }
                                                 }
-                                                LxToggleBtn { hover-label: "OSC 1 Harmonics";
+                                                if round(root.osc1_wave) == 11: DragValue { hover-label: "OSC 1 Supersaw Mix";
+                                                    value <=> root.osc1_supersaw_mix; minimum: 0; maximum: 1;
+                                                    default-value: 0.5; decimals: 2; field-width: 42px; field-height: 16px;
+                                                    changed(v) => { root.osc1_supersaw_mix_changed(v); }
+                                                }
+                                                if round(root.osc1_wave) != 11: LxToggleBtn { hover-label: "OSC 1 Harmonics";
                                                     label: "H"; small: true; width: 22px; height: 16px;
                                                     active <=> root.ui_osc1_harm;
                                                     toggled(on) => {
@@ -597,7 +609,7 @@ export component AppWindow inherits Window {
                                                     }
                                                 }
                                             }
-                                            Text { text: "UNISON"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                            Text { text: round(root.osc1_wave) == 11 ? "SUPERSAW · 7" : "UNISON"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
                                         }
                                     }
                                     // OSC2 mirror inner → outer
@@ -611,11 +623,12 @@ export component AppWindow inherits Window {
                                             HorizontalLayout {
                                                 spacing: 2px;
                                                 alignment: center;
-                                                DragValue { hover-label: "OSC 2 Unison Voices";
+                                                if round(root.osc2_wave) != 11: DragValue { hover-label: "OSC 2 Unison Voices";
                                                     value <=> root.osc2_uni_voices; minimum: 1; maximum: 15; step: 1;
                                                     default-value: 1; decimals: 0; field-width: 22px; field-height: 16px;
                                                     changed(v) => { root.osc2_uni_voices_changed(v); }
                                                 }
+                                                if round(root.osc2_wave) == 11: Text { text: "7"; color: Lx.text; font-size: 11px; }
                                                 DragValue { hover-label: "OSC 2 Unison Detune";
                                                     value <=> root.osc2_uni_detune; minimum: 0; maximum: 100;
                                                     default-value: 10; decimals: 2; field-width: 42px; field-height: 16px;
@@ -630,7 +643,12 @@ export component AppWindow inherits Window {
                                                     default-value: 0; decimals: 2; field-width: 42px; field-height: 16px;
                                                     changed(v) => { root.osc2_spread_changed(v); }
                                                 }
-                                                LxToggleBtn { hover-label: "OSC 2 Harmonics";
+                                                if round(root.osc2_wave) == 11: DragValue { hover-label: "OSC 2 Supersaw Mix";
+                                                    value <=> root.osc2_supersaw_mix; minimum: 0; maximum: 1;
+                                                    default-value: 0.5; decimals: 2; field-width: 42px; field-height: 16px;
+                                                    changed(v) => { root.osc2_supersaw_mix_changed(v); }
+                                                }
+                                                if round(root.osc2_wave) != 11: LxToggleBtn { hover-label: "OSC 2 Harmonics";
                                                     label: "H"; small: true; width: 22px; height: 16px;
                                                     active <=> root.ui_osc2_harm;
                                                     toggled(on) => {
@@ -640,7 +658,7 @@ export component AppWindow inherits Window {
                                                     }
                                                 }
                                             }
-                                            Text { text: "UNISON"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                            Text { text: round(root.osc2_wave) == 11 ? "SUPERSAW · 7" : "UNISON"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
                                         }
                                         LxKnob { hover-label: "OSC 2 Transpose"; hover-unit: "st";
                                             label: "TRANS"; value <=> root.osc2_transpose; minimum: -48; maximum: 48;

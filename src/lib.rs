@@ -87,7 +87,7 @@ pub struct HelmiraParams {
     #[param(
         id = 9,
         name = "Osc 1 Waveform",
-        range = "linear(0, 10)",
+        range = "linear(0, 11)",
         default = 4.0
     )]
     pub osc_1_waveform: FloatParam,
@@ -122,7 +122,7 @@ pub struct HelmiraParams {
     #[param(
         id = 13,
         name = "Osc 2 Waveform",
-        range = "linear(0, 10)",
+        range = "linear(0, 11)",
         default = 4.0
     )]
     pub osc_2_waveform: FloatParam,
@@ -916,6 +916,21 @@ pub struct HelmiraParams {
         default = 1.0
     )]
     pub filter_tanh: FloatParam,
+
+    #[param(
+        id = 187,
+        name = "Osc 1 Supersaw Mix",
+        range = "linear(0, 1)",
+        default = 0.5
+    )]
+    pub osc_1_supersaw_mix: FloatParam,
+    #[param(
+        id = 188,
+        name = "Osc 2 Supersaw Mix",
+        range = "linear(0, 1)",
+        default = 0.5
+    )]
+    pub osc_2_supersaw_mix: FloatParam,
 }
 
 pub struct Helmira;
@@ -1192,11 +1207,11 @@ mod tests {
             (6, "Osc 1 Volume", 0.0, 1.0),
             (7, "Osc 1 Transpose", -48.0, 48.0),
             (8, "Osc 1 Tune", -1.0, 1.0),
-            (9, "Osc 1 Waveform", 0.0, 10.0),
+            (9, "Osc 1 Waveform", 0.0, 11.0),
             (10, "Osc 2 Volume", 0.0, 1.0),
             (11, "Osc 2 Transpose", -48.0, 48.0),
             (12, "Osc 2 Tune", -1.0, 1.0),
-            (13, "Osc 2 Waveform", 0.0, 10.0),
+            (13, "Osc 2 Waveform", 0.0, 11.0),
         ] {
             assert_eq!(info(id).name, name);
             assert_eq!(info(id).range.min(), min);
@@ -3035,7 +3050,28 @@ mod tests {
         let (saw, _, _) = render_block(&mut saw_state, &saw_params, saw_note, 32, 48_000.0);
         assert!(digital.iter().all(|sample| sample.is_finite()));
         assert!(digital.iter().map(|sample| sample.abs()).sum::<f32>() > 1e-6);
-        assert!(digital.iter().zip(&saw).all(|(a, b)| (a - b).abs() < 1e-6));
+        assert!(digital.iter().zip(&saw).any(|(a, b)| (a - b).abs() > 1e-6));
+    }
+
+    #[test]
+    fn supersaw_mix_changes_seven_voice_render() {
+        let render = |mix: f64| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(9, 11.0);
+            params.set_plain(10, 0.0);
+            params.set_plain(23, 60.0);
+            params.set_plain(187, mix);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 60, 1.0));
+            render_block(&mut state, &params, notes, 1024, 48_000.0).0
+        };
+        let center = render(0.0);
+        let sides = render(1.0);
+        assert!(center.iter().all(|sample| sample.is_finite()));
+        assert!(sides.iter().all(|sample| sample.is_finite()));
+        assert!(center.iter().zip(&sides).any(|(a, b)| (a - b).abs() > 1e-5));
     }
 
     #[test]

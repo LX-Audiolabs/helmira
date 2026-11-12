@@ -839,9 +839,14 @@ fn poly_lfo_shape(raw: f32) -> LfoShape {
         2 => LfoShape::Square,
         3 => LfoShape::SawDown,
         4 => LfoShape::SawUp,
-        // shortcut: Helm white-noise (11) and smooth-random (12) stay S&H; SmoothRandom is a separate matrix source.
-        11 | 12 => LfoShape::SampleAndHold,
-        // shortcut: Helm step/pyramid waves 5–10 stay Sine until product-local LFO waves exist.
+        5 => LfoShape::Step3,
+        6 => LfoShape::Step4,
+        7 => LfoShape::Step8,
+        8 => LfoShape::Pyramid3,
+        9 => LfoShape::Pyramid5,
+        10 => LfoShape::Pyramid9,
+        11 => LfoShape::SampleAndHold,
+        12 => LfoShape::SampleAndGlide,
         _ => LfoShape::Sine,
     }
 }
@@ -1260,9 +1265,14 @@ fn helm_waveform(raw: f32) -> Waveform {
         0 => Waveform::Sine,
         1 => Waveform::Triangle,
         2 => Waveform::Square,
-        3 => Waveform::Pulse,
+        3 => Waveform::SawDown,
         4 => Waveform::Saw,
-        // shortcut: digital Helm waves 5–10 use Saw until AURA has a factory wavetable bank.
+        5 => Waveform::Step3,
+        6 => Waveform::Step4,
+        7 => Waveform::Step8,
+        8 => Waveform::Pyramid3,
+        9 => Waveform::Pyramid5,
+        10 => Waveform::Pyramid9,
         _ => Waveform::Saw,
     }
 }
@@ -1399,6 +1409,40 @@ fn unison_scale(voices: usize) -> f32 {
     1.0 / f32::from(denominator).sqrt()
 }
 
+fn supersaw_selected(raw: f32) -> bool {
+    raw.is_finite() && raw.round() == 11.0
+}
+
+fn supersaw_ratio(voice: usize, detune_cents: f32) -> f32 {
+    const POSITION: [f32; 6] = [-0.25, 0.25, -0.6, 0.6, -1.0, 1.0];
+    2.0_f32.powf(POSITION[voice.min(5)] * detune_cents / 1200.0)
+}
+
+fn supersaw_pan_index(side_voice: usize) -> usize {
+    if side_voice < 3 {
+        side_voice
+    } else {
+        side_voice + 1
+    }
+}
+
+fn supersaw_start_phase(note_random: f32, voice: usize) -> f32 {
+    const PHASE_OFFSETS: [f32; 7] = [0.0, 0.17, 0.41, 0.68, 0.89, 0.29, 0.57];
+    let note_phase = if note_random.is_finite() {
+        ((note_random + 1.0) * 0.5).rem_euclid(1.0)
+    } else {
+        0.0
+    };
+    (note_phase + PHASE_OFFSETS[voice.min(6)]).rem_euclid(1.0)
+}
+
+fn set_supersaw_start_phases(main: &mut Oscillator, extras: &mut [Oscillator], note_random: f32) {
+    main.set_phase(supersaw_start_phase(note_random, 0));
+    for (index, osc) in extras.iter_mut().take(6).enumerate() {
+        osc.set_phase(supersaw_start_phase(note_random, index + 1));
+    }
+}
+
 fn apply_voice_wave(voice: &mut Voice, params: &HelmiraParams, sr: f32) {
     apply_osc_wave(&mut voice.osc1, sr, params.osc_1_waveform.value());
     apply_osc_wave(&mut voice.osc2, sr, params.osc_2_waveform.value());
@@ -1460,6 +1504,12 @@ fn start_note(
     // shortcut: Helm randomizes extra phases; phase 0 is deterministic, upgrade if unison sounds too coherent.
     for osc in voice.osc1_extra.iter_mut().chain(&mut voice.osc2_extra) {
         osc.reset_phase();
+    }
+    if supersaw_selected(params.osc_1_waveform.value()) {
+        set_supersaw_start_phases(&mut voice.osc1, &mut voice.osc1_extra, note_random);
+    }
+    if supersaw_selected(params.osc_2_waveform.value()) {
+        set_supersaw_start_phases(&mut voice.osc2, &mut voice.osc2_extra, note_random);
     }
     voice.xmod1 = 0.0;
     voice.xmod2 = 0.0;
@@ -1612,6 +1662,10 @@ struct VoiceRenderConfig {
     base_hz2_extra: [f32; MAX_UNISON - 1],
     unison_scale1: f32,
     unison_scale2: f32,
+    supersaw1: bool,
+    supersaw2: bool,
+    supersaw_mix1: f32,
+    supersaw_mix2: f32,
     cross_mod: f32,
     feedback_amount: f32,
     feedback_period: f32,
@@ -1823,8 +1877,18 @@ impl DspState {
             let raw2 = params.osc_2_volume.value();
             let raw_sub = params.sub_volume.value();
             let raw_noise = params.noise_volume.value();
-            let unison_voices1 = unison_voice_count(params.osc_1_unison_voices.value());
-            let unison_voices2 = unison_voice_count(params.osc_2_unison_voices.value());
+            let supersaw1 = supersaw_selected(params.osc_1_waveform.value());
+            let supersaw2 = supersaw_selected(params.osc_2_waveform.value());
+            let unison_voices1 = if supersaw1 {
+                7
+            } else {
+                unison_voice_count(params.osc_1_unison_voices.value())
+            };
+            let unison_voices2 = if supersaw2 {
+                7
+            } else {
+                unison_voice_count(params.osc_2_unison_voices.value())
+            };
             let detune1 = unison_detune_cents(params.osc_1_unison_detune.value());
             let detune2 = unison_detune_cents(params.osc_2_unison_detune.value());
             let harmonize1 = unison_harmonize(params.unison_1_harmonize.value());
@@ -1854,13 +1918,35 @@ impl DspState {
                 base_hz2,
                 base_hz_sub: voice.sub.frequency(),
                 base_hz1_extra: std::array::from_fn(|i| {
-                    base_hz1 * unison_ratio(i + 1, unison_voices1, detune1, harmonize1)
+                    base_hz1
+                        * if supersaw1 {
+                            supersaw_ratio(i, detune1)
+                        } else {
+                            unison_ratio(i + 1, unison_voices1, detune1, harmonize1)
+                        }
                 }),
                 base_hz2_extra: std::array::from_fn(|i| {
-                    base_hz2 * unison_ratio(i + 1, unison_voices2, detune2, harmonize2)
+                    base_hz2
+                        * if supersaw2 {
+                            supersaw_ratio(i, detune2)
+                        } else {
+                            unison_ratio(i + 1, unison_voices2, detune2, harmonize2)
+                        }
                 }),
-                unison_scale1: unison_scale(unison_voices1),
-                unison_scale2: unison_scale(unison_voices2),
+                unison_scale1: if supersaw1 {
+                    1.0
+                } else {
+                    unison_scale(unison_voices1)
+                },
+                unison_scale2: if supersaw2 {
+                    1.0
+                } else {
+                    unison_scale(unison_voices2)
+                },
+                supersaw1,
+                supersaw2,
+                supersaw_mix1: params.osc_1_supersaw_mix.value().clamp(0.0, 1.0),
+                supersaw_mix2: params.osc_2_supersaw_mix.value().clamp(0.0, 1.0),
                 cross_mod: params.cross_modulation.value(),
                 feedback_amount: params.osc_feedback_amount.value(),
                 feedback_period: feedback_period(
@@ -2016,14 +2102,26 @@ impl DspState {
                 // Equal-power center is 1/sqrt(2). Scale so spread 0 dual-mono L=R=sample
                 // matches the pre-spread mono path (full level on both channels).
                 let mono_center = std::f32::consts::SQRT_2;
-                let gains1 =
-                    unison_voice_pan_gains(0, config.unison_voices1, spread1, PanLaw::EqualPower);
-                let gains2 =
-                    unison_voice_pan_gains(0, config.unison_voices2, spread2, PanLaw::EqualPower);
+                let center_index1 = if config.supersaw1 { 3 } else { 0 };
+                let center_index2 = if config.supersaw2 { 3 } else { 0 };
+                let gains1 = unison_voice_pan_gains(
+                    center_index1,
+                    config.unison_voices1,
+                    spread1,
+                    PanLaw::EqualPower,
+                );
+                let gains2 = unison_voice_pan_gains(
+                    center_index2,
+                    config.unison_voices2,
+                    spread2,
+                    PanLaw::EqualPower,
+                );
                 let mut l1 = s1 * gains1.left * mono_center;
                 let mut r1 = s1 * gains1.right * mono_center;
                 let mut l2 = s2 * gains2.left * mono_center;
                 let mut r2 = s2 * gains2.right * mono_center;
+                let (center1, center_l1, center_r1) = (s1, l1, r1);
+                let (center2, center_l2, center_r2) = (s2, l2, r2);
                 for (index, (osc, &audible)) in voice
                     .osc1_extra
                     .iter_mut()
@@ -2041,8 +2139,13 @@ impl DspState {
                     };
                     if sample.is_finite() {
                         s1 += sample;
+                        let pan_index = if config.supersaw1 {
+                            supersaw_pan_index(index)
+                        } else {
+                            index + 1
+                        };
                         let gains = unison_voice_pan_gains(
-                            index + 1,
+                            pan_index,
                             config.unison_voices1,
                             spread1,
                             PanLaw::EqualPower,
@@ -2068,8 +2171,13 @@ impl DspState {
                     };
                     if sample.is_finite() {
                         s2 += sample;
+                        let pan_index = if config.supersaw2 {
+                            supersaw_pan_index(index)
+                        } else {
+                            index + 1
+                        };
                         let gains = unison_voice_pan_gains(
-                            index + 1,
+                            pan_index,
                             config.unison_voices2,
                             spread2,
                             PanLaw::EqualPower,
@@ -2077,6 +2185,18 @@ impl DspState {
                         l2 += sample * gains.left * mono_center;
                         r2 += sample * gains.right * mono_center;
                     }
+                }
+                if config.supersaw1 {
+                    let mix = config.supersaw_mix1;
+                    s1 = center1 * (1.0 - mix) + (s1 - center1) * (mix / 6.0);
+                    l1 = center_l1 * (1.0 - mix) + (l1 - center_l1) * (mix / 6.0);
+                    r1 = center_r1 * (1.0 - mix) + (r1 - center_r1) * (mix / 6.0);
+                }
+                if config.supersaw2 {
+                    let mix = config.supersaw_mix2;
+                    s2 = center2 * (1.0 - mix) + (s2 - center2) * (mix / 6.0);
+                    l2 = center_l2 * (1.0 - mix) + (l2 - center_l2) * (mix / 6.0);
+                    r2 = center_r2 * (1.0 - mix) + (r2 - center_r2) * (mix / 6.0);
                 }
                 s1 *= config.unison_scale1;
                 s2 *= config.unison_scale2;
@@ -3613,5 +3733,22 @@ mod param_mod_tests {
         state.voices[0].arp_owned = true;
         apply_event(&mut state, &params, mod_event(99, 60, 143, 0.25));
         assert_eq!(state.voices[0].pn_cutoff_mod, 16.0);
+    }
+}
+
+#[cfg(test)]
+mod waveform_mapping_tests {
+    use super::*;
+
+    #[test]
+    fn helm_osc_and_lfo_indices_map_to_their_shapes() {
+        assert_eq!(helm_waveform(3.0), Waveform::SawDown);
+        assert_eq!(helm_waveform(4.0), Waveform::Saw);
+        assert_eq!(helm_waveform(5.0), Waveform::Step3);
+        assert_eq!(helm_waveform(7.0), Waveform::Step8);
+        assert_eq!(helm_waveform(8.0), Waveform::Pyramid3);
+        assert_eq!(helm_waveform(10.0), Waveform::Pyramid9);
+        assert_eq!(poly_lfo_shape(11.0), LfoShape::SampleAndHold);
+        assert_eq!(poly_lfo_shape(12.0), LfoShape::SampleAndGlide);
     }
 }
