@@ -9,7 +9,7 @@ use crate::HelmiraParams;
 slint::include_modules!();
 
 const WINDOW_W: u32 = 1194;
-const WINDOW_H: u32 = 820;
+const WINDOW_H: u32 = 736;
 
 pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
     let ui_zoom = UiZoom::new(WINDOW_W, WINDOW_H);

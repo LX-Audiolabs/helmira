@@ -5,6 +5,7 @@ export component WaveDisplay inherits Rectangle {
     in property <float> wave: 4.0;
     in property <string> title: "";
     in property <string> hover-label: "Waveform";
+    in property <color> trace-color: Lx.spectrum;
     callback clicked();
 
     border-radius: Lx.radius-sm;
@@ -49,6 +50,27 @@ export component WaveDisplay inherits Rectangle {
             vertical-stretch: 1;
             background: transparent;
 
+            for row in 3: Rectangle {
+                x: 0px;
+                y: (parent.height - 1px) * (row + 1) / 4;
+                width: 100%;
+                height: 1px;
+                background: Lx.grid;
+            }
+            for column in 8: Rectangle {
+                x: (parent.width - 1px) * (column + 1) / 9;
+                y: 0px;
+                width: 1px;
+                height: 100%;
+                background: Lx.grid;
+            }
+            Rectangle {
+                y: parent.height * 0.49;
+                width: 100%;
+                height: 1px;
+                background: Lx.grid-strong;
+            }
+
             Path {
                 width: 100%;
                 height: 100%;
@@ -57,7 +79,7 @@ export component WaveDisplay inherits Rectangle {
                 viewbox-width: 100;
                 viewbox-height: 40;
                 commands: root.cmds;
-                stroke: Lx.spectrum;
+                stroke: root.trace-color;
                 stroke-width: 1.6px;
                 fill: transparent;
             }
