@@ -102,6 +102,8 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             bind!(on_blend_changed, 146);
             bind!(on_drive_changed, 147);
             bind!(on_filter_tanh_changed, 186);
+            bind!(on_osc1_supersaw_mix_changed, 187);
+            bind!(on_osc2_supersaw_mix_changed, 188);
             bind!(on_style_changed, 148);
             bind!(on_shelf_changed, 149);
             bind!(on_osc1_spread_changed, 175);
@@ -324,6 +326,8 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             sync!(get_blend, set_blend, 146);
             sync!(get_drive, set_drive, 147);
             sync!(get_filter_tanh, set_filter_tanh, 186);
+            sync!(get_osc1_supersaw_mix, set_osc1_supersaw_mix, 187);
+            sync!(get_osc2_supersaw_mix, set_osc2_supersaw_mix, 188);
             {
                 let value = ctx.get_param_plain(186u32);
                 if value.is_finite() {

@@ -26,13 +26,23 @@ jobs:
       - name: Checkout sibling AURA
         env:
           CI_TOKEN: ${{ forgejo.token }}
+          PR_HEAD_REF: ${{ forgejo.event.pull_request.head.ref }}
         run: |
           set -euo pipefail
-          if test -f ../AURA/crates/aura/Cargo.toml; then
-            exit 0
+          aura_ref=main
+          if test "$PR_HEAD_REF" = "helmira-waveforms"; then
+            aura_ref=feat/helm-waveforms
           fi
           auth=$(printf 'oauth2:%s' "$CI_TOKEN" | base64 -w0)
-          git -c "http.extraheader=Authorization: Basic $auth" clone --depth 1 \
+          if test -f ../AURA/crates/aura/Cargo.toml; then
+            if test "$aura_ref" != main; then
+              git -C ../AURA -c "http.extraheader=Authorization: Basic $auth" fetch --depth 1 \
+                "http://192.168.129.29:3000/LXAudiolabs/aura.git" "$aura_ref"
+              git -C ../AURA checkout --force FETCH_HEAD
+            fi
+            exit 0
+          fi
+          git -c "http.extraheader=Authorization: Basic $auth" clone --depth 1 --branch "$aura_ref" \
             "http://192.168.129.29:3000/LXAudiolabs/aura.git" ../AURA
       - name: Check changes and Rust workspace
         run: |

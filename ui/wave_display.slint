@@ -3,6 +3,8 @@ import { Lx } from "../crates/lx-ui-slint/ui/lx-theme.slint";
 
 export component WaveDisplay inherits Rectangle {
     in property <float> wave: 4.0;
+    in property <int> maximum: 10;
+    in property <string> index-11-name: "Sample & Hold";
     in property <string> title: "";
     in property <string> hover-label: "Waveform";
     in property <color> trace-color: Lx.spectrum;
@@ -15,22 +17,38 @@ export component WaveDisplay inherits Rectangle {
     clip: true;
     min-height: 72px;
 
-    property <int> idx: clamp(round(root.wave), 0, 10);
-    property <string> hover-display: root.hover-label + ": " + root.idx;
+    property <int> idx: clamp(round(root.wave), 0, root.maximum);
+    property <string> shape-name: root.idx == 0 ? "Sine"
+        : root.idx == 1 ? "Triangle"
+        : root.idx == 2 ? "Square"
+        : root.idx == 3 ? "Down Saw"
+        : root.idx == 4 ? "Up Saw"
+        : root.idx == 5 ? "3 Step"
+        : root.idx == 6 ? "4 Step"
+        : root.idx == 7 ? "8 Step"
+        : root.idx == 8 ? "3 Pyramid"
+        : root.idx == 9 ? "5 Pyramid"
+        : root.idx == 10 ? "9 Pyramid"
+        : root.idx == 11 ? root.index-11-name
+        : "Sample & Glide";
+    property <string> hover-display: root.hover-label + ": " + root.shape-name;
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
     // viewBox 0..100 × 0..40; mid y = 20
     property <string> cmds:
         root.idx == 0 ? "M 0 20 C 12 0 18 0 25 20 C 32 40 38 40 50 20 C 62 0 68 0 75 20 C 82 40 88 40 100 20"
         : root.idx == 1 ? "M 0 20 L 25 2 L 75 38 L 100 20"
         : root.idx == 2 ? "M 0 20 L 0 4 L 50 4 L 50 36 L 100 36 L 100 20"
-        : root.idx == 3 ? "M 0 20 L 0 4 L 35 4 L 35 36 L 100 36 L 100 20"
-        : root.idx == 4 ? "M 0 4 L 100 36 L 100 20 L 0 20 Z"
+        : root.idx == 3 ? "M 0 4 L 100 36 L 100 20 L 0 20 Z"
+        : root.idx == 4 ? "M 0 36 L 100 4 L 100 20 L 0 20 Z"
         : root.idx == 5 ? "M 0 20 L 0 36 L 33 36 L 33 20 L 33 4 L 66 4 L 66 20 L 66 36 L 100 36 L 100 20"
         : root.idx == 6 ? "M 0 20 L 0 36 L 25 36 L 25 12 L 50 12 L 50 36 L 75 36 L 75 4 L 100 4 L 100 20"
         : root.idx == 7 ? "M 0 20 L 12 36 L 12 4 L 25 4 L 25 36 L 37 36 L 37 4 L 50 4 L 50 36 L 62 36 L 62 4 L 75 4 L 75 36 L 87 36 L 87 4 L 100 4 L 100 20"
         : root.idx == 8 ? "M 0 20 L 25 4 L 50 20 L 75 36 L 100 20"
         : root.idx == 9 ? "M 0 20 L 20 36 L 40 4 L 60 36 L 80 4 L 100 20"
-        : "M 0 20 L 10 4 L 20 36 L 30 8 L 40 32 L 50 4 L 60 36 L 70 12 L 80 28 L 90 6 L 100 20";
+        : root.idx == 10 ? "M 0 20 L 10 4 L 20 36 L 30 8 L 40 32 L 50 4 L 60 36 L 70 12 L 80 28 L 90 6 L 100 20"
+        : root.idx == 11 && root.index-11-name == "Supersaw" ? "M 0 8 L 100 8 M 0 18 L 100 18 M 0 28 L 100 28"
+        : root.idx == 11 ? "M 0 12 L 25 12 L 25 30 L 65 30 L 65 8 L 100 8"
+        : "M 0 30 C 18 30 32 8 50 8 C 68 8 82 30 100 30";
 
     VerticalLayout {
         padding: 4px;
