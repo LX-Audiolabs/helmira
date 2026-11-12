@@ -1,7 +1,11 @@
 /target/
+
+# Local planning / agent scratch — never publish (Forgejo or GitHub)
 /docs/
-/.delta/
+docs/
 AGENTS.md
+.superpowers/
 .superpowers/sdd/
 
+/.delta/
 .worktrees/

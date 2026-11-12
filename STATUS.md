@@ -143,7 +143,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 ## Process
 
 - Implementer: Codex. Reviewer: session agent → push → `tea pr create`.
-- Commits English imperative. German chat. No commit `docs/` / `AGENTS.md`.
+- Commits English imperative. German chat. No commit `docs/` / `AGENTS.md` / `.superpowers/`.
+- Forgejo `pre-receive` rejects those paths; local: `git config core.hooksPath .githooks`. If they were force-added: `scripts/ensure-docs-untracked.sh`.
 - No CHANGELOG until tagged release. Work on feature branch in-place.
 
 ## Slice 3f (merged)

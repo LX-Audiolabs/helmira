@@ -1,1 +1,6 @@
 tests/fixtures/helm/*.helm -text whitespace=cr-at-eol
+
+# Belt-and-suspenders: even if force-added, omit from archive exports
+docs/** export-ignore
+AGENTS.md export-ignore
+.superpowers/** export-ignore

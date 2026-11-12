@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Reject commits that stage local-only planning files.
+set -euo pipefail
+
+blocked=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '^(docs/|AGENTS\.md$|\.superpowers/)' || true)
+if [ -n "$blocked" ]; then
+  echo "pre-commit: refusing local-only paths (keep them gitignored):" >&2
+  printf '%s\n' "$blocked" >&2
+  echo "Unstage with: git rm -r --cached -- <path>" >&2
+  exit 1
+fi
