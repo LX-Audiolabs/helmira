@@ -1,18 +1,77 @@
-// Compact envelope editor: amber curve, dark grid, and stage bars echo Helm's
-// envelope readout while keeping Helmira's own drawing and amber palette.
+// Helm-like envelope card: badge | graph | A/D/S/R bars on the right.
+// Bars are the editors (not decorative). Graph follows live values.
 import { Lx } from "../crates/lx-ui-slint/ui/lx-theme.slint";
 import { ModSourceBadge } from "mod_source_badge.slint";
 
+// Compact horizontal stage editor (Helm LinearBar stand-in).
+component AdsrStageBar inherits Rectangle {
+    in-out property <float> value: 0.5;
+    in property <float> minimum: 0.0;
+    in property <float> maximum: 1.0;
+    in property <float> default-value: 0.5;
+    in property <string> hover-label: "Stage";
+    callback changed(float);
+
+    height: 14px;
+    vertical-stretch: 0;
+    background: #242424;
+    border-radius: 2px;
+    border-width: 1px;
+    border-color: Lx.stage-rim;
+    clip: true;
+
+    property <float> norm: clamp((root.value - root.minimum) / max(root.maximum - root.minimum, 0.0001), 0, 1);
+    property <string> hover-display: root.hover-label + ": " + root.value;
+    changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
+
+    Rectangle {
+        width: parent.width * root.norm;
+        height: 100%;
+        background: @linear-gradient(90deg, #7a7a7a 0%, #c0c0c0 55%, #9b9b9b 100%);
+    }
+
+    ta := TouchArea {
+        changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
+        function apply_x(mx: length) {
+            let n = clamp((mx / 1px) / max(parent.width / 1px, 1.0), 0, 1);
+            root.value = root.minimum + n * (root.maximum - root.minimum);
+            root.changed(root.value);
+        }
+        clicked => { self.apply_x(self.mouse-x); }
+        moved => {
+            if !self.pressed { return; }
+            self.apply_x(self.mouse-x);
+        }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                root.value = root.default-value;
+                root.changed(root.value);
+            }
+        }
+    }
+}
+
 export component AdsrDisplay inherits Rectangle {
     in property <string> title: "ENVELOPE";
-    in property <float> a: 0.0;
-    in property <float> d: 1.5;
-    in property <float> s: 0.5;
-    in property <float> r: 1.5;
+    in-out property <float> a: 0.0;
+    in-out property <float> d: 1.5;
+    in-out property <float> s: 0.5;
+    in-out property <float> r: 1.5;
+    in property <float> a-max: 4.0;
+    in property <float> d-max: 4.0;
+    in property <float> r-max: 4.0;
+    in property <float> a-default: 0.0;
+    in property <float> d-default: 1.5;
+    in property <float> s-default: 0.5;
+    in property <float> r-default: 1.5;
+
+    callback a_changed(float);
+    callback d_changed(float);
+    callback s_changed(float);
+    callback r_changed(float);
 
     width: 100%;
-    height: 82px;
-    min-height: 82px;
+    height: 118px;
     border-radius: Lx.radius-sm;
     background: Lx.stage;
     border-width: 1px;
@@ -47,7 +106,7 @@ export component AdsrDisplay inherits Rectangle {
             Rectangle {
                 horizontal-stretch: 1;
                 vertical-stretch: 1;
-                min-height: 48px;
+                min-height: 72px;
                 background: transparent;
                 for row in 4: Rectangle {
                     x: 0px;
@@ -77,26 +136,83 @@ export component AdsrDisplay inherits Rectangle {
                 }
             }
             VerticalLayout {
-                width: 76px;
-                spacing: 2px;
-                for stage[i] in ["A", "D", "S", "R"]: HorizontalLayout {
-                    spacing: 3px;
+                width: 92px;
+                spacing: 4px;
+                alignment: space-around;
+                HorizontalLayout {
+                    spacing: 4px;
                     Text {
-                        width: 8px;
-                        text: stage;
+                        width: 10px;
+                        text: "A";
                         color: Lx.text-muted;
-                        font-size: 8px;
+                        font-size: 9px;
                         vertical-alignment: center;
                     }
-                    Rectangle {
+                    AdsrStageBar {
                         horizontal-stretch: 1;
-                        height: 7px;
-                        background: #242424;
-                        Rectangle {
-                            width: (i == 0 ? clamp(root.a / 4, 0.04, 1) : i == 1 ? clamp(root.d / 4, 0.04, 1) : i == 2 ? clamp(root.s, 0.04, 1) : clamp(root.r / 4, 0.04, 1)) * parent.width;
-                            height: 100%;
-                            background: #9b9b9b;
-                        }
+                        value <=> root.a;
+                        minimum: 0;
+                        maximum: root.a-max;
+                        default-value: root.a-default;
+                        hover-label: root.title + " Attack";
+                        changed(v) => { root.a_changed(v); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    Text {
+                        width: 10px;
+                        text: "D";
+                        color: Lx.text-muted;
+                        font-size: 9px;
+                        vertical-alignment: center;
+                    }
+                    AdsrStageBar {
+                        horizontal-stretch: 1;
+                        value <=> root.d;
+                        minimum: 0;
+                        maximum: root.d-max;
+                        default-value: root.d-default;
+                        hover-label: root.title + " Decay";
+                        changed(v) => { root.d_changed(v); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    Text {
+                        width: 10px;
+                        text: "S";
+                        color: Lx.text-muted;
+                        font-size: 9px;
+                        vertical-alignment: center;
+                    }
+                    AdsrStageBar {
+                        horizontal-stretch: 1;
+                        value <=> root.s;
+                        minimum: 0;
+                        maximum: 1;
+                        default-value: root.s-default;
+                        hover-label: root.title + " Sustain";
+                        changed(v) => { root.s_changed(v); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    Text {
+                        width: 10px;
+                        text: "R";
+                        color: Lx.text-muted;
+                        font-size: 9px;
+                        vertical-alignment: center;
+                    }
+                    AdsrStageBar {
+                        horizontal-stretch: 1;
+                        value <=> root.r;
+                        minimum: 0;
+                        maximum: root.r-max;
+                        default-value: root.r-default;
+                        hover-label: root.title + " Release";
+                        changed(v) => { root.r_changed(v); }
                     }
                 }
             }

@@ -57,6 +57,8 @@ export component FilterHBar inherits Rectangle {
     in property <float> maximum: 1.0;
     in property <float> default-value: 0.5;
     in property <bool> bipolar: false;
+    // true: snap to integer stops (shelf LOW/BAND/HIGH). Blend stays continuous.
+    in property <bool> discrete: false;
     callback changed(float);
 
     preferred-height: 12px;
@@ -89,6 +91,15 @@ export component FilterHBar inherits Rectangle {
         height: 100%;
         background: Lx.amber;
     }
+    if root.discrete: Rectangle {
+        x: 0px; width: 1px; height: 100%; background: Lx.grid-strong;
+    }
+    if root.discrete: Rectangle {
+        x: parent.width * 0.5 - 0.5px; width: 1px; height: 100%; background: Lx.grid-strong;
+    }
+    if root.discrete: Rectangle {
+        x: parent.width - 1px; width: 1px; height: 100%; background: Lx.grid-strong;
+    }
     Rectangle {
         x: parent.width * root.norm - 3px;
         y: 1px;
@@ -100,16 +111,18 @@ export component FilterHBar inherits Rectangle {
 
     ta := TouchArea {
         changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
-        clicked => {
-            let n = clamp((self.mouse-x / 1px) / max(parent.width / 1px, 1.0), 0, 1);
-            root.value = root.minimum + n * (root.maximum - root.minimum);
+        function apply_x(mx: length) {
+            let n = clamp((mx / 1px) / max(parent.width / 1px, 1.0), 0, 1);
+            let raw = root.minimum + n * (root.maximum - root.minimum);
+            root.value = root.discrete
+                ? round(clamp(raw, root.minimum, root.maximum))
+                : raw;
             root.changed(root.value);
         }
+        clicked => { self.apply_x(self.mouse-x); }
         moved => {
             if !self.pressed { return; }
-            let n = clamp((self.mouse-x / 1px) / max(parent.width / 1px, 1.0), 0, 1);
-            root.value = root.minimum + n * (root.maximum - root.minimum);
-            root.changed(root.value);
+            self.apply_x(self.mouse-x);
         }
         pointer-event(e) => {
             if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
@@ -138,6 +151,11 @@ export component FilterResponse inherits Rectangle {
     callback blend_changed(float);
 
     property <bool> shelf-mode: root.style >= 1.5;
+    // Force curve recompute when any response input moves (Path string dep edge cases).
+    property <float> curve-seed:
+        root.cutoff + root.resonance * 10.0 + root.blend * 100.0
+        + root.drive * 0.01 + root.style * 1000.0 + root.shelf * 10000.0
+        + (root.soft-clip ? 0.001 : 0.0) + (root.active ? 0.0001 : 0.0);
     property <string> hover-display: root.shelf-mode
         ? ("Filter Cutoff: " + root.cutoff + " · Drive: " + root.drive + " dB")
         : ("Filter Cutoff: " + root.cutoff + " · Resonance: " + root.resonance);
@@ -190,7 +208,9 @@ export component FilterResponse inherits Rectangle {
     }
 
     property <string> curve-path:
-        "M 0 \{100 * (1 - root.response-level(28))}"
+        // touch curve-seed so bindings invalidate even if pure chain is short-circuited
+        (root.curve-seed * 0.0 == 0.0 ? "" : "")
+        + "M 0 \{100 * (1 - root.response-level(28))}"
         + root.point_cmd(1)
         + root.point_cmd(2)
         + root.point_cmd(3)
