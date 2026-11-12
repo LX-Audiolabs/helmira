@@ -1,0 +1,30 @@
+// Original Helmira modulation-source mark, drawn in Slint to match the UI.
+import { Lx } from "../crates/lx-ui-slint/ui/lx-theme.slint";
+
+export component ModSourceBadge inherits Rectangle {
+    width: 24px;
+    height: 24px;
+    border-radius: 12px;
+    background: @linear-gradient(145deg, #4a4a4a 0%, #252525 58%, #171717 100%);
+    border-width: 1px;
+    border-color: #111111;
+    drop-shadow-offset-x: 0px;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-blur: 2px;
+    drop-shadow-color: #00000088;
+
+    Path {
+        width: 66%;
+        height: 66%;
+        x: 4px;
+        y: 4px;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: "M 4 19 L 4 12 C 4 7 7 4 12 4 C 17 4 20 7 20 12 L 20 19 L 15 19 L 15 13 L 9 13 L 9 19 Z M 7 19 L 7 14 M 17 19 L 17 14";
+        stroke: Lx.amber-hot;
+        stroke-width: 1.8px;
+        fill: #ff8c1a33;
+    }
+}

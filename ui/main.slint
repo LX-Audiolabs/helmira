@@ -1,6 +1,7 @@
 import { Lx, LxShellHeader, LxPanel, LxKnob, LxSlider, LxTabs, LxToggleBtn, LxCycleBtn } from "../crates/lx-ui-slint/ui/lx.slint";
 import { ScrollView } from "std-widgets.slint";
 import { AdsrDisplay } from "adsr_display.slint";
+import { ModSourceBadge } from "mod_source_badge.slint";
 import { WaveDisplay } from "wave_display.slint";
 import { StepSequencer } from "step_sequencer.slint";
 import { DragValue } from "drag_value.slint";
@@ -13,9 +14,9 @@ export component AppWindow inherits Window {
     title: "Helmira";
     // Three equal columns (~390 each) + padding/gaps — no stretch race
     preferred-width: 1194px;
-    preferred-height: 820px;
+    preferred-height: 736px;
     min-width: 1194px;
-    min-height: 820px;
+    min-height: 736px;
     background: Lx.window;
     default-font-family: "Noto Sans";
 
@@ -1090,7 +1091,7 @@ export component AppWindow inherits Window {
                                         LxKnob { hover-label: "Delay Mix"; label: "MIX"; value <=> root.delay_mix; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.delay_mix_changed(v); } }
                                         LxKnob { hover-label: "Delay Frequency"; label: "FREQ"; value <=> root.delay_freq; minimum: -2; maximum: 5; default-value: 2; small: true; changed(v) => { root.delay_freq_changed(v); } }
                                         LxCycleBtn { hover-label: "Delay Sync";
-                                            choices: ["0", "1", "2", "3"];
+                                            choices: ["Hz", "1/x", ".", "T"];
                                             index <=> root.ui_delay_sync;
                                             btn-width: 44px;
                                             changed(i) => {
@@ -1176,7 +1177,7 @@ export component AppWindow inherits Window {
                                     spacing: 4px;
                                     LxKnob { hover-label: "Arpeggiator Frequency"; label: "FREQ"; value <=> root.arp_freq; minimum: -1; maximum: 4; default-value: 2; small: true; changed(v) => { root.arp_freq_changed(v); } }
                                     LxCycleBtn { hover-label: "Arpeggiator Sync";
-                                        choices: ["0", "1", "2", "3"];
+                                        choices: ["Hz", "1/x", ".", "T"];
                                         index <=> root.ui_arp_sync;
                                         btn-width: 44px;
                                         changed(i) => {
@@ -1209,7 +1210,16 @@ export component AppWindow inherits Window {
                             VerticalLayout {
                                 padding: Lx.pad-sm;
                                 spacing: Lx.gap-sm;
-                                Text { text: "STEP SEQUENCER"; color: Lx.amber-hot; font-weight: 700; }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    ModSourceBadge { width: 20px; height: 20px; }
+                                    Text {
+                                        text: "STEP SEQUENCER";
+                                        color: Lx.amber-hot;
+                                        font-weight: 700;
+                                        vertical-alignment: center;
+                                    }
+                                }
                                 StepSequencer {
                                     height: 96px;
                                     num-steps: root.step_num;
@@ -1291,7 +1301,7 @@ export component AppWindow inherits Window {
                                         changed(v) => { root.step_rate_changed(v); }
                                     }
                                     LxCycleBtn { hover-label: "Step Sync";
-                                        choices: ["0", "1", "2", "3"];
+                                        choices: ["Hz", "1/x", ".", "T"];
                                         index <=> root.ui_step_sync;
                                         btn-width: 44px;
                                         changed(i) => {
@@ -1326,17 +1336,73 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                // ROW2 MOD — full canvas width under equal cols; keep short (matrix rebuild later)
+                // MOD tabs with fixed voice controls to the right.
                 VerticalLayout {
                     spacing: 4px;
                     vertical-stretch: 0;
-                    LxTabs {
-                        pages: ["ENV", "LFO", "MATRIX", "KB MODS"];
-                        index <=> root.mod_tab;
+                    HorizontalLayout {
+                        spacing: Lx.gap-sm;
+                        vertical-stretch: 0;
+                        LxTabs {
+                            horizontal-stretch: 1;
+                            pages: ["ENV", "LFO"];
+                            index <=> root.mod_tab;
+                        }
+                        LxPanel {
+                            width: 390px;
+                            height: 112px;
+                            horizontal-stretch: 0;
+                            HorizontalLayout {
+                                padding: 4px;
+                                spacing: 8px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        Text { text: "VOICES"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                        Text { text: "not wired"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
+                                    }
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        Text { text: "PITCH BEND"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                        Text { text: "not wired"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
+                                    }
+                                    LxKnob {
+                                        hover-label: "Velocity Track";
+                                        label: "VEL TRACK";
+                                        value <=> root.velocity_track;
+                                        minimum: -1; maximum: 1; default-value: 0; small: true;
+                                        changed(v) => { root.velocity_track_changed(v); }
+                                    }
+                                }
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        Text { text: "PORTA"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                        Text { text: "not wired"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
+                                    }
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        Text { text: "PORTA TYPE"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                        Text { text: "OFF  AUT  ON"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
+                                    }
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        Text { text: "LEGATO"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                        Text { text: "not wired"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     // ENV — 3 equal panels, compact ADSR
                     if root.mod_tab == 0: HorizontalLayout {
+                        width: 100%;
+                        horizontal-stretch: 1;
                         spacing: Lx.gap-sm;
                         vertical-stretch: 0;
                         LxPanel {
@@ -1344,12 +1410,11 @@ export component AppWindow inherits Window {
                             VerticalLayout {
                                 padding: 4px;
                                 spacing: 2px;
-                                Text { text: "AMP ENV"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; }
                                 AdsrDisplay {
-                                    title: "";
+                                    title: "AMPLITUDE ENVELOPE";
                                     a: root.amp_a; d: root.amp_d; s: root.amp_s; r: root.amp_r;
                                     width: 100%;
-                                    height: 44px;
+                                    height: 82px;
                                 }
                                 HorizontalLayout {
                                     spacing: 2px;
@@ -1365,12 +1430,11 @@ export component AppWindow inherits Window {
                             VerticalLayout {
                                 padding: 4px;
                                 spacing: 2px;
-                                Text { text: "FIL ENV"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; }
                                 AdsrDisplay {
-                                    title: "";
+                                    title: "FILTER ENVELOPE";
                                     a: root.fil_a; d: root.fil_d; s: root.fil_s; r: root.fil_r;
                                     width: 100%;
-                                    height: 44px;
+                                    height: 82px;
                                 }
                                 HorizontalLayout {
                                     spacing: 2px;
@@ -1387,12 +1451,11 @@ export component AppWindow inherits Window {
                             VerticalLayout {
                                 padding: 4px;
                                 spacing: 2px;
-                                Text { text: "MOD ENV"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; }
                                 AdsrDisplay {
-                                    title: "";
+                                    title: "MODULATION ENVELOPE";
                                     a: root.mod_a; d: root.mod_d; s: root.mod_s; r: root.mod_r;
                                     width: 100%;
-                                    height: 44px;
+                                    height: 82px;
                                 }
                                 HorizontalLayout {
                                     spacing: 2px;
@@ -1405,8 +1468,10 @@ export component AppWindow inherits Window {
                         }
                     }
 
-                    // LFO — one short row of 4 strips (full width)
+                    // Four equal Helm-style LFO modules share one compact row.
                     if root.mod_tab == 1: HorizontalLayout {
+                        width: 100%;
+                        horizontal-stretch: 1;
                         spacing: Lx.gap-sm;
                         vertical-stretch: 0;
                         LxPanel {
@@ -1416,12 +1481,17 @@ export component AppWindow inherits Window {
                                 spacing: 2px;
                                 Text { text: "POLY LFO"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; }
                                 HorizontalLayout {
+                                    spacing: 4px;
+                                    ModSourceBadge { }
+                                    WaveDisplay { horizontal-stretch: 1; height: 62px; wave: root.poly_lfo_wave; trace-color: Lx.amber-hot; hover-label: "Poly LFO Shape"; }
+                                }
+                                HorizontalLayout {
                                     spacing: 2px;
                                     LxKnob { hover-label: "Poly LFO Amp"; label: "AMP"; value <=> root.poly_lfo_amp; minimum: -1; maximum: 1; default-value: 1; small: true; changed(v) => { root.poly_lfo_amp_changed(v); } }
                                     LxKnob { hover-label: "Poly LFO Frequency"; label: "FREQ"; value <=> root.poly_lfo_freq; minimum: 0.01; maximum: 20; default-value: 1; small: true; changed(v) => { root.poly_lfo_freq_changed(v); } }
                                     LxKnob { hover-label: "Poly LFO Wave"; label: "WAVE"; value <=> root.poly_lfo_wave; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.poly_lfo_wave_changed(v); } }
                                     LxCycleBtn { hover-label: "Poly LFO Sync";
-                                        choices: ["0", "1", "2", "3"];
+                                        choices: ["Hz", "1/x", ".", "T"];
                                         index <=> root.ui_poly_lfo_sync;
                                         btn-width: 36px;
                                         changed(i) => {
@@ -1441,12 +1511,17 @@ export component AppWindow inherits Window {
                                 spacing: 2px;
                                 Text { text: "MONO 1"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; }
                                 HorizontalLayout {
+                                    spacing: 4px;
+                                    ModSourceBadge { }
+                                    WaveDisplay { horizontal-stretch: 1; height: 62px; wave: root.mono_lfo1_wave; trace-color: Lx.amber-hot; hover-label: "Mono LFO 1 Shape"; }
+                                }
+                                HorizontalLayout {
                                     spacing: 2px;
                                     LxKnob { hover-label: "Mono LFO 1 Amp"; label: "AMP"; value <=> root.mono_lfo1_amp; minimum: -1; maximum: 1; default-value: 1; small: true; changed(v) => { root.mono_lfo1_amp_changed(v); } }
                                     LxKnob { hover-label: "Mono LFO 1 Frequency"; label: "FREQ"; value <=> root.mono_lfo1_freq; minimum: 0.01; maximum: 20; default-value: 1; small: true; changed(v) => { root.mono_lfo1_freq_changed(v); } }
                                     LxKnob { hover-label: "Mono LFO 1 Wave"; label: "WAVE"; value <=> root.mono_lfo1_wave; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.mono_lfo1_wave_changed(v); } }
                                     LxCycleBtn { hover-label: "Mono LFO 1 Sync";
-                                        choices: ["0", "1", "2", "3"];
+                                        choices: ["Hz", "1/x", ".", "T"];
                                         index <=> root.ui_mono_lfo1_sync;
                                         btn-width: 36px;
                                         changed(i) => {
@@ -1476,12 +1551,17 @@ export component AppWindow inherits Window {
                                 spacing: 2px;
                                 Text { text: "MONO 2"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; }
                                 HorizontalLayout {
+                                    spacing: 4px;
+                                    ModSourceBadge { }
+                                    WaveDisplay { horizontal-stretch: 1; height: 62px; wave: root.mono_lfo2_wave; trace-color: Lx.amber-hot; hover-label: "Mono LFO 2 Shape"; }
+                                }
+                                HorizontalLayout {
                                     spacing: 2px;
                                     LxKnob { hover-label: "Mono LFO 2 Amp"; label: "AMP"; value <=> root.mono_lfo2_amp; minimum: -1; maximum: 1; default-value: 1; small: true; changed(v) => { root.mono_lfo2_amp_changed(v); } }
                                     LxKnob { hover-label: "Mono LFO 2 Frequency"; label: "FREQ"; value <=> root.mono_lfo2_freq; minimum: 0.01; maximum: 20; default-value: 1; small: true; changed(v) => { root.mono_lfo2_freq_changed(v); } }
                                     LxKnob { hover-label: "Mono LFO 2 Wave"; label: "WAVE"; value <=> root.mono_lfo2_wave; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.mono_lfo2_wave_changed(v); } }
                                     LxCycleBtn { hover-label: "Mono LFO 2 Sync";
-                                        choices: ["0", "1", "2", "3"];
+                                        choices: ["Hz", "1/x", ".", "T"];
                                         index <=> root.ui_mono_lfo2_sync;
                                         btn-width: 36px;
                                         changed(i) => {
@@ -1511,6 +1591,11 @@ export component AppWindow inherits Window {
                                 spacing: 2px;
                                 Text { text: "SMOOTH RND"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; }
                                 HorizontalLayout {
+                                    spacing: 4px;
+                                    ModSourceBadge { }
+                                    WaveDisplay { horizontal-stretch: 1; height: 62px; wave: 0; trace-color: Lx.amber-hot; hover-label: "Smooth Random Shape"; }
+                                }
+                                HorizontalLayout {
                                     spacing: 2px;
                                     LxKnob { hover-label: "Smooth Rnd Amp"; label: "AMP"; value <=> root.smooth_rnd_amp; minimum: -1; maximum: 1; default-value: 1; small: true; changed(v) => { root.smooth_rnd_amp_changed(v); } }
                                     LxKnob { hover-label: "Smooth Rnd Smooth"; label: "SMTH"; value <=> root.smooth_rnd_smooth; minimum: 0; maximum: 0.999; default-value: 0.9; small: true; changed(v) => { root.smooth_rnd_smooth_changed(v); } }
@@ -1518,168 +1603,12 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
-
-                    // MATRIX — placeholder list (node-graph rebuild later); short scroll
-                    if root.mod_tab == 2: LxPanel {
-                        vertical-stretch: 0;
-                        VerticalLayout {
-                            padding: 4px;
-                            spacing: 2px;
-                            Text { text: "MATRIX (list temp — graph later)"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; }
-                            ScrollView {
-                                height: 140px;
-                                VerticalLayout {
-                                    spacing: 2px;
-                                    HorizontalLayout {
-                                        Text { text: "01"; color: Lx.amber-hot; vertical-alignment: center; }
-                                        LxKnob { hover-label: "Route 01 Source"; label: "SRC"; value <=> root.route_01_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_01_src_changed(v); } }
-                                        LxKnob { hover-label: "Route 01 Destination"; label: "DST"; value <=> root.route_01_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_01_dst_changed(v); } }
-                                        LxKnob { hover-label: "Route 01 Amount"; label: "AMT"; value <=> root.route_01_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_01_amt_changed(v); } }
-                                    }
-                                    HorizontalLayout {
-                                        Text { text: "02"; color: Lx.amber-hot; vertical-alignment: center; }
-                                        LxKnob { hover-label: "Route 02 Source"; label: "SRC"; value <=> root.route_02_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_02_src_changed(v); } }
-                                        LxKnob { hover-label: "Route 02 Destination"; label: "DST"; value <=> root.route_02_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_02_dst_changed(v); } }
-                                        LxKnob { hover-label: "Route 02 Amount"; label: "AMT"; value <=> root.route_02_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_02_amt_changed(v); } }
-                                    }
-                                    HorizontalLayout {
-                                        Text { text: "03"; color: Lx.amber-hot; vertical-alignment: center; }
-                                        LxKnob { hover-label: "Route 03 Source"; label: "SRC"; value <=> root.route_03_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_03_src_changed(v); } }
-                                        LxKnob { hover-label: "Route 03 Destination"; label: "DST"; value <=> root.route_03_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_03_dst_changed(v); } }
-                                        LxKnob { hover-label: "Route 03 Amount"; label: "AMT"; value <=> root.route_03_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_03_amt_changed(v); } }
-                                    }
-                                    HorizontalLayout {
-                                        Text { text: "04"; color: Lx.amber-hot; vertical-alignment: center; }
-                                        LxKnob { hover-label: "Route 04 Source"; label: "SRC"; value <=> root.route_04_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_04_src_changed(v); } }
-                                        LxKnob { hover-label: "Route 04 Destination"; label: "DST"; value <=> root.route_04_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_04_dst_changed(v); } }
-                                        LxKnob { hover-label: "Route 04 Amount"; label: "AMT"; value <=> root.route_04_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_04_amt_changed(v); } }
-                                    }
-                                    HorizontalLayout {
-                                        Text { text: "05"; color: Lx.amber-hot; vertical-alignment: center; }
-                                        LxKnob { hover-label: "Route 05 Source"; label: "SRC"; value <=> root.route_05_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_05_src_changed(v); } }
-                                        LxKnob { hover-label: "Route 05 Destination"; label: "DST"; value <=> root.route_05_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_05_dst_changed(v); } }
-                                        LxKnob { hover-label: "Route 05 Amount"; label: "AMT"; value <=> root.route_05_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_05_amt_changed(v); } }
-                                    }
-                                    HorizontalLayout {
-                                        Text { text: "06"; color: Lx.amber-hot; vertical-alignment: center; }
-                                        LxKnob { hover-label: "Route 06 Source"; label: "SRC"; value <=> root.route_06_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_06_src_changed(v); } }
-                                        LxKnob { hover-label: "Route 06 Destination"; label: "DST"; value <=> root.route_06_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_06_dst_changed(v); } }
-                                        LxKnob { hover-label: "Route 06 Amount"; label: "AMT"; value <=> root.route_06_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_06_amt_changed(v); } }
-                                    }
-                                    HorizontalLayout {
-                                        Text { text: "07"; color: Lx.amber-hot; vertical-alignment: center; }
-                                        LxKnob { hover-label: "Route 07 Source"; label: "SRC"; value <=> root.route_07_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_07_src_changed(v); } }
-                                        LxKnob { hover-label: "Route 07 Destination"; label: "DST"; value <=> root.route_07_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_07_dst_changed(v); } }
-                                        LxKnob { hover-label: "Route 07 Amount"; label: "AMT"; value <=> root.route_07_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_07_amt_changed(v); } }
-                                    }
-                                    HorizontalLayout {
-                                        Text { text: "08"; color: Lx.amber-hot; vertical-alignment: center; }
-                                        LxKnob { hover-label: "Route 08 Source"; label: "SRC"; value <=> root.route_08_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_08_src_changed(v); } }
-                                        LxKnob { hover-label: "Route 08 Destination"; label: "DST"; value <=> root.route_08_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_08_dst_changed(v); } }
-                                        LxKnob { hover-label: "Route 08 Amount"; label: "AMT"; value <=> root.route_08_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_08_amt_changed(v); } }
-                                    }
-                                    HorizontalLayout {
-                                        Text { text: "09"; color: Lx.amber-hot; vertical-alignment: center; }
-                                        LxKnob { hover-label: "Route 09 Source"; label: "SRC"; value <=> root.route_09_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_09_src_changed(v); } }
-                                        LxKnob { hover-label: "Route 09 Destination"; label: "DST"; value <=> root.route_09_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_09_dst_changed(v); } }
-                                        LxKnob { hover-label: "Route 09 Amount"; label: "AMT"; value <=> root.route_09_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_09_amt_changed(v); } }
-                                    }
-                                    HorizontalLayout {
-                                        Text { text: "10"; color: Lx.amber-hot; vertical-alignment: center; }
-                                        LxKnob { hover-label: "Route 10 Source"; label: "SRC"; value <=> root.route_10_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_10_src_changed(v); } }
-                                        LxKnob { hover-label: "Route 10 Destination"; label: "DST"; value <=> root.route_10_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_10_dst_changed(v); } }
-                                        LxKnob { hover-label: "Route 10 Amount"; label: "AMT"; value <=> root.route_10_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_10_amt_changed(v); } }
-                                    }
-                                    HorizontalLayout {
-                                        Text { text: "11"; color: Lx.amber-hot; vertical-alignment: center; }
-                                        LxKnob { hover-label: "Route 11 Source"; label: "SRC"; value <=> root.route_11_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_11_src_changed(v); } }
-                                        LxKnob { hover-label: "Route 11 Destination"; label: "DST"; value <=> root.route_11_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_11_dst_changed(v); } }
-                                        LxKnob { hover-label: "Route 11 Amount"; label: "AMT"; value <=> root.route_11_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_11_amt_changed(v); } }
-                                    }
-                                    HorizontalLayout {
-                                        Text { text: "12"; color: Lx.amber-hot; vertical-alignment: center; }
-                                        LxKnob { hover-label: "Route 12 Source"; label: "SRC"; value <=> root.route_12_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_12_src_changed(v); } }
-                                        LxKnob { hover-label: "Route 12 Destination"; label: "DST"; value <=> root.route_12_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_12_dst_changed(v); } }
-                                        LxKnob { hover-label: "Route 12 Amount"; label: "AMT"; value <=> root.route_12_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_12_amt_changed(v); } }
-                                    }
-                                    HorizontalLayout {
-                                        Text { text: "13"; color: Lx.amber-hot; vertical-alignment: center; }
-                                        LxKnob { hover-label: "Route 13 Source"; label: "SRC"; value <=> root.route_13_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_13_src_changed(v); } }
-                                        LxKnob { hover-label: "Route 13 Destination"; label: "DST"; value <=> root.route_13_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_13_dst_changed(v); } }
-                                        LxKnob { hover-label: "Route 13 Amount"; label: "AMT"; value <=> root.route_13_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_13_amt_changed(v); } }
-                                    }
-                                    HorizontalLayout {
-                                        Text { text: "14"; color: Lx.amber-hot; vertical-alignment: center; }
-                                        LxKnob { hover-label: "Route 14 Source"; label: "SRC"; value <=> root.route_14_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_14_src_changed(v); } }
-                                        LxKnob { hover-label: "Route 14 Destination"; label: "DST"; value <=> root.route_14_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_14_dst_changed(v); } }
-                                        LxKnob { hover-label: "Route 14 Amount"; label: "AMT"; value <=> root.route_14_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_14_amt_changed(v); } }
-                                    }
-                                    HorizontalLayout {
-                                        Text { text: "15"; color: Lx.amber-hot; vertical-alignment: center; }
-                                        LxKnob { hover-label: "Route 15 Source"; label: "SRC"; value <=> root.route_15_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_15_src_changed(v); } }
-                                        LxKnob { hover-label: "Route 15 Destination"; label: "DST"; value <=> root.route_15_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_15_dst_changed(v); } }
-                                        LxKnob { hover-label: "Route 15 Amount"; label: "AMT"; value <=> root.route_15_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_15_amt_changed(v); } }
-                                    }
-                                    HorizontalLayout {
-                                        Text { text: "16"; color: Lx.amber-hot; vertical-alignment: center; }
-                                        LxKnob { hover-label: "Route 16 Source"; label: "SRC"; value <=> root.route_16_src; minimum: 0; maximum: 9; step: 1; default-value: 0; small: true; changed(v) => { root.route_16_src_changed(v); } }
-                                        LxKnob { hover-label: "Route 16 Destination"; label: "DST"; value <=> root.route_16_dst; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.route_16_dst_changed(v); } }
-                                        LxKnob { hover-label: "Route 16 Amount"; label: "AMT"; value <=> root.route_16_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.route_16_amt_changed(v); } }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // KB MODS placeholder
-                    if root.mod_tab == 3: LxPanel {
-                        VerticalLayout {
-                            padding: Lx.pad-sm;
-                            spacing: Lx.gap-sm;
-                            Text {
-                                text: "KB MODS — placeholder (velocity in footer)";
-                                color: Lx.text-muted;
-                            }
-                        }
-                    }
+                    // MATRIX / KB MODS tabs intentionally dropped (CLAP product).
+                    // Route params stay in AppWindow + editor binds for host/automation;
+                    // matrix UI returns later as real editor, not ghost tab bodies.
                 }
             }
         }
 
-        // FOOTER
-        Rectangle {
-            height: 64px;
-            vertical-stretch: 0;
-            background: Lx.panel;
-            HorizontalLayout {
-                padding-left: Lx.pad-md;
-                padding-right: Lx.pad-md;
-                spacing: Lx.gap-sm;
-                alignment: center;
-                Text { text: "Voices"; color: Lx.text-muted; vertical-alignment: center; }
-                Text { text: "Pitch Bend"; color: Lx.text-muted; vertical-alignment: center; }
-                LxKnob { hover-label: "Velocity Track";
-                    label: "VELOCITY"; value <=> root.velocity_track; minimum: -1; maximum: 1;
-                    default-value: 0; small: true;
-                    changed(v) => { root.velocity_track_changed(v); }
-                }
-                Rectangle {
-                    width: 240px;
-                    height: 40px;
-                    background: Lx.stage;
-                    border-width: 1px;
-                    border-color: Lx.stage-rim;
-                    Text {
-                        width: 100%;
-                        height: 100%;
-                        text: "Keyboard";
-                        color: Lx.text-muted;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                }
-                Text { text: "Portamento"; color: Lx.text-muted; vertical-alignment: center; }
-            }
-        }
     }
 }
