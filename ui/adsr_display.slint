@@ -1,10 +1,9 @@
-// Helm-like envelope card: badge | graph | A/D/S/R bars on the right.
-// Bars are the editors (not decorative). Graph follows live values.
+// Helm envelope: title · [badge | GRAPH | A/D/S/R bars]
+// Path paint copied from working WaveDisplay / FilterResponse (100% size, fit fills, fill+stroke).
 import { Lx } from "../crates/lx-ui-slint/ui/lx-theme.slint";
 import { ModSourceBadge } from "mod_source_badge.slint";
 
-// Compact horizontal stage editor (Helm LinearBar stand-in).
-component AdsrStageBar inherits Rectangle {
+export component AdsrStageBar inherits Rectangle {
     in-out property <float> value: 0.5;
     in property <float> minimum: 0.0;
     in property <float> maximum: 1.0;
@@ -24,10 +23,13 @@ component AdsrStageBar inherits Rectangle {
     property <string> hover-display: root.hover-label + ": " + root.value;
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
+    // Free-geometry children without x default to CENTER in FemtoVG — pin left.
     Rectangle {
+        x: 0px;
+        y: 0px;
         width: parent.width * root.norm;
         height: 100%;
-        background: @linear-gradient(90deg, #7a7a7a 0%, #c0c0c0 55%, #9b9b9b 100%);
+        background: #c8c8c8;
     }
 
     ta := TouchArea {
@@ -71,8 +73,7 @@ export component AdsrDisplay inherits Rectangle {
     callback r_changed(float);
 
     width: 100%;
-    // preferred only — parent packs top; avoid height+min-height race
-    preferred-height: 126px;
+    height: 120px;
     vertical-stretch: 0;
     border-radius: Lx.radius-sm;
     background: Lx.stage;
@@ -80,56 +81,51 @@ export component AdsrDisplay inherits Rectangle {
     border-color: Lx.stage-rim;
     clip: true;
 
-    // Seed so curve string rebinds when stages move.
-    property <float> curve-seed: root.a + root.d * 10.0 + root.s * 100.0 + root.r * 1000.0;
-    property <float> aa: max(root.a, 0.02);
-    property <float> dd: max(root.d, 0.02);
-    property <float> rr: max(root.r, 0.02);
-    property <float> sustain: clamp(root.s, 0, 1);
-    property <float> total: root.aa + root.dd + root.rr + 0.45;
-    property <float> peak-x: 100 * root.aa / root.total;
-    property <float> decay-x: root.peak-x + 100 * root.dd / root.total;
-    property <float> sus-end-x: min(root.decay-x + 18, 88);
-    property <float> sustain-y: 56 - 48 * root.sustain;
-    // viewBox 0..100 x 0..60 — y=0 top, y=60 bottom
-    property <string> curve:
-        (root.curve-seed * 0.0 == 0.0 ? "" : "")
-        + "M 0 56 L \{root.peak-x} 8 L \{root.decay-x} \{root.sustain-y} L \{root.sus-end-x} \{root.sustain-y} L 100 56";
+    // Envelope geometry → SVG path (viewBox 0..100 × 0..60). Same style as filter_response.
+    property <float> aa: max(root.a, 0.04);
+    property <float> dd: max(root.d, 0.04);
+    property <float> rr: max(root.r, 0.04);
+    property <float> sus: clamp(root.s, 0.0, 1.0);
+    property <float> tot: root.aa + root.dd + root.rr + 0.5;
+    property <float> peak-x: 100.0 * root.aa / root.tot;
+    property <float> decay-x: root.peak-x + 100.0 * root.dd / root.tot;
+    property <float> sus-x: min(root.decay-x + 16.0, 86.0);
+    property <float> sus-y: 56.0 - 48.0 * root.sus;
+    property <string> line-cmds:
+        "M 0 56 L \{root.peak-x} 8 L \{root.decay-x} \{root.sus-y} L \{root.sus-x} \{root.sus-y} L 100 56";
+    property <string> fill-cmds: root.line-cmds + " L 100 60 L 0 60 Z";
 
     VerticalLayout {
         width: 100%;
         height: 100%;
-        padding: 5px;
-        spacing: 4px;
-        alignment: start;
-
-        Text {
-            text: root.title;
-            font-size: 9px;
-            color: Lx.text-secondary;
-            horizontal-alignment: center;
-            vertical-stretch: 0;
-        }
+        padding: 4px;
+        spacing: 3px;
 
         HorizontalLayout {
             spacing: 6px;
-            vertical-stretch: 1;
-            alignment: stretch;
-
-            // badge pinned mid-height of plot column
-            VerticalLayout {
-                width: 26px;
-                horizontal-stretch: 0;
-                alignment: center;
-                ModSourceBadge { width: 24px; height: 24px; }
+            height: 20px;
+            vertical-stretch: 0;
+            ModSourceBadge { width: 20px; height: 20px; }
+            Text {
+                text: root.title;
+                font-size: 10px;
+                font-weight: 700;
+                color: Lx.amber-hot;
+                vertical-alignment: center;
             }
+        }
 
-            // Graph pit — explicit preferred height so Path always has paint area
-            plot := Rectangle {
+        // body: graph (min width!) | bars
+        HorizontalLayout {
+            spacing: 4px;
+            vertical-stretch: 1;
+
+            // GRAPH — min-width so stretch can never collapse to 0
+            Rectangle {
                 horizontal-stretch: 1;
+                min-width: 120px;
                 vertical-stretch: 1;
-                preferred-height: 88px;
-                background: #101010;
+                background: #0e0e0e;
                 border-width: 1px;
                 border-color: Lx.stage-rim;
                 border-radius: 2px;
@@ -142,23 +138,22 @@ export component AdsrDisplay inherits Rectangle {
                     height: 1px;
                     background: Lx.grid;
                 }
-                for column in 8: Rectangle {
-                    x: (parent.width - 1px) * (column + 1) / 9;
+                for column in 7: Rectangle {
+                    x: (parent.width - 1px) * (column + 1) / 8;
                     y: 0px;
                     width: 1px;
                     height: 100%;
                     background: Lx.grid;
                 }
-                // baseline
                 Rectangle {
-                    y: parent.height * 56 / 60;
+                    y: parent.height * 0.93;
                     width: 100%;
                     height: 1px;
                     background: Lx.grid-strong;
                 }
 
+                // fill under curve (FilterResponse pattern)
                 Path {
-                    x: 0; y: 0;
                     width: 100%;
                     height: 100%;
                     fit: ImageFit.fill;
@@ -166,93 +161,67 @@ export component AdsrDisplay inherits Rectangle {
                     viewbox-y: 0;
                     viewbox-width: 100;
                     viewbox-height: 60;
-                    commands: root.curve;
+                    commands: root.fill-cmds;
+                    fill: #ff8c1a44;
+                    stroke: transparent;
+                }
+                Path {
+                    width: 100%;
+                    height: 100%;
+                    fit: ImageFit.fill;
+                    viewbox-x: 0;
+                    viewbox-y: 0;
+                    viewbox-width: 100;
+                    viewbox-height: 60;
+                    commands: root.line-cmds;
                     stroke: Lx.amber-hot;
                     stroke-width: 2px;
                     fill: transparent;
                 }
             }
 
-            // Right column: live A/D/S/R linear bars (Helm)
             VerticalLayout {
-                width: 96px;
+                width: 88px;
                 horizontal-stretch: 0;
-                spacing: 5px;
+                spacing: 4px;
                 alignment: space-around;
-                vertical-stretch: 1;
 
                 HorizontalLayout {
-                    spacing: 4px;
-                    Text {
-                        width: 10px;
-                        text: "A";
-                        color: Lx.text-muted;
-                        font-size: 9px;
-                        vertical-alignment: center;
-                    }
+                    spacing: 3px;
+                    Text { width: 9px; text: "A"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
                     AdsrStageBar {
                         horizontal-stretch: 1;
-                        value <=> root.a;
-                        minimum: 0;
-                        maximum: root.a-max;
-                        default-value: root.a-default;
+                        value <=> root.a; minimum: 0; maximum: root.a-max; default-value: root.a-default;
                         hover-label: root.title + " Attack";
                         changed(v) => { root.a_changed(v); }
                     }
                 }
                 HorizontalLayout {
-                    spacing: 4px;
-                    Text {
-                        width: 10px;
-                        text: "D";
-                        color: Lx.text-muted;
-                        font-size: 9px;
-                        vertical-alignment: center;
-                    }
+                    spacing: 3px;
+                    Text { width: 9px; text: "D"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
                     AdsrStageBar {
                         horizontal-stretch: 1;
-                        value <=> root.d;
-                        minimum: 0;
-                        maximum: root.d-max;
-                        default-value: root.d-default;
+                        value <=> root.d; minimum: 0; maximum: root.d-max; default-value: root.d-default;
                         hover-label: root.title + " Decay";
                         changed(v) => { root.d_changed(v); }
                     }
                 }
                 HorizontalLayout {
-                    spacing: 4px;
-                    Text {
-                        width: 10px;
-                        text: "S";
-                        color: Lx.text-muted;
-                        font-size: 9px;
-                        vertical-alignment: center;
-                    }
+                    spacing: 3px;
+                    Text { width: 9px; text: "S"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
                     AdsrStageBar {
                         horizontal-stretch: 1;
-                        value <=> root.s;
-                        minimum: 0;
-                        maximum: 1;
-                        default-value: root.s-default;
+                        value <=> root.s; minimum: 0; maximum: 1; default-value: root.s-default;
                         hover-label: root.title + " Sustain";
                         changed(v) => { root.s_changed(v); }
                     }
                 }
                 HorizontalLayout {
-                    spacing: 4px;
-                    Text {
-                        width: 10px;
-                        text: "R";
-                        color: Lx.text-muted;
-                        font-size: 9px;
-                        vertical-alignment: center;
-                    }
+                    spacing: 3px;
+                    Text { width: 9px; text: "R"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
                     AdsrStageBar {
                         horizontal-stretch: 1;
-                        value <=> root.r;
-                        minimum: 0;
-                        maximum: root.r-max;
-                        default-value: root.r-default;
+                        value <=> root.r; minimum: 0; maximum: root.r-max; default-value: root.r-default;
                         hover-label: root.title + " Release";
                         changed(v) => { root.r_changed(v); }
                     }

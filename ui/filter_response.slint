@@ -21,10 +21,12 @@ export component FilterVBar inherits Rectangle {
     property <string> hover-display: root.hover-label + ": " + root.value;
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
+    // Pin fill to left edge; height grows upward from bottom (y = 1-norm).
     Rectangle {
+        x: 0px;
         y: parent.height * (1 - root.norm);
-        height: parent.height * root.norm;
         width: 100%;
+        height: parent.height * root.norm;
         background: @linear-gradient(0deg, Lx.amber-lo 0%, Lx.amber 55%, Lx.amber-hi 100%);
     }
 
@@ -74,32 +76,39 @@ export component FilterHBar inherits Rectangle {
     property <string> hover-display: root.hover-label + ": " + root.value;
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
+    // Unipolar meter: fill ALWAYS from x=0 (left). Bipolar: from center.
+    // Missing x:0 centers the fill under FemtoVG free geometry — same bug on ADSR/Formant/Softness.
     if root.bipolar: Rectangle {
         x: parent.width / 2 - 0.5px;
+        y: 0px;
         width: 1px;
         height: 100%;
         background: Lx.grid-strong;
     }
     if !root.bipolar: Rectangle {
+        x: 0px;
+        y: 0px;
         width: parent.width * root.norm;
         height: 100%;
         background: @linear-gradient(90deg, Lx.amber-lo 0%, Lx.amber 55%, Lx.amber-hi 100%);
     }
     if root.bipolar: Rectangle {
         x: root.norm >= 0.5 ? parent.width * 0.5 : parent.width * root.norm;
+        y: 0px;
         width: abs(root.norm - 0.5) * parent.width;
         height: 100%;
         background: Lx.amber;
     }
     if root.discrete: Rectangle {
-        x: 0px; width: 1px; height: 100%; background: Lx.grid-strong;
+        x: 0px; y: 0px; width: 1px; height: 100%; background: Lx.grid-strong;
     }
     if root.discrete: Rectangle {
-        x: parent.width * 0.5 - 0.5px; width: 1px; height: 100%; background: Lx.grid-strong;
+        x: parent.width * 0.5 - 0.5px; y: 0px; width: 1px; height: 100%; background: Lx.grid-strong;
     }
     if root.discrete: Rectangle {
-        x: parent.width - 1px; width: 1px; height: 100%; background: Lx.grid-strong;
+        x: parent.width - 1px; y: 0px; width: 1px; height: 100%; background: Lx.grid-strong;
     }
+    // value mark (thumb)
     Rectangle {
         x: parent.width * root.norm - 3px;
         y: 1px;
