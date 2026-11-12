@@ -556,9 +556,9 @@ export component AppWindow inherits Window {
                                             default-value: 0; small: true;
                                             changed(v) => { root.osc1_tune_changed(v); }
                                         }
-                                        LxKnob { hover-label: "OSC 1 Transpose";
+                                        LxKnob { hover-label: "OSC 1 Transpose"; hover-unit: "st";
                                             label: "TRANS"; value <=> root.osc1_transpose; minimum: -48; maximum: 48;
-                                            default-value: 0; small: true;
+                                            step: 1; default-value: 0; small: true;
                                             changed(v) => { root.osc1_transpose_changed(v); }
                                         }
                                         // Voices | detune over spread | harmonize.
@@ -642,9 +642,9 @@ export component AppWindow inherits Window {
                                             }
                                             Text { text: "UNISON"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
                                         }
-                                        LxKnob { hover-label: "OSC 2 Transpose";
+                                        LxKnob { hover-label: "OSC 2 Transpose"; hover-unit: "st";
                                             label: "TRANS"; value <=> root.osc2_transpose; minimum: -48; maximum: 48;
-                                            default-value: 0; small: true;
+                                            step: 1; default-value: 0; small: true;
                                             changed(v) => { root.osc2_transpose_changed(v); }
                                         }
                                         LxKnob { hover-label: "OSC 2 Tune";
@@ -734,7 +734,7 @@ export component AppWindow inherits Window {
                                         spacing: 4px;
                                         alignment: center;
                                         LxKnob { hover-label: "Feedback Amount"; label: "AMOUNT"; value <=> root.feedback_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_amt_changed(v); } }
-                                        LxKnob { hover-label: "Feedback Transpose"; label: "TRANS"; value <=> root.feedback_transpose; minimum: -24; maximum: 24; default-value: 0; small: true; changed(v) => { root.feedback_transpose_changed(v); } }
+                                        LxKnob { hover-label: "Feedback Transpose"; hover-unit: "st"; label: "TRANS"; value <=> root.feedback_transpose; minimum: -24; maximum: 24; step: 1; default-value: 0; small: true; changed(v) => { root.feedback_transpose_changed(v); } }
                                         LxKnob { hover-label: "Feedback Tune"; label: "TUNE"; value <=> root.feedback_tune; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_tune_changed(v); } }
                                     }
                                 }
@@ -795,23 +795,21 @@ export component AppWindow inherits Window {
                                         changed(v) => { root.blend_changed(v); }
                                     }
                                     if root.ui_style != 2: Text { text: "HP"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
-                                    if root.ui_style == 2: HorizontalLayout {
+                                    // Helm filter_shelf: same bar chrome as blend, 3 rasts LOW|BAND|HIGH
+                                    if root.ui_style == 2: Text { text: "LOW"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
+                                    if root.ui_style == 2: FilterHBar { hover-label: "Shelf";
+                                        height: 12px;
                                         horizontal-stretch: 1;
-                                        alignment: center;
-                                        spacing: 6px;
-                                        Text { text: "SHELF"; color: Lx.text-label; font-size: 9px; vertical-alignment: center; }
-                                        LxCycleBtn { hover-label: "Shelf";
-                                            choices: ["LOW", "BAND", "HIGH"];
-                                            index <=> root.ui_shelf;
-                                            inactive-index: -1;
-                                            btn-width: 72px;
-                                            changed(i) => {
-                                                root.ui_shelf = i;
-                                                root.shelf = i;
-                                                root.shelf_changed(root.shelf);
-                                            }
+                                        value: root.shelf; minimum: 0; maximum: 2; default-value: 0;
+                                        discrete: true;
+                                        changed(v) => {
+                                            let s = round(clamp(v, 0, 2));
+                                            root.shelf = s;
+                                            root.ui_shelf = round(s);
+                                            root.shelf_changed(s);
                                         }
                                     }
+                                    if root.ui_style == 2: Text { text: "HIGH"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
                                     LxCycleBtn { hover-label: "Style";
                                         choices: ["12", "24", "SH"];
                                         index <=> root.ui_style;
@@ -1336,160 +1334,155 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                // MOD tabs with fixed voice controls to the right.
+                // MOD — pack from top. Tabs strip is thin; voice stubs sit in-tab top-right (not 112px neighbor).
                 VerticalLayout {
                     spacing: 4px;
                     vertical-stretch: 0;
+                    alignment: start;
+
                     HorizontalLayout {
                         spacing: Lx.gap-sm;
                         vertical-stretch: 0;
+                        alignment: center;
                         LxTabs {
                             horizontal-stretch: 1;
                             pages: ["ENV", "LFO"];
                             index <=> root.mod_tab;
                         }
+                        // thin voice stubs — live VEL only; others stay labels until CLAP IDs exist
                         LxPanel {
                             width: 390px;
-                            height: 112px;
                             horizontal-stretch: 0;
+                            vertical-stretch: 0;
                             HorizontalLayout {
-                                padding: 4px;
+                                padding-top: 3px;
+                                padding-bottom: 3px;
+                                padding-left: 6px;
+                                padding-right: 6px;
                                 spacing: 8px;
-                                VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    alignment: center;
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        Text { text: "VOICES"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                        Text { text: "not wired"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
-                                    }
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        Text { text: "PITCH BEND"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                        Text { text: "not wired"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
-                                    }
-                                    LxKnob {
-                                        hover-label: "Velocity Track";
-                                        label: "VEL TRACK";
-                                        value <=> root.velocity_track;
-                                        minimum: -1; maximum: 1; default-value: 0; small: true;
-                                        changed(v) => { root.velocity_track_changed(v); }
-                                    }
+                                alignment: center;
+                                Text { text: "VOICES · not wired"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
+                                Text { text: "PB · n/a"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
+                                LxKnob {
+                                    hover-label: "Velocity Track";
+                                    label: "VEL";
+                                    value <=> root.velocity_track;
+                                    minimum: -1; maximum: 1; default-value: 0; small: true;
+                                    changed(v) => { root.velocity_track_changed(v); }
                                 }
-                                VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    alignment: center;
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        Text { text: "PORTA"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                        Text { text: "not wired"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
-                                    }
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        Text { text: "PORTA TYPE"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                        Text { text: "OFF  AUT  ON"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
-                                    }
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        Text { text: "LEGATO"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                        Text { text: "not wired"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
-                                    }
-                                }
+                                Text { text: "PORTA · n/a"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
+                                Text { text: "LEGATO · n/a"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
                             }
                         }
                     }
 
-                    // ENV — 3 equal panels, compact ADSR
+                    // ENV — Helm layout: badge | graph | A/D/S/R bars (flush under tabs)
                     if root.mod_tab == 0: HorizontalLayout {
                         width: 100%;
                         horizontal-stretch: 1;
                         spacing: Lx.gap-sm;
                         vertical-stretch: 0;
+                        alignment: start;
                         LxPanel {
                             horizontal-stretch: 1;
+                            vertical-stretch: 0;
+                            preferred-height: 134px;
                             VerticalLayout {
                                 padding: 4px;
-                                spacing: 2px;
+                                spacing: 0px;
+                                alignment: start;
                                 AdsrDisplay {
                                     title: "AMPLITUDE ENVELOPE";
-                                    a: root.amp_a; d: root.amp_d; s: root.amp_s; r: root.amp_r;
+                                    a <=> root.amp_a; d <=> root.amp_d; s <=> root.amp_s; r <=> root.amp_r;
+                                    a-default: 0.109545; d-default: 1.5; s-default: 1; r-default: 0.3;
                                     width: 100%;
-                                    height: 82px;
-                                }
-                                HorizontalLayout {
-                                    spacing: 2px;
-                                    LxKnob { hover-label: "Amp Attack"; label: "A"; value <=> root.amp_a; minimum: 0; maximum: 4; default-value: 0.109545; small: true; changed(v) => { root.amp_a_changed(v); } }
-                                    LxKnob { hover-label: "Amp Decay"; label: "D"; value <=> root.amp_d; minimum: 0; maximum: 4; default-value: 1.5; small: true; changed(v) => { root.amp_d_changed(v); } }
-                                    LxKnob { hover-label: "Amp Sustain"; label: "S"; value <=> root.amp_s; minimum: 0; maximum: 1; default-value: 1; small: true; changed(v) => { root.amp_s_changed(v); } }
-                                    LxKnob { hover-label: "Amp Release"; label: "R"; value <=> root.amp_r; minimum: 0; maximum: 4; default-value: 0.3; small: true; changed(v) => { root.amp_r_changed(v); } }
+                                    a_changed(v) => { root.amp_a_changed(v); }
+                                    d_changed(v) => { root.amp_d_changed(v); }
+                                    s_changed(v) => { root.amp_s_changed(v); }
+                                    r_changed(v) => { root.amp_r_changed(v); }
                                 }
                             }
                         }
                         LxPanel {
                             horizontal-stretch: 1;
+                            vertical-stretch: 0;
+                            preferred-height: 134px;
                             VerticalLayout {
                                 padding: 4px;
-                                spacing: 2px;
+                                spacing: 0px;
+                                alignment: start;
                                 AdsrDisplay {
                                     title: "FILTER ENVELOPE";
-                                    a: root.fil_a; d: root.fil_d; s: root.fil_s; r: root.fil_r;
+                                    a <=> root.fil_a; d <=> root.fil_d; s <=> root.fil_s; r <=> root.fil_r;
+                                    a-default: 0; d-default: 1.5; s-default: 0.5; r-default: 1.5;
                                     width: 100%;
-                                    height: 82px;
-                                }
-                                HorizontalLayout {
-                                    spacing: 2px;
-                                    LxKnob { hover-label: "Filter Attack"; label: "A"; value <=> root.fil_a; minimum: 0; maximum: 4; default-value: 0; small: true; changed(v) => { root.fil_a_changed(v); } }
-                                    LxKnob { hover-label: "Filter Decay"; label: "D"; value <=> root.fil_d; minimum: 0; maximum: 4; default-value: 1.5; small: true; changed(v) => { root.fil_d_changed(v); } }
-                                    LxKnob { hover-label: "Filter Sustain"; label: "S"; value <=> root.fil_s; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.fil_s_changed(v); } }
-                                    LxKnob { hover-label: "Filter Release"; label: "R"; value <=> root.fil_r; minimum: 0; maximum: 4; default-value: 1.5; small: true; changed(v) => { root.fil_r_changed(v); } }
-                                    LxKnob { hover-label: "Filter Envelope Depth"; label: "DEP"; value <=> root.fil_env_depth; minimum: -128; maximum: 128; default-value: 0; small: true; changed(v) => { root.fil_env_depth_changed(v); } }
+                                    a_changed(v) => { root.fil_a_changed(v); }
+                                    d_changed(v) => { root.fil_d_changed(v); }
+                                    s_changed(v) => { root.fil_s_changed(v); }
+                                    r_changed(v) => { root.fil_r_changed(v); }
                                 }
                             }
                         }
                         LxPanel {
                             horizontal-stretch: 1;
+                            vertical-stretch: 0;
+                            preferred-height: 134px;
                             VerticalLayout {
                                 padding: 4px;
-                                spacing: 2px;
+                                spacing: 0px;
+                                alignment: start;
                                 AdsrDisplay {
                                     title: "MODULATION ENVELOPE";
-                                    a: root.mod_a; d: root.mod_d; s: root.mod_s; r: root.mod_r;
+                                    a <=> root.mod_a; d <=> root.mod_d; s <=> root.mod_s; r <=> root.mod_r;
+                                    a-default: 0; d-default: 1.5; s-default: 0.5; r-default: 1.5;
                                     width: 100%;
-                                    height: 82px;
-                                }
-                                HorizontalLayout {
-                                    spacing: 2px;
-                                    LxKnob { hover-label: "Modulation Attack"; label: "A"; value <=> root.mod_a; minimum: 0; maximum: 4; default-value: 0; small: true; changed(v) => { root.mod_a_changed(v); } }
-                                    LxKnob { hover-label: "Modulation Decay"; label: "D"; value <=> root.mod_d; minimum: 0; maximum: 4; default-value: 1.5; small: true; changed(v) => { root.mod_d_changed(v); } }
-                                    LxKnob { hover-label: "Modulation Sustain"; label: "S"; value <=> root.mod_s; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.mod_s_changed(v); } }
-                                    LxKnob { hover-label: "Modulation Release"; label: "R"; value <=> root.mod_r; minimum: 0; maximum: 4; default-value: 1.5; small: true; changed(v) => { root.mod_r_changed(v); } }
+                                    a_changed(v) => { root.mod_a_changed(v); }
+                                    d_changed(v) => { root.mod_d_changed(v); }
+                                    s_changed(v) => { root.mod_s_changed(v); }
+                                    r_changed(v) => { root.mod_r_changed(v); }
                                 }
                             }
                         }
                     }
 
-                    // Four equal Helm-style LFO modules share one compact row.
+                    // LFO — 4 equal cards flush under tabs; AMP side bar + wave click + freq/sync
                     if root.mod_tab == 1: HorizontalLayout {
                         width: 100%;
                         horizontal-stretch: 1;
                         spacing: Lx.gap-sm;
                         vertical-stretch: 0;
+                        alignment: start;
                         LxPanel {
                             horizontal-stretch: 1;
+                            vertical-stretch: 0;
                             VerticalLayout {
                                 padding: 4px;
-                                spacing: 2px;
+                                spacing: 3px;
                                 Text { text: "POLY LFO"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; }
                                 HorizontalLayout {
                                     spacing: 4px;
+                                    height: 72px;
+                                    FilterVBar {
+                                        hover-label: "Poly LFO Amp";
+                                        width: 12px; height: 100%;
+                                        value <=> root.poly_lfo_amp; minimum: -1; maximum: 1; default-value: 1;
+                                        changed(v) => { root.poly_lfo_amp_changed(v); }
+                                    }
                                     ModSourceBadge { }
-                                    WaveDisplay { horizontal-stretch: 1; height: 62px; wave: root.poly_lfo_wave; trace-color: Lx.amber-hot; hover-label: "Poly LFO Shape"; }
+                                    WaveDisplay {
+                                        horizontal-stretch: 1; height: 100%;
+                                        wave: root.poly_lfo_wave; trace-color: Lx.amber-hot;
+                                        hover-label: "Poly LFO Shape";
+                                        clicked => {
+                                            root.poly_lfo_wave = mod(round(root.poly_lfo_wave) + 1, 13);
+                                            root.poly_lfo_wave_changed(root.poly_lfo_wave);
+                                        }
+                                    }
                                 }
                                 HorizontalLayout {
-                                    spacing: 2px;
-                                    LxKnob { hover-label: "Poly LFO Amp"; label: "AMP"; value <=> root.poly_lfo_amp; minimum: -1; maximum: 1; default-value: 1; small: true; changed(v) => { root.poly_lfo_amp_changed(v); } }
+                                    spacing: 4px;
+                                    alignment: center;
                                     LxKnob { hover-label: "Poly LFO Frequency"; label: "FREQ"; value <=> root.poly_lfo_freq; minimum: 0.01; maximum: 20; default-value: 1; small: true; changed(v) => { root.poly_lfo_freq_changed(v); } }
-                                    LxKnob { hover-label: "Poly LFO Wave"; label: "WAVE"; value <=> root.poly_lfo_wave; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.poly_lfo_wave_changed(v); } }
                                     LxCycleBtn { hover-label: "Poly LFO Sync";
                                         choices: ["Hz", "1/x", ".", "T"];
                                         index <=> root.ui_poly_lfo_sync;
@@ -1506,20 +1499,45 @@ export component AppWindow inherits Window {
                         }
                         LxPanel {
                             horizontal-stretch: 1;
+                            vertical-stretch: 0;
                             VerticalLayout {
                                 padding: 4px;
-                                spacing: 2px;
-                                Text { text: "MONO 1"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; }
+                                spacing: 3px;
+                                Text { text: "MONO LFO 1"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; }
                                 HorizontalLayout {
                                     spacing: 4px;
+                                    height: 72px;
+                                    FilterVBar {
+                                        hover-label: "Mono LFO 1 Amp";
+                                        width: 12px; height: 100%;
+                                        value <=> root.mono_lfo1_amp; minimum: -1; maximum: 1; default-value: 1;
+                                        changed(v) => { root.mono_lfo1_amp_changed(v); }
+                                    }
                                     ModSourceBadge { }
-                                    WaveDisplay { horizontal-stretch: 1; height: 62px; wave: root.mono_lfo1_wave; trace-color: Lx.amber-hot; hover-label: "Mono LFO 1 Shape"; }
+                                    WaveDisplay {
+                                        horizontal-stretch: 1; height: 100%;
+                                        wave: root.mono_lfo1_wave; trace-color: Lx.amber-hot;
+                                        hover-label: "Mono LFO 1 Shape";
+                                        clicked => {
+                                            root.mono_lfo1_wave = mod(round(root.mono_lfo1_wave) + 1, 13);
+                                            root.mono_lfo1_wave_changed(root.mono_lfo1_wave);
+                                        }
+                                    }
                                 }
                                 HorizontalLayout {
-                                    spacing: 2px;
-                                    LxKnob { hover-label: "Mono LFO 1 Amp"; label: "AMP"; value <=> root.mono_lfo1_amp; minimum: -1; maximum: 1; default-value: 1; small: true; changed(v) => { root.mono_lfo1_amp_changed(v); } }
+                                    spacing: 4px;
+                                    alignment: center;
+                                    LxCycleBtn { hover-label: "Mono LFO 1 Retrigger";
+                                        choices: ["OFF", "ON", "GATE"];
+                                        index <=> root.ui_mono_lfo1_retrigger;
+                                        btn-width: 40px;
+                                        changed(i) => {
+                                            root.ui_mono_lfo1_retrigger = i;
+                                            root.mono_lfo1_retrigger = i;
+                                            root.mono_lfo1_retrigger_changed(root.mono_lfo1_retrigger);
+                                        }
+                                    }
                                     LxKnob { hover-label: "Mono LFO 1 Frequency"; label: "FREQ"; value <=> root.mono_lfo1_freq; minimum: 0.01; maximum: 20; default-value: 1; small: true; changed(v) => { root.mono_lfo1_freq_changed(v); } }
-                                    LxKnob { hover-label: "Mono LFO 1 Wave"; label: "WAVE"; value <=> root.mono_lfo1_wave; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.mono_lfo1_wave_changed(v); } }
                                     LxCycleBtn { hover-label: "Mono LFO 1 Sync";
                                         choices: ["Hz", "1/x", ".", "T"];
                                         index <=> root.ui_mono_lfo1_sync;
@@ -1531,35 +1549,50 @@ export component AppWindow inherits Window {
                                         }
                                     }
                                     LxKnob { hover-label: "Mono LFO 1 Tempo"; label: "TMP"; value <=> root.mono_lfo1_tempo; minimum: 0; maximum: 11; step: 1; default-value: 6; small: true; changed(v) => { root.mono_lfo1_tempo_changed(v); } }
-                                    LxCycleBtn { hover-label: "Mono LFO 1 Retrigger";
-                                        choices: ["OFF", "ON", "GATE"];
-                                        index <=> root.ui_mono_lfo1_retrigger;
-                                        btn-width: 44px;
-                                        changed(i) => {
-                                            root.ui_mono_lfo1_retrigger = i;
-                                            root.mono_lfo1_retrigger = i;
-                                            root.mono_lfo1_retrigger_changed(root.mono_lfo1_retrigger);
-                                        }
-                                    }
                                 }
                             }
                         }
                         LxPanel {
                             horizontal-stretch: 1;
+                            vertical-stretch: 0;
                             VerticalLayout {
                                 padding: 4px;
-                                spacing: 2px;
-                                Text { text: "MONO 2"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; }
+                                spacing: 3px;
+                                Text { text: "MONO LFO 2"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; }
                                 HorizontalLayout {
                                     spacing: 4px;
+                                    height: 72px;
+                                    FilterVBar {
+                                        hover-label: "Mono LFO 2 Amp";
+                                        width: 12px; height: 100%;
+                                        value <=> root.mono_lfo2_amp; minimum: -1; maximum: 1; default-value: 1;
+                                        changed(v) => { root.mono_lfo2_amp_changed(v); }
+                                    }
                                     ModSourceBadge { }
-                                    WaveDisplay { horizontal-stretch: 1; height: 62px; wave: root.mono_lfo2_wave; trace-color: Lx.amber-hot; hover-label: "Mono LFO 2 Shape"; }
+                                    WaveDisplay {
+                                        horizontal-stretch: 1; height: 100%;
+                                        wave: root.mono_lfo2_wave; trace-color: Lx.amber-hot;
+                                        hover-label: "Mono LFO 2 Shape";
+                                        clicked => {
+                                            root.mono_lfo2_wave = mod(round(root.mono_lfo2_wave) + 1, 13);
+                                            root.mono_lfo2_wave_changed(root.mono_lfo2_wave);
+                                        }
+                                    }
                                 }
                                 HorizontalLayout {
-                                    spacing: 2px;
-                                    LxKnob { hover-label: "Mono LFO 2 Amp"; label: "AMP"; value <=> root.mono_lfo2_amp; minimum: -1; maximum: 1; default-value: 1; small: true; changed(v) => { root.mono_lfo2_amp_changed(v); } }
+                                    spacing: 4px;
+                                    alignment: center;
+                                    LxCycleBtn { hover-label: "Mono LFO 2 Retrigger";
+                                        choices: ["OFF", "ON", "GATE"];
+                                        index <=> root.ui_mono_lfo2_retrigger;
+                                        btn-width: 40px;
+                                        changed(i) => {
+                                            root.ui_mono_lfo2_retrigger = i;
+                                            root.mono_lfo2_retrigger = i;
+                                            root.mono_lfo2_retrigger_changed(root.mono_lfo2_retrigger);
+                                        }
+                                    }
                                     LxKnob { hover-label: "Mono LFO 2 Frequency"; label: "FREQ"; value <=> root.mono_lfo2_freq; minimum: 0.01; maximum: 20; default-value: 1; small: true; changed(v) => { root.mono_lfo2_freq_changed(v); } }
-                                    LxKnob { hover-label: "Mono LFO 2 Wave"; label: "WAVE"; value <=> root.mono_lfo2_wave; minimum: 0; maximum: 12; step: 1; default-value: 0; small: true; changed(v) => { root.mono_lfo2_wave_changed(v); } }
                                     LxCycleBtn { hover-label: "Mono LFO 2 Sync";
                                         choices: ["Hz", "1/x", ".", "T"];
                                         index <=> root.ui_mono_lfo2_sync;
@@ -1571,33 +1604,35 @@ export component AppWindow inherits Window {
                                         }
                                     }
                                     LxKnob { hover-label: "Mono LFO 2 Tempo"; label: "TMP"; value <=> root.mono_lfo2_tempo; minimum: 0; maximum: 11; step: 1; default-value: 7; small: true; changed(v) => { root.mono_lfo2_tempo_changed(v); } }
-                                    LxCycleBtn { hover-label: "Mono LFO 2 Retrigger";
-                                        choices: ["OFF", "ON", "GATE"];
-                                        index <=> root.ui_mono_lfo2_retrigger;
-                                        btn-width: 44px;
-                                        changed(i) => {
-                                            root.ui_mono_lfo2_retrigger = i;
-                                            root.mono_lfo2_retrigger = i;
-                                            root.mono_lfo2_retrigger_changed(root.mono_lfo2_retrigger);
-                                        }
-                                    }
                                 }
                             }
                         }
                         LxPanel {
                             horizontal-stretch: 1;
+                            vertical-stretch: 0;
                             VerticalLayout {
                                 padding: 4px;
-                                spacing: 2px;
+                                spacing: 3px;
                                 Text { text: "SMOOTH RND"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; }
                                 HorizontalLayout {
                                     spacing: 4px;
+                                    height: 72px;
+                                    FilterVBar {
+                                        hover-label: "Smooth Rnd Amp";
+                                        width: 12px; height: 100%;
+                                        value <=> root.smooth_rnd_amp; minimum: -1; maximum: 1; default-value: 1;
+                                        changed(v) => { root.smooth_rnd_amp_changed(v); }
+                                    }
                                     ModSourceBadge { }
-                                    WaveDisplay { horizontal-stretch: 1; height: 62px; wave: 0; trace-color: Lx.amber-hot; hover-label: "Smooth Random Shape"; }
+                                    WaveDisplay {
+                                        horizontal-stretch: 1; height: 100%;
+                                        wave: 0; trace-color: Lx.amber-hot;
+                                        hover-label: "Smooth Random";
+                                    }
                                 }
                                 HorizontalLayout {
-                                    spacing: 2px;
-                                    LxKnob { hover-label: "Smooth Rnd Amp"; label: "AMP"; value <=> root.smooth_rnd_amp; minimum: -1; maximum: 1; default-value: 1; small: true; changed(v) => { root.smooth_rnd_amp_changed(v); } }
+                                    spacing: 4px;
+                                    alignment: center;
                                     LxKnob { hover-label: "Smooth Rnd Smooth"; label: "SMTH"; value <=> root.smooth_rnd_smooth; minimum: 0; maximum: 0.999; default-value: 0.9; small: true; changed(v) => { root.smooth_rnd_smooth_changed(v); } }
                                 }
                             }
