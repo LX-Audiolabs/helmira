@@ -1334,70 +1334,49 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                // MOD tabs with fixed voice controls to the right.
+                // MOD — pack from top. Tabs strip is thin; voice stubs sit in-tab top-right (not 112px neighbor).
                 VerticalLayout {
                     spacing: 4px;
                     vertical-stretch: 0;
+                    alignment: start;
+
                     HorizontalLayout {
                         spacing: Lx.gap-sm;
                         vertical-stretch: 0;
+                        alignment: center;
                         LxTabs {
                             horizontal-stretch: 1;
                             pages: ["ENV", "LFO"];
                             index <=> root.mod_tab;
                         }
+                        // thin voice stubs — live VEL only; others stay labels until CLAP IDs exist
                         LxPanel {
                             width: 390px;
-                            height: 112px;
                             horizontal-stretch: 0;
+                            vertical-stretch: 0;
                             HorizontalLayout {
-                                padding: 4px;
+                                padding-top: 3px;
+                                padding-bottom: 3px;
+                                padding-left: 6px;
+                                padding-right: 6px;
                                 spacing: 8px;
-                                VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    alignment: center;
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        Text { text: "VOICES"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                        Text { text: "not wired"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
-                                    }
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        Text { text: "PITCH BEND"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                        Text { text: "not wired"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
-                                    }
-                                    LxKnob {
-                                        hover-label: "Velocity Track";
-                                        label: "VEL TRACK";
-                                        value <=> root.velocity_track;
-                                        minimum: -1; maximum: 1; default-value: 0; small: true;
-                                        changed(v) => { root.velocity_track_changed(v); }
-                                    }
+                                alignment: center;
+                                Text { text: "VOICES · not wired"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
+                                Text { text: "PB · n/a"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
+                                LxKnob {
+                                    hover-label: "Velocity Track";
+                                    label: "VEL";
+                                    value <=> root.velocity_track;
+                                    minimum: -1; maximum: 1; default-value: 0; small: true;
+                                    changed(v) => { root.velocity_track_changed(v); }
                                 }
-                                VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    alignment: center;
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        Text { text: "PORTA"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                        Text { text: "not wired"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
-                                    }
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        Text { text: "PORTA TYPE"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                        Text { text: "OFF  AUT  ON"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
-                                    }
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        Text { text: "LEGATO"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                        Text { text: "not wired"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
-                                    }
-                                }
+                                Text { text: "PORTA · n/a"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
+                                Text { text: "LEGATO · n/a"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
                             }
                         }
                     }
 
-                    // ENV — Helm layout: badge | graph | A/D/S/R bars (top-docked)
+                    // ENV — Helm layout: badge | graph | A/D/S/R bars (flush under tabs)
                     if root.mod_tab == 0: HorizontalLayout {
                         width: 100%;
                         horizontal-stretch: 1;
@@ -1407,9 +1386,11 @@ export component AppWindow inherits Window {
                         LxPanel {
                             horizontal-stretch: 1;
                             vertical-stretch: 0;
+                            preferred-height: 134px;
                             VerticalLayout {
                                 padding: 4px;
                                 spacing: 0px;
+                                alignment: start;
                                 AdsrDisplay {
                                     title: "AMPLITUDE ENVELOPE";
                                     a <=> root.amp_a; d <=> root.amp_d; s <=> root.amp_s; r <=> root.amp_r;
@@ -1425,9 +1406,11 @@ export component AppWindow inherits Window {
                         LxPanel {
                             horizontal-stretch: 1;
                             vertical-stretch: 0;
+                            preferred-height: 134px;
                             VerticalLayout {
                                 padding: 4px;
                                 spacing: 0px;
+                                alignment: start;
                                 AdsrDisplay {
                                     title: "FILTER ENVELOPE";
                                     a <=> root.fil_a; d <=> root.fil_d; s <=> root.fil_s; r <=> root.fil_r;
@@ -1443,9 +1426,11 @@ export component AppWindow inherits Window {
                         LxPanel {
                             horizontal-stretch: 1;
                             vertical-stretch: 0;
+                            preferred-height: 134px;
                             VerticalLayout {
                                 padding: 4px;
                                 spacing: 0px;
+                                alignment: start;
                                 AdsrDisplay {
                                     title: "MODULATION ENVELOPE";
                                     a <=> root.mod_a; d <=> root.mod_d; s <=> root.mod_s; r <=> root.mod_r;
@@ -1460,7 +1445,7 @@ export component AppWindow inherits Window {
                         }
                     }
 
-                    // LFO — 4 equal cards, top-docked; Helm-ish: AMP side bar + wave click + freq/sync row
+                    // LFO — 4 equal cards flush under tabs; AMP side bar + wave click + freq/sync
                     if root.mod_tab == 1: HorizontalLayout {
                         width: 100%;
                         horizontal-stretch: 1;

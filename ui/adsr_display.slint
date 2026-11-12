@@ -71,28 +71,38 @@ export component AdsrDisplay inherits Rectangle {
     callback r_changed(float);
 
     width: 100%;
-    height: 118px;
+    // preferred only — parent packs top; avoid height+min-height race
+    preferred-height: 126px;
+    vertical-stretch: 0;
     border-radius: Lx.radius-sm;
     background: Lx.stage;
     border-width: 1px;
     border-color: Lx.stage-rim;
     clip: true;
 
-    property <float> aa: max(root.a, 0.015);
-    property <float> dd: max(root.d, 0.015);
-    property <float> rr: max(root.r, 0.015);
+    // Seed so curve string rebinds when stages move.
+    property <float> curve-seed: root.a + root.d * 10.0 + root.s * 100.0 + root.r * 1000.0;
+    property <float> aa: max(root.a, 0.02);
+    property <float> dd: max(root.d, 0.02);
+    property <float> rr: max(root.r, 0.02);
     property <float> sustain: clamp(root.s, 0, 1);
-    property <float> total: root.aa + root.dd + root.rr + 0.35;
+    property <float> total: root.aa + root.dd + root.rr + 0.45;
     property <float> peak-x: 100 * root.aa / root.total;
     property <float> decay-x: root.peak-x + 100 * root.dd / root.total;
-    property <float> release-x: 100;
-    property <float> sustain-y: 52 - 44 * root.sustain;
+    property <float> sus-end-x: min(root.decay-x + 18, 88);
+    property <float> sustain-y: 56 - 48 * root.sustain;
+    // viewBox 0..100 x 0..60 — y=0 top, y=60 bottom
     property <string> curve:
-        "M 0 52 L \{root.peak-x} 8 L \{root.decay-x} \{root.sustain-y} L \{root.decay-x + 10} \{root.sustain-y} L \{root.release-x} 52";
+        (root.curve-seed * 0.0 == 0.0 ? "" : "")
+        + "M 0 56 L \{root.peak-x} 8 L \{root.decay-x} \{root.sustain-y} L \{root.sus-end-x} \{root.sustain-y} L 100 56";
 
     VerticalLayout {
-        padding: 4px;
-        spacing: 3px;
+        width: 100%;
+        height: 100%;
+        padding: 5px;
+        spacing: 4px;
+        alignment: start;
+
         Text {
             text: root.title;
             font-size: 9px;
@@ -100,14 +110,31 @@ export component AdsrDisplay inherits Rectangle {
             horizontal-alignment: center;
             vertical-stretch: 0;
         }
+
         HorizontalLayout {
-            spacing: 4px;
-            ModSourceBadge { width: 24px; height: 24px; }
-            Rectangle {
+            spacing: 6px;
+            vertical-stretch: 1;
+            alignment: stretch;
+
+            // badge pinned mid-height of plot column
+            VerticalLayout {
+                width: 26px;
+                horizontal-stretch: 0;
+                alignment: center;
+                ModSourceBadge { width: 24px; height: 24px; }
+            }
+
+            // Graph pit — explicit preferred height so Path always has paint area
+            plot := Rectangle {
                 horizontal-stretch: 1;
                 vertical-stretch: 1;
-                min-height: 72px;
-                background: transparent;
+                preferred-height: 88px;
+                background: #101010;
+                border-width: 1px;
+                border-color: Lx.stage-rim;
+                border-radius: 2px;
+                clip: true;
+
                 for row in 4: Rectangle {
                     x: 0px;
                     y: (parent.height - 1px) * (row + 1) / 5;
@@ -122,23 +149,38 @@ export component AdsrDisplay inherits Rectangle {
                     height: 100%;
                     background: Lx.grid;
                 }
+                // baseline
+                Rectangle {
+                    y: parent.height * 56 / 60;
+                    width: 100%;
+                    height: 1px;
+                    background: Lx.grid-strong;
+                }
+
                 Path {
+                    x: 0; y: 0;
                     width: 100%;
                     height: 100%;
+                    fit: ImageFit.fill;
                     viewbox-x: 0;
                     viewbox-y: 0;
                     viewbox-width: 100;
                     viewbox-height: 60;
                     commands: root.curve;
                     stroke: Lx.amber-hot;
-                    stroke-width: 1.7px;
+                    stroke-width: 2px;
                     fill: transparent;
                 }
             }
+
+            // Right column: live A/D/S/R linear bars (Helm)
             VerticalLayout {
-                width: 92px;
-                spacing: 4px;
+                width: 96px;
+                horizontal-stretch: 0;
+                spacing: 5px;
                 alignment: space-around;
+                vertical-stretch: 1;
+
                 HorizontalLayout {
                     spacing: 4px;
                     Text {
