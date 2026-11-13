@@ -883,6 +883,24 @@ fn osc_gain(stored: f32) -> f32 {
     x * x
 }
 
+fn pitch_hz_muls(pitch: f32, pitch1: f32, pitch2: f32) -> (f32, f32, f32) {
+    if pitch.abs() < 1e-12 && pitch1.abs() < 1e-12 && pitch2.abs() < 1e-12 {
+        return (1.0, 1.0, 1.0);
+    }
+    let mul = 2.0_f32.powf(pitch / 12.0);
+    let mul1 = if pitch1.to_bits() == pitch.to_bits() {
+        mul
+    } else {
+        2.0_f32.powf(pitch1 / 12.0)
+    };
+    let mul2 = if pitch2.to_bits() == pitch.to_bits() {
+        mul
+    } else {
+        2.0_f32.powf(pitch2 / 12.0)
+    };
+    (mul, mul1, mul2)
+}
+
 fn velocity_amp_mul(velocity: f32, track: f32) -> f32 {
     let velocity = if velocity.is_finite() {
         velocity.clamp(0.0, 1.0)
@@ -2542,9 +2560,7 @@ impl DspState {
                 let pitch2 = pitch
                     + finite_mod(dst[usize::from(DST_OSC2_TRANSPOSE)])
                     + finite_mod(dst[usize::from(DST_OSC2_TUNE)]);
-                let hz_mul1 = 2.0_f32.powf(pitch1 / 12.0);
-                let hz_mul2 = 2.0_f32.powf(pitch2 / 12.0);
-                let hz_mul = 2.0_f32.powf(pitch / 12.0);
+                let (hz_mul, hz_mul1, hz_mul2) = pitch_hz_muls(pitch, pitch1, pitch2);
                 let valid1 = set_routed_frequency(&mut voice.osc1, config.base_hz1 * hz_mul1, sr);
                 let valid2 = set_routed_frequency(&mut voice.osc2, config.base_hz2 * hz_mul2, sr);
                 let valid_sub =
@@ -4768,5 +4784,24 @@ mod pan_table_tests {
             assert_eq!(gains.1.to_bits(), expected.right.to_bits());
         }
         assert_eq!(table[voices], (0.0, 0.0));
+    }
+}
+
+#[cfg(test)]
+mod pitch_hz_tests {
+    use super::*;
+
+    #[test]
+    fn zero_pitch_mods_return_unity_multipliers() {
+        assert_eq!(pitch_hz_muls(0.0, 0.0, 0.0), (1.0, 1.0, 1.0));
+        assert_eq!(pitch_hz_muls(0.0, 1e-13, -1e-13), (1.0, 1.0, 1.0));
+    }
+
+    #[test]
+    fn nonzero_pitch_routes_keep_independent_oscillator_shifts() {
+        let (pitch, osc1, osc2) = pitch_hz_muls(0.0, 12.0, -12.0);
+        assert_eq!(pitch, 1.0);
+        assert_eq!(osc1, 2.0);
+        assert_eq!(osc2, 0.5);
     }
 }
