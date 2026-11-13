@@ -767,7 +767,7 @@ struct Voice {
 }
 
 impl Voice {
-    fn new(sample_rate: f32) -> Self {
+    fn new(sample_rate: f32, slot: usize) -> Self {
         let (formant_filters, formant_amps) = make_formant_filters(sample_rate);
         Self {
             osc1: make_osc(sample_rate),
@@ -778,7 +778,7 @@ impl Voice {
             xmod2: 0.0,
             feedback: FeedbackDelay::new(),
             sub: make_osc(sample_rate),
-            noise: make_noises(sample_rate),
+            noise: make_noises(sample_rate, noise_base_seed(slot)),
             env: make_env(sample_rate),
             mod_env: make_env(sample_rate),
             fil_env: make_env(sample_rate),
@@ -824,15 +824,33 @@ fn make_osc(sample_rate: f32) -> Oscillator {
     Oscillator::from_host(Waveform::Saw, FALLBACK_HZ, sample_rate)
 }
 
-fn make_noises(sample_rate: f32) -> [Oscillator; 3] {
-    // shortcut: AURA Oscillator hardcodes noise seed 42 and keeps noise_gen private,
-    // so every voice's white/pink/brown streams stay phase-locked. Upgrade when
-    // from_host/new takes a seed (or exposes reseed).
+#[allow(clippy::cast_possible_truncation)]
+fn noise_base_seed(slot: usize) -> u32 {
+    0xA5A5u32
+        .wrapping_mul((slot as u32).wrapping_add(1))
+        .wrapping_add(1)
+}
+
+fn make_noises(sample_rate: f32, base: u32) -> [Oscillator; 3] {
     [
-        Oscillator::from_host(Waveform::WhiteNoise, FALLBACK_HZ, sample_rate),
-        Oscillator::from_host(Waveform::PinkNoise, FALLBACK_HZ, sample_rate),
-        Oscillator::from_host(Waveform::BrownNoise, FALLBACK_HZ, sample_rate),
+        Oscillator::from_host_with_seed(Waveform::WhiteNoise, FALLBACK_HZ, sample_rate, base),
+        Oscillator::from_host_with_seed(
+            Waveform::PinkNoise,
+            FALLBACK_HZ,
+            sample_rate,
+            base ^ 0x9E37_79B9,
+        ),
+        Oscillator::from_host_with_seed(
+            Waveform::BrownNoise,
+            FALLBACK_HZ,
+            sample_rate,
+            base.wrapping_add(0x85EB_CA6B),
+        ),
     ]
+}
+
+fn next_noise_sample(noise: &mut [Oscillator; 3], color: usize) -> f32 {
+    noise[color].next_sample()
 }
 
 fn noise_color_index(value: i64) -> usize {
@@ -1969,7 +1987,7 @@ impl DspState {
         pending_ends.reserve(MAX_VOICES);
         let mut inbound = NoteBuffer::new();
         inbound.reserve(64);
-        let voices = std::array::from_fn(|_| Voice::new(sr));
+        let voices = std::array::from_fn(|slot| Voice::new(sr, slot));
         Self {
             voices,
             mono_lfo_1: make_poly_lfo(sr),
@@ -2044,7 +2062,7 @@ impl DspState {
         self.arp_was_on = false;
         self.arp_active_note_id = -1;
         self.arp_active_key = 0;
-        for voice in &mut self.voices {
+        for (slot, voice) in self.voices.iter_mut().enumerate() {
             voice.osc1 = make_osc(sr);
             voice.osc2 = make_osc(sr);
             voice.osc1_extra = std::array::from_fn(|_| make_osc(sr));
@@ -2053,7 +2071,7 @@ impl DspState {
             voice.xmod2 = 0.0;
             voice.feedback.clear();
             voice.sub = make_osc(sr);
-            voice.noise = make_noises(sr);
+            voice.noise = make_noises(sr, noise_base_seed(slot));
             voice.env = make_env(sr);
             voice.mod_env = make_env(sr);
             voice.fil_env = make_env(sr);
@@ -2487,14 +2505,10 @@ impl DspState {
                 } else {
                     0.0
                 };
-                // Keep all generator states aligned so host automation can switch color anytime.
-                let noise_samples = [
-                    voice.noise[0].next_sample(),
-                    voice.noise[1].next_sample(),
-                    voice.noise[2].next_sample(),
-                ];
-                let noise =
-                    noise_samples[noise_color_index(params.noise_color.value())] * gain_noise;
+                let noise = next_noise_sample(
+                    &mut voice.noise,
+                    noise_color_index(params.noise_color.value()),
+                ) * gain_noise;
                 let mix = s1 * gain1 + s2 * gain2 + sub + noise;
                 let mut left = l1 * gain1 + l2 * gain2 + sub + noise;
                 let mut right = r1 * gain1 + r2 * gain2 + sub + noise;
@@ -4417,5 +4431,52 @@ mod mono_floor_tests {
     fn zero_floor_is_exact_bypass() {
         let mut floor = MonoFloor::new(48_000.0);
         assert_eq!(floor.process(0.25, -0.5, 0.0), (0.25, -0.5));
+    }
+}
+
+#[cfg(test)]
+mod noise_tests {
+    use super::*;
+
+    #[test]
+    fn only_selected_noise_color_advances_rng() {
+        let sample_rate = 48_000.0;
+        let base = noise_base_seed(0);
+        let mut noises = make_noises(sample_rate, base);
+        let mut expected_pink = Oscillator::from_host_with_seed(
+            Waveform::PinkNoise,
+            FALLBACK_HZ,
+            sample_rate,
+            base ^ 0x9E37_79B9,
+        );
+        let mut expected_brown = Oscillator::from_host_with_seed(
+            Waveform::BrownNoise,
+            FALLBACK_HZ,
+            sample_rate,
+            base.wrapping_add(0x85EB_CA6B),
+        );
+
+        for _ in 0..32 {
+            let _ = next_noise_sample(&mut noises, 0);
+        }
+
+        assert_eq!(
+            noises[1].next_sample().to_bits(),
+            expected_pink.next_sample().to_bits()
+        );
+        assert_eq!(
+            noises[2].next_sample().to_bits(),
+            expected_brown.next_sample().to_bits()
+        );
+    }
+
+    #[test]
+    fn noise_color_switch_is_hard_and_changes_output() {
+        let sample_rate = 48_000.0;
+        let mut noises = make_noises(sample_rate, noise_base_seed(0));
+        let white = next_noise_sample(&mut noises, 0);
+        let pink = next_noise_sample(&mut noises, 1);
+        assert!(white.is_finite() && pink.is_finite());
+        assert_ne!(white.to_bits(), pink.to_bits());
     }
 }
