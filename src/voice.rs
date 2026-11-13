@@ -2936,17 +2936,46 @@ impl DspState {
             &mut self.reverb_pre_delay,
         );
         // Mono floor needs stereo sides. Bus is always stereo; guard anyway.
-        if buffer.num_outputs() < 2 {
-            return;
+        if buffer.num_outputs() >= 2 {
+            let frequency = params.mono_floor.value();
+            for i in from..to {
+                let (left, right) =
+                    self.mono_floor
+                        .process(buffer.output(0)[i], buffer.output(1)[i], frequency);
+                buffer.output(0)[i] = left;
+                buffer.output(1)[i] = right;
+            }
         }
-        let frequency = params.mono_floor.value();
+        self.publish_output_metrics(params, buffer, from, to);
+    }
+
+    fn publish_output_metrics(
+        &mut self,
+        params: &HelmiraParams,
+        buffer: &mut AudioBuffer<'_, f32>,
+        from: usize,
+        to: usize,
+    ) {
+        let mut peak_l = 0.0f32;
+        let mut peak_r = 0.0f32;
+        let stereo = buffer.num_outputs() >= 2;
         for i in from..to {
-            let (left, right) =
-                self.mono_floor
-                    .process(buffer.output(0)[i], buffer.output(1)[i], frequency);
-            buffer.output(0)[i] = left;
-            buffer.output(1)[i] = right;
+            let left = buffer.output(0)[i];
+            let right = if stereo { buffer.output(1)[i] } else { left };
+            peak_l = peak_l.max(left.abs());
+            peak_r = peak_r.max(right.abs());
+            if self.scope_phase & 15 == 0 {
+                let mid = if stereo { (left + right) * 0.5 } else { left };
+                params.output_tap.push(&[mid]);
+            }
+            self.scope_phase = self.scope_phase.wrapping_add(1);
         }
+        params
+            .output_peak_l
+            .fetch_max(peak_l.to_bits(), Ordering::Relaxed);
+        params
+            .output_peak_r
+            .fetch_max(peak_r.to_bits(), Ordering::Relaxed);
     }
 }
 
@@ -3206,25 +3235,6 @@ pub fn process(
     // Bus FX once per sample across the whole block. Segment-local bus would
     // double-process when combined with a final full-buffer pass.
     state.apply_bus_fx(params, buffer, 0, n, clock.bpm);
-    let mut peak_l = 0.0f32;
-    let mut peak_r = 0.0f32;
-    let outs = buffer.num_outputs();
-    for i in 0..n {
-        let left = buffer.output(0)[i];
-        let right = if outs >= 2 { buffer.output(1)[i] } else { left };
-        peak_l = peak_l.max(left.abs());
-        peak_r = peak_r.max(right.abs());
-        if state.scope_phase & 15 == 0 {
-            params.output_tap.push(&[(left + right) * 0.5]);
-        }
-        state.scope_phase = state.scope_phase.wrapping_add(1);
-    }
-    params
-        .output_peak_l
-        .fetch_max(peak_l.to_bits(), Ordering::Relaxed);
-    params
-        .output_peak_r
-        .fetch_max(peak_r.to_bits(), Ordering::Relaxed);
     for ev in state.pending_ends.iter() {
         context.notes_out.push(ev);
     }
@@ -4803,5 +4813,62 @@ mod pitch_hz_tests {
         assert_eq!(pitch, 1.0);
         assert_eq!(osc1, 2.0);
         assert_eq!(osc2, 0.5);
+    }
+}
+
+#[cfg(test)]
+mod output_metrics_tests {
+    use super::*;
+    use std::sync::atomic::Ordering;
+
+    #[test]
+    fn stereo_metrics_track_peaks_and_scope_from_final_bus_samples() {
+        let params = HelmiraParams::default();
+        let mut state = DspState::new(48_000.0);
+        let mut left = [0.0; 17];
+        let mut right = [0.0; 17];
+        left[0] = 0.25;
+        right[0] = -0.5;
+        left[16] = -0.75;
+        right[16] = 0.25;
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 17);
+
+        state.publish_output_metrics(&params, &mut buffer, 0, 17);
+
+        assert_eq!(
+            f32::from_bits(params.output_peak_l.load(Ordering::Relaxed)),
+            0.75
+        );
+        assert_eq!(
+            f32::from_bits(params.output_peak_r.load(Ordering::Relaxed)),
+            0.5
+        );
+        let tap = params.output_tap.drain();
+        assert_eq!(tap.len(), 2);
+        assert_eq!(tap[0].to_bits(), (-0.125_f32).to_bits());
+        assert_eq!(tap[1].to_bits(), (-0.25_f32).to_bits());
+    }
+
+    #[test]
+    fn mono_metrics_duplicate_peak_and_scope_left() {
+        let params = HelmiraParams::default();
+        let mut state = DspState::new(48_000.0);
+        let mut left = [0.0; 1];
+        left[0] = -0.5;
+        let mut outputs = [&mut left[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 1);
+
+        state.publish_output_metrics(&params, &mut buffer, 0, 1);
+
+        assert_eq!(
+            f32::from_bits(params.output_peak_l.load(Ordering::Relaxed)),
+            0.5
+        );
+        assert_eq!(
+            f32::from_bits(params.output_peak_r.load(Ordering::Relaxed)),
+            0.5
+        );
+        assert_eq!(params.output_tap.drain()[0].to_bits(), (-0.5_f32).to_bits());
     }
 }
