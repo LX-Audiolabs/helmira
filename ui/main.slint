@@ -1,4 +1,6 @@
-import { Lx, LxShellHeader, LxPanel, LxKnob, LxSlider, LxTabs, LxToggleBtn, LxCycleBtn } from "../crates/lx-ui-slint/ui/lx.slint";
+import { Lx, LxShellHeader, LxPanel, LxKnob, LxTabs, LxToggleBtn, LxCycleBtn } from "../crates/lx-ui-slint/ui/lx.slint";
+import { PresetBrowser } from "preset_browser.slint";
+import { OutputScope } from "output_scope.slint";
 import { ScrollView } from "std-widgets.slint";
 import { AdsrDisplay, AdsrStageBar } from "adsr_display.slint";
 import { ModSourceBadge } from "mod_source_badge.slint";
@@ -25,6 +27,24 @@ export component AppWindow inherits Window {
     in-out property <int> ui_zoom_percent: 100;
     callback ui_zoom_changed(int);
 
+    in property <[string]> preset_items: [];
+    in-out property <string> preset_name: "Init";
+    in-out property <string> preset_save_name: "Init";
+    in-out property <string> preset_report: "";
+    in-out property <string> preset_status: "";
+    in-out property <bool> preset_import_pending: false;
+    in-out property <string> output_trace: "M 0 20 L 100 20";
+    in-out property <float> output_peak_l: 0;
+    in-out property <float> output_peak_r: 0;
+    callback preset_refresh();
+    callback preset_select(int);
+    callback preset_open_file();
+    callback preset_import_helm();
+    callback preset_confirm_import();
+    callback preset_cancel_import();
+    callback preset_save(string);
+    callback preset_export();
+
     property <int> fx_tab: 0;
     property <int> mod_tab: 0;
     property <int> lfo_menu: 0;
@@ -33,12 +53,14 @@ export component AppWindow inherits Window {
 
     // UI aliases so Toggle/Cycle <=> survives kit writes (host sync mirrors these)
     in-out property <bool> ui_filter_on: false;
-    in-out property <bool> ui_filter_tanh: true;
+    in-out property <bool> ui_filter_tanh: false;
     in-out property <bool> ui_formant_on: false;
     in-out property <bool> ui_dist_on: false;
+    in-out property <bool> ui_delay_style: false;
     in-out property <bool> ui_delay_on: false;
     in-out property <bool> ui_reverb_on: false;
     in-out property <bool> ui_arp_on: false;
+    in-out property <bool> ui_arp_latch: false;
     in-out property <bool> ui_stutter_on: false;
     in-out property <bool> ui_osc1_harm: false;
     in-out property <bool> ui_osc2_harm: false;
@@ -55,11 +77,15 @@ export component AppWindow inherits Window {
     in-out property <int> ui_mono_lfo2_sync: 1;
     in-out property <int> ui_stutter_resamp_sync: 1;
     in-out property <int> ui_step_retrigger: 2;
+    in-out property <int> ui_step_play_mode: 0;
     in-out property <int> ui_mono_lfo1_retrigger: 2;
     in-out property <int> ui_mono_lfo2_retrigger: 2;
     in-out property <int> ui_arp_pattern: 0;
+    // Smooth Random rate/sync/tempo wired to CLAP 193-195.
+    in-out property <int> ui_smooth_rnd_sync: 0;
 
     in-out property <float> master: 0.8;
+    in-out property <float> mono_floor: 0;
     in-out property <float> osc1_vol: 0.5477226;
     in-out property <float> osc1_wave: 4;
     in-out property <float> osc1_transpose: 0;
@@ -87,13 +113,14 @@ export component AppWindow inherits Window {
     in-out property <float> sub_octave: 0;
     in-out property <float> sub_shuffle: 0;
     in-out property <float> noise_vol: 0;
+    in-out property <float> noise_color: 0;
     in-out property <float> filter_on: 0;
     in-out property <float> cutoff: 80;
     in-out property <float> resonance: 0.5;
     in-out property <float> keytrack: 0;
     in-out property <float> blend: 0;
     in-out property <float> drive: 0;
-    in-out property <float> filter_tanh: 1;
+    in-out property <float> filter_tanh: 0;
     in-out property <float> style: 0;
     in-out property <float> shelf: 0;
     in-out property <float> fil_env_depth: 0;
@@ -127,10 +154,15 @@ export component AppWindow inherits Window {
     in-out property <float> delay_freq: 2;
     in-out property <float> delay_sync: 1;
     in-out property <float> delay_tempo: 9;
+    in-out property <float> delay_spread: 0;
+    in-out property <float> delay_damp: 0;
+    in-out property <float> delay_style: 0;
     in-out property <float> reverb_on: 0;
     in-out property <float> reverb_damp: 0.5;
     in-out property <float> reverb_mix: 0.5;
     in-out property <float> reverb_fb: 0.9;
+    in-out property <float> reverb_pre_delay: 0;
+    in-out property <float> reverb_size: 0.5;
     in-out property <float> arp_on: 0;
     in-out property <float> arp_freq: 2;
     in-out property <float> arp_sync: 1;
@@ -138,12 +170,14 @@ export component AppWindow inherits Window {
     in-out property <float> arp_gate: 0.5;
     in-out property <float> arp_octaves: 1;
     in-out property <float> arp_pattern: 0;
+    in-out property <float> arp_latch: 0;
     in-out property <float> step_num: 8;
     in-out property <float> step_rate: 4;
     in-out property <float> step_sync: 1;
     in-out property <float> step_tempo: 7;
     in-out property <float> step_retrigger: 2;
     in-out property <float> step_smooth: 0;
+    in-out property <float> step_play_mode: 0;
     in-out property <float> step_01: 0;
     in-out property <float> step_02: 0;
     in-out property <float> step_03: 0;
@@ -199,6 +233,10 @@ export component AppWindow inherits Window {
     in-out property <float> mono_lfo2_retrigger: 2;
     in-out property <float> smooth_rnd_amp: 1;
     in-out property <float> smooth_rnd_smooth: 0.9;
+    // Smooth Random rate/sync/tempo wired to CLAP 193-195.
+    in-out property <float> smooth_rnd_rate: 1.0;
+    in-out property <float> smooth_rnd_sync: 0;
+    in-out property <float> smooth_rnd_tempo: 7;
     in-out property <float> route_01_src: 0;
     in-out property <float> route_01_dst: 0;
     in-out property <float> route_01_amt: 0;
@@ -249,6 +287,7 @@ export component AppWindow inherits Window {
     in-out property <float> route_16_amt: 0;
 
     callback master_changed(float);
+    callback mono_floor_changed(float);
     callback osc1_vol_changed(float);
     callback osc1_wave_changed(float);
     callback osc1_transpose_changed(float);
@@ -276,6 +315,7 @@ export component AppWindow inherits Window {
     callback sub_octave_changed(float);
     callback sub_shuffle_changed(float);
     callback noise_vol_changed(float);
+    callback noise_color_changed(float);
     callback filter_on_changed(float);
     callback cutoff_changed(float);
     callback resonance_changed(float);
@@ -316,10 +356,15 @@ export component AppWindow inherits Window {
     callback delay_freq_changed(float);
     callback delay_sync_changed(float);
     callback delay_tempo_changed(float);
+    callback delay_spread_changed(float);
+    callback delay_damp_changed(float);
+    callback delay_style_changed(float);
     callback reverb_on_changed(float);
     callback reverb_damp_changed(float);
     callback reverb_mix_changed(float);
     callback reverb_fb_changed(float);
+    callback reverb_pre_delay_changed(float);
+    callback reverb_size_changed(float);
     callback arp_on_changed(float);
     callback arp_freq_changed(float);
     callback arp_sync_changed(float);
@@ -327,12 +372,14 @@ export component AppWindow inherits Window {
     callback arp_gate_changed(float);
     callback arp_octaves_changed(float);
     callback arp_pattern_changed(float);
+    callback arp_latch_changed(float);
     callback step_num_changed(float);
     callback step_rate_changed(float);
     callback step_sync_changed(float);
     callback step_tempo_changed(float);
     callback step_retrigger_changed(float);
     callback step_smooth_changed(float);
+    callback step_play_mode_changed(float);
     callback step_01_changed(float);
     callback step_02_changed(float);
     callback step_03_changed(float);
@@ -388,6 +435,9 @@ export component AppWindow inherits Window {
     callback mono_lfo2_retrigger_changed(float);
     callback smooth_rnd_amp_changed(float);
     callback smooth_rnd_smooth_changed(float);
+    callback smooth_rnd_rate_changed(float);
+    callback smooth_rnd_sync_changed(float);
+    callback smooth_rnd_tempo_changed(float);
     callback route_01_src_changed(float);
     callback route_01_dst_changed(float);
     callback route_01_amt_changed(float);
@@ -441,7 +491,7 @@ export component AppWindow inherits Window {
         spacing: 0px;
         LxShellHeader {
             plugin-name: "HELMIRA";
-            status-text: Lx.hover-text;
+            status-text: Lx.hover-text != "" ? Lx.hover-text : root.preset_status;
             version: "UI-cols";
             bar-height: 58px;
             ui-zoom-percent <=> root.ui_zoom_percent;
@@ -450,20 +500,49 @@ export component AppWindow inherits Window {
             HorizontalLayout {
                 spacing: 8px;
                 alignment: center;
-                // Horizontal slider — less header height than a knob
-                Rectangle {
-                    width: 140px;
+                PresetBrowser {
+                    current-name: root.preset_name;
+                    items: root.preset_items;
+                    save-name <=> root.preset_save_name;
+                    report: root.preset_report;
+                    import-pending: root.preset_import_pending;
+                    refresh => { root.preset_refresh(); }
+                    select(i) => { root.preset_select(i); }
+                    open-file => { root.preset_open_file(); }
+                    import-helm => { root.preset_import_helm(); }
+                    confirm-import => { root.preset_confirm_import(); }
+                    cancel-import => { root.preset_cancel_import(); }
+                    save(name) => { root.preset_save(name); }
+                    export-file => { root.preset_export(); }
+                }
+                VerticalLayout {
+                    width: 116px;
                     horizontal-stretch: 0;
-                    background: transparent;
-                    LxSlider { hover-label: "Master";
-                        width: 100%;
-                        label: "VOLUME";
-                        value <=> root.master;
-                        minimum: 0; maximum: 1;
-                        default-value: 0.8;
-                        compact: true;
+                    spacing: 4px;
+                    Text { text: "VOLUME"; color: Lx.text-muted; font-size: 9px; }
+                    FilterHBar {
+                        hover-label: "Master"; value <=> root.master;
+                        minimum: 0; maximum: 1; default-value: 0.8;
                         changed(v) => { root.master_changed(v); }
                     }
+                }
+                VerticalLayout {
+                    width: 116px;
+                    horizontal-stretch: 0;
+                    spacing: 4px;
+                    Text { text: "MONO FLOOR"; color: Lx.text-muted; font-size: 9px; }
+                    FilterHBar {
+                        hover-label: "Mono Floor"; hover-unit: "Hz";
+                        display-decimals: 0;
+                        value <=> root.mono_floor;
+                        minimum: 0; maximum: 300; default-value: 0;
+                        changed(v) => { root.mono_floor_changed(v); }
+                    }
+                }
+                OutputScope {
+                    trace: root.output_trace;
+                    peak-left: root.output_peak_l;
+                    peak-right: root.output_peak_r;
                 }
             }
         }
@@ -498,16 +577,18 @@ export component AppWindow inherits Window {
                                 HorizontalLayout {
                                     spacing: Lx.gap-sm;
                                     WaveBar { hover-label: "OSC 1 Waveform";
+                                        shape-name: osc1-display.shape-name;
                                         height: 12px;
                                         horizontal-stretch: 1;
-                                        value <=> root.osc1_wave; minimum: 0; maximum: 11;
+                                        value <=> root.osc1_wave; minimum: 0; maximum: 12;
                                         changed(v) => { root.osc1_wave_changed(v); }
                                     }
                                     Rectangle { width: 50px; background: transparent; } // MOD column align
                                     WaveBar { hover-label: "OSC 2 Waveform";
+                                        shape-name: osc2-display.shape-name;
                                         height: 12px;
                                         horizontal-stretch: 1;
-                                        value <=> root.osc2_wave; minimum: 0; maximum: 11;
+                                        value <=> root.osc2_wave; minimum: 0; maximum: 12;
                                         changed(v) => { root.osc2_wave_changed(v); }
                                     }
                                 }
@@ -516,15 +597,15 @@ export component AppWindow inherits Window {
                                 HorizontalLayout {
                                     spacing: Lx.gap-sm;
                                     alignment: center;
-                                    WaveDisplay { hover-label: "OSC 1 Waveform";
+                                    osc1-display := WaveDisplay { hover-label: "OSC 1 Waveform";
                                         width: 158px;
                                         height: 72px;
                                         horizontal-stretch: 0;
                                         vertical-stretch: 0;
                                         wave: root.osc1_wave;
-                                        maximum: 11; index-11-name: "Supersaw";
+                                        maximum: 12; index-11-name: "Supersaw"; index-12-name: "Pulse 25%"; index-12-pulse: true;
                                         clicked => {
-                                            root.osc1_wave = mod(round(root.osc1_wave) + 1, 12);
+                                            root.osc1_wave = mod(round(root.osc1_wave) + 1, 13);
                                             root.osc1_wave_changed(root.osc1_wave);
                                         }
                                     }
@@ -533,21 +614,22 @@ export component AppWindow inherits Window {
                                         horizontal-stretch: 0;
                                         alignment: center;
                                         LxKnob { hover-label: "Cross Modulation";
+                                            display-multiply: 200; hover-unit: "%";
                                             horizontal-stretch: 0;
                                             label: "MOD"; value <=> root.cross_mod; minimum: 0; maximum: 0.5;
                                             default-value: 0; small: true;
                                             changed(v) => { root.cross_mod_changed(v); }
                                         }
                                     }
-                                    WaveDisplay { hover-label: "OSC 2 Waveform";
+                                    osc2-display := WaveDisplay { hover-label: "OSC 2 Waveform";
                                         width: 158px;
                                         height: 72px;
                                         horizontal-stretch: 0;
                                         vertical-stretch: 0;
                                         wave: root.osc2_wave;
-                                        maximum: 11; index-11-name: "Supersaw";
+                                        maximum: 12; index-11-name: "Supersaw"; index-12-name: "Pulse 25%"; index-12-pulse: true;
                                         clicked => {
-                                            root.osc2_wave = mod(round(root.osc2_wave) + 1, 12);
+                                            root.osc2_wave = mod(round(root.osc2_wave) + 1, 13);
                                             root.osc2_wave_changed(root.osc2_wave);
                                         }
                                     }
@@ -699,11 +781,12 @@ export component AppWindow inherits Window {
                                             spacing: 2px;
                                             horizontal-stretch: 1;
                                             WaveBar { hover-label: "Sub Waveform";
+                                                shape-name: sub-display.shape-name;
                                                 height: 12px;
                                                 value <=> root.sub_wave; minimum: 0; maximum: 10;
                                                 changed(v) => { root.sub_wave_changed(v); }
                                             }
-                                            WaveDisplay { hover-label: "Sub Waveform";
+                                            sub-display := WaveDisplay { hover-label: "Sub Waveform";
                                                 width: 158px;
                                                 height: 72px;
                                                 horizontal-stretch: 0;
@@ -725,6 +808,7 @@ export component AppWindow inherits Window {
                                                 HorizontalLayout {
                                                     alignment: center;
                                                     LxKnob { hover-label: "Sub Shuffle";
+                                                        display-multiply: 100; hover-unit: "%";
                                                         horizontal-stretch: 0;
                                                         value <=> root.sub_shuffle; minimum: 0; maximum: 1;
                                                         default-value: 0; small: true;
@@ -755,7 +839,7 @@ export component AppWindow inherits Window {
                                     HorizontalLayout {
                                         spacing: 4px;
                                         alignment: center;
-                                        LxKnob { hover-label: "Feedback Amount"; label: "AMOUNT"; value <=> root.feedback_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_amt_changed(v); } }
+                                    LxKnob { hover-label: "Feedback Amount"; display-multiply: 100; hover-unit: "%"; label: "AMOUNT"; value <=> root.feedback_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_amt_changed(v); } }
                                         LxKnob { hover-label: "Feedback Transpose"; hover-unit: "st"; label: "TRANS"; value <=> root.feedback_transpose; minimum: -24; maximum: 24; step: 1; default-value: 0; small: true; changed(v) => { root.feedback_transpose_changed(v); } }
                                         LxKnob { hover-label: "Feedback Tune"; label: "TUNE"; value <=> root.feedback_tune; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_tune_changed(v); } }
                                     }
@@ -763,20 +847,50 @@ export component AppWindow inherits Window {
                             }
                         }
 
-                        // MIXER — vols only
+                        // MIXER — source levels
                         LxPanel {
                             vertical-stretch: 0;
-                            height: 90px;
+                            height: 92px;
                             VerticalLayout {
                                 padding: Lx.pad-sm;
-                                spacing: Lx.gap-sm;
+                                spacing: 5px;
                                 Text { text: "MIXER"; color: Lx.amber-hot; font-weight: 700; }
                                 HorizontalLayout {
                                     spacing: Lx.gap-sm;
-                                    LxKnob { hover-label: "OSC 1 Volume"; label: "OSC1"; value <=> root.osc1_vol; minimum: 0; maximum: 1; default-value: 0.5477226; small: true; changed(v) => { root.osc1_vol_changed(v); } }
-                                    LxKnob { hover-label: "OSC 2 Volume"; label: "OSC2"; value <=> root.osc2_vol; minimum: 0; maximum: 1; default-value: 0.5477226; small: true; changed(v) => { root.osc2_vol_changed(v); } }
-                                    LxKnob { hover-label: "Sub Volume"; label: "SUB"; value <=> root.sub_vol; minimum: 0; maximum: 1; default-value: 0; small: true; changed(v) => { root.sub_vol_changed(v); } }
-                                    LxKnob { hover-label: "Noise Volume"; label: "NOISE"; value <=> root.noise_vol; minimum: 0; maximum: 1; default-value: 0; small: true; changed(v) => { root.noise_vol_changed(v); } }
+                                    HorizontalLayout {
+                                        spacing: 5px;
+                                        Text { text: "OSC 1"; width: 34px; color: Lx.text-label; font-size: 9px; vertical-alignment: center; }
+                                        FilterHBar { hover-label: "OSC 1 Volume"; value <=> root.osc1_vol; minimum: 0; maximum: 1; default-value: 0.5477226; changed(v) => { root.osc1_vol_changed(v); } }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 5px;
+                                        Text { text: "OSC 2"; width: 34px; color: Lx.text-label; font-size: 9px; vertical-alignment: center; }
+                                        FilterHBar { hover-label: "OSC 2 Volume"; value <=> root.osc2_vol; minimum: 0; maximum: 1; default-value: 0.5477226; changed(v) => { root.osc2_vol_changed(v); } }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: Lx.gap-sm;
+                                    HorizontalLayout {
+                                        spacing: 5px;
+                                        Text { text: "SUB"; width: 34px; color: Lx.text-label; font-size: 9px; vertical-alignment: center; }
+                                        FilterHBar { hover-label: "Sub Volume"; value <=> root.sub_vol; minimum: 0; maximum: 1; default-value: 0; changed(v) => { root.sub_vol_changed(v); } }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 5px;
+                                        Text { text: "NOISE"; width: 38px; color: Lx.text-label; font-size: 9px; vertical-alignment: center; }
+                                        FilterHBar { hover-label: "Noise Volume"; value <=> root.noise_vol; minimum: 0; maximum: 1; default-value: 0; changed(v) => { root.noise_vol_changed(v); } }
+                                        LxCycleBtn {
+                                            hover-label: "Noise Color";
+                                            choices: ["WHITE", "PINK", "BROWN"];
+                                            index: round(root.noise_color);
+                                            btn-width: 56px;
+                                            btn-height: 18px;
+                                            changed(i) => {
+                                                root.noise_color = i;
+                                                root.noise_color_changed(i);
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -880,6 +994,7 @@ export component AppWindow inherits Window {
                                             }
                                             FilterVBar {
                                                 hover-label: root.ui_style == 2 ? "Shelf Q (bandwidth)" : "Resonance";
+                                                display-multiply: 100; hover-unit: "%";
                                                 value: root.resonance; minimum: 0; maximum: 1; default-value: 0.5;
                                                 changed(v) => {
                                                     root.resonance = v;
@@ -929,6 +1044,7 @@ export component AppWindow inherits Window {
                                             }
                                         }
                                         FilterHBar { hover-label: "Keytrack";
+                                            display-multiply: 100; hover-unit: "%";
                                             height: 12px;
                                             value <=> root.keytrack; minimum: -1; maximum: 1; default-value: 0; bipolar: true;
                                             changed(v) => { root.keytrack_changed(v); }
@@ -937,8 +1053,8 @@ export component AppWindow inherits Window {
                                         HorizontalLayout {
                                             alignment: center;
                                             // soft-clip arm on filter drive (Helm pre-SVF tanh) — not a SEM topology swap
-                                            LxToggleBtn { hover-label: "SC · Drive Soft-Clip (tanh into SVF)";
-                                                label: "SC";
+                                            LxToggleBtn { hover-label: "DSC · Drive Soft-Clip (tanh into SVF)";
+                                                label: "DSC";
                                                 small: true;
                                                 active <=> root.ui_filter_tanh;
                                                 toggled(on) => {
@@ -986,23 +1102,18 @@ export component AppWindow inherits Window {
                                                 // free Hz when sync==0, else tempo division index
                                                 if root.ui_stutter_sync == 0: DragValue { hover-label: "Stutter Frequency";
                                                     value <=> root.stutter_freq; minimum: 0; maximum: 7; default-value: 3;
-                                                    decimals: 2; field-width: 44px;
+                                                    field-width: 48px; field-height: 20px;
                                                     changed(v) => { root.stutter_freq_changed(v); }
                                                 }
                                                 if root.ui_stutter_sync != 0: DragValue { hover-label: "Stutter Tempo";
                                                     value <=> root.stutter_tempo; minimum: 6; maximum: 11; step: 1; default-value: 8;
-                                                    decimals: 0; field-width: 44px;
+                                                    choices: ["32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
+                                                    field-width: 48px; field-height: 20px;
                                                     changed(v) => { root.stutter_tempo_changed(v); }
                                                 }
-                                                LxCycleBtn { hover-label: "Stutter Sync";
-                                                    choices: ["Hz", "1/x", ".", "T"];
-                                                    index <=> root.ui_stutter_sync;
-                                                    btn-width: 36px;
-                                                    changed(i) => {
-                                                        root.ui_stutter_sync = i;
-                                                        root.stutter_sync = i;
-                                                        root.stutter_sync_changed(root.stutter_sync);
-                                                    }
+                                                LfoModeButton {
+                                                    hover-label: "Stutter Sync"; mode: root.ui_stutter_sync;
+                                                    opened(x, y) => { root.lfo_menu = 10; root.lfo_menu_x = x; root.lfo_menu_y = y; }
                                                 }
                                             }
                                             Text { text: "FREQUENCY"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
@@ -1016,23 +1127,18 @@ export component AppWindow inherits Window {
                                                 alignment: center;
                                                 if root.ui_stutter_resamp_sync == 0: DragValue { hover-label: "Stutter Resample Frequency";
                                                     value <=> root.stutter_resamp_freq; minimum: -7; maximum: 4; default-value: 1;
-                                                    decimals: 2; field-width: 44px;
+                                                    field-width: 48px; field-height: 20px;
                                                     changed(v) => { root.stutter_resamp_freq_changed(v); }
                                                 }
                                                 if root.ui_stutter_resamp_sync != 0: DragValue { hover-label: "Stutter Resample Tempo";
                                                     value <=> root.stutter_resamp_tempo; minimum: 0; maximum: 11; step: 1; default-value: 6;
-                                                    decimals: 0; field-width: 44px;
+                                                    choices: ["32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
+                                                    field-width: 48px; field-height: 20px;
                                                     changed(v) => { root.stutter_resamp_tempo_changed(v); }
                                                 }
-                                                LxCycleBtn { hover-label: "Stutter Resample Sync";
-                                                    choices: ["Hz", "1/x", ".", "T"];
-                                                    index <=> root.ui_stutter_resamp_sync;
-                                                    btn-width: 36px;
-                                                    changed(i) => {
-                                                        root.ui_stutter_resamp_sync = i;
-                                                        root.stutter_resamp_sync = i;
-                                                        root.stutter_resamp_sync_changed(root.stutter_resamp_sync);
-                                                    }
+                                                LfoModeButton {
+                                                    hover-label: "Stutter Resample Sync"; mode: root.ui_stutter_resamp_sync;
+                                                    opened(x, y) => { root.lfo_menu = 11; root.lfo_menu_x = x; root.lfo_menu_y = y; }
                                                 }
                                             }
                                             Text { text: "RESAMPLE"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
@@ -1041,6 +1147,7 @@ export component AppWindow inherits Window {
                                     VerticalLayout {
                                         spacing: 2px;
                                         FilterHBar { hover-label: "Stutter Softness";
+                                            display-multiply: 100; hover-unit: "%";
                                             height: 12px;
                                             value <=> root.stutter_soft; minimum: 0; maximum: 1; default-value: 0.2;
                                             changed(v) => { root.stutter_soft_changed(v); }
@@ -1107,20 +1214,43 @@ export component AppWindow inherits Window {
                                     }
                                     HorizontalLayout {
                                         spacing: 4px;
-                                        LxKnob { hover-label: "Delay Feedback"; label: "FB"; value <=> root.delay_fb; minimum: -1; maximum: 1; default-value: 0.4; small: true; changed(v) => { root.delay_fb_changed(v); } }
-                                        LxKnob { hover-label: "Delay Mix"; label: "MIX"; value <=> root.delay_mix; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.delay_mix_changed(v); } }
-                                        LxKnob { hover-label: "Delay Frequency"; label: "FREQ"; value <=> root.delay_freq; minimum: -2; maximum: 5; default-value: 2; small: true; changed(v) => { root.delay_freq_changed(v); } }
-                                        LxCycleBtn { hover-label: "Delay Sync";
-                                            choices: ["Hz", "1/x", ".", "T"];
-                                            index <=> root.ui_delay_sync;
-                                            btn-width: 44px;
-                                            changed(i) => {
-                                                root.ui_delay_sync = i;
-                                                root.delay_sync = i;
-                                                root.delay_sync_changed(root.delay_sync);
+                                        LxKnob { hover-label: "Delay Feedback"; display-multiply: 100; hover-unit: "%"; label: "FB"; value <=> root.delay_fb; minimum: -1; maximum: 1; default-value: 0.4; small: true; changed(v) => { root.delay_fb_changed(v); } }
+                                        LxKnob { hover-label: "Delay Mix"; display-multiply: 100; hover-unit: "%"; label: "MIX"; value <=> root.delay_mix; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.delay_mix_changed(v); } }
+                                        VerticalLayout {
+                                            spacing: 2px;
+                                            alignment: center;
+                                            HorizontalLayout {
+                                                spacing: 2px;
+                                                alignment: center;
+                                                if root.ui_delay_sync == 0: DragValue {
+                                                    hover-label: "Delay Frequency"; field-width: 54px; field-height: 20px;
+                                                    value <=> root.delay_freq; minimum: -2; maximum: 5; default-value: 2;
+                                                    changed(v) => { root.delay_freq_changed(v); }
+                                                }
+                                                if root.ui_delay_sync != 0: DragValue {
+                                                    hover-label: "Delay Tempo"; field-width: 54px; field-height: 20px;
+                                                    choices: ["32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
+                                                    value <=> root.delay_tempo; minimum: 0; maximum: 11; step: 1; default-value: 9;
+                                                    changed(v) => { root.delay_tempo_changed(v); }
+                                                }
+                                                LfoModeButton {
+                                                    hover-label: "Delay Sync"; mode: root.ui_delay_sync;
+                                                    opened(x, y) => { root.lfo_menu = 8; root.lfo_menu_x = x; root.lfo_menu_y = y; }
+                                                }
+                                            }
+                                            Text { text: "FREQUENCY"; font-size: 9px; color: Lx.text-label; horizontal-alignment: center; }
+                                        }
+                                        LxKnob { hover-label: "Delay Spread"; display-multiply: 100; hover-unit: "%"; label: "SPRED"; value <=> root.delay_spread; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.delay_spread_changed(v); } }
+                                        LxKnob { hover-label: "Delay Damp"; display-multiply: 100; hover-unit: "%"; label: "DAMP"; value <=> root.delay_damp; minimum: 0; maximum: 1; default-value: 0; small: true; changed(v) => { root.delay_damp_changed(v); } }
+                                        LxToggleBtn { hover-label: "Delay Ping-Pong";
+                                            label: "PP"; small: true;
+                                            active <=> root.ui_delay_style;
+                                            toggled(on) => {
+                                                root.ui_delay_style = on;
+                                                root.delay_style = on ? 1.0 : 0.0;
+                                                root.delay_style_changed(root.delay_style);
                                             }
                                         }
-                                        LxKnob { hover-label: "Delay Tempo"; label: "TEMPO"; value <=> root.delay_tempo; minimum: 0; maximum: 11; step: 1; default-value: 9; small: true; changed(v) => { root.delay_tempo_changed(v); } }
                                     }
                                 }
                             }
@@ -1140,8 +1270,10 @@ export component AppWindow inherits Window {
                                     HorizontalLayout {
                                         spacing: 4px;
                                         LxKnob { hover-label: "Reverb Damp"; label: "DAMP"; value <=> root.reverb_damp; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_damp_changed(v); } }
-                                        LxKnob { hover-label: "Reverb Mix"; label: "MIX"; value <=> root.reverb_mix; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_mix_changed(v); } }
-                                        LxKnob { hover-label: "Reverb Feedback"; label: "FB"; value <=> root.reverb_fb; minimum: 0.8; maximum: 1; default-value: 0.9; small: true; changed(v) => { root.reverb_fb_changed(v); } }
+                                        LxKnob { hover-label: "Reverb Mix"; display-multiply: 100; hover-unit: "%"; label: "MIX"; value <=> root.reverb_mix; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_mix_changed(v); } }
+                                        LxKnob { hover-label: "Reverb Time"; display-multiply: 100; hover-unit: "%"; label: "TIME"; value <=> root.reverb_fb; minimum: 0.8; maximum: 1; default-value: 0.9; small: true; changed(v) => { root.reverb_fb_changed(v); } }
+                                        LxKnob { hover-label: "Reverb Pre-Delay"; label: "PRE"; value <=> root.reverb_pre_delay; minimum: 0; maximum: 100; default-value: 0; small: true; changed(v) => { root.reverb_pre_delay_changed(v); } }
+                                        LxKnob { hover-label: "Reverb Size"; display-multiply: 100; hover-unit: "%"; label: "SIZE"; value <=> root.reverb_size; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_size_changed(v); } }
                                     }
                                 }
                             }
@@ -1161,7 +1293,7 @@ export component AppWindow inherits Window {
                                     HorizontalLayout {
                                         spacing: 4px;
                                         LxCycleBtn { hover-label: "Distortion Type";
-                                            choices: ["SOFT", "HARD", "TANH", "FOLD"];
+                                            choices: ["SOFT", "HARD", "FOLD", "SINF"];
                                             index <=> root.ui_dist_type;
                                             btn-width: 52px;
                                             changed(i) => {
@@ -1195,19 +1327,31 @@ export component AppWindow inherits Window {
                                 }
                                 HorizontalLayout {
                                     spacing: 4px;
-                                    LxKnob { hover-label: "Arpeggiator Frequency"; label: "FREQ"; value <=> root.arp_freq; minimum: -1; maximum: 4; default-value: 2; small: true; changed(v) => { root.arp_freq_changed(v); } }
-                                    LxCycleBtn { hover-label: "Arpeggiator Sync";
-                                        choices: ["Hz", "1/x", ".", "T"];
-                                        index <=> root.ui_arp_sync;
-                                        btn-width: 44px;
-                                        changed(i) => {
-                                            root.ui_arp_sync = i;
-                                            root.arp_sync = i;
-                                            root.arp_sync_changed(root.arp_sync);
+                                    VerticalLayout {
+                                        spacing: 2px;
+                                        alignment: center;
+                                        HorizontalLayout {
+                                            spacing: 2px;
+                                            alignment: center;
+                                            if root.ui_arp_sync == 0: DragValue {
+                                                hover-label: "Arpeggiator Frequency"; field-width: 54px; field-height: 20px;
+                                                value <=> root.arp_freq; minimum: -1; maximum: 4; default-value: 2;
+                                                changed(v) => { root.arp_freq_changed(v); }
+                                            }
+                                            if root.ui_arp_sync != 0: DragValue {
+                                                hover-label: "Arpeggiator Tempo"; field-width: 54px; field-height: 20px;
+                                                choices: ["32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
+                                                value <=> root.arp_tempo; minimum: 0; maximum: 11; step: 1; default-value: 9;
+                                                changed(v) => { root.arp_tempo_changed(v); }
+                                            }
+                                            LfoModeButton {
+                                                hover-label: "Arpeggiator Sync"; mode: root.ui_arp_sync;
+                                                opened(x, y) => { root.lfo_menu = 9; root.lfo_menu_x = x; root.lfo_menu_y = y; }
+                                            }
                                         }
+                                        Text { text: "FREQUENCY"; font-size: 9px; color: Lx.text-label; horizontal-alignment: center; }
                                     }
-                                    LxKnob { hover-label: "Arpeggiator Tempo"; label: "TEMPO"; value <=> root.arp_tempo; minimum: 0; maximum: 11; step: 1; default-value: 9; small: true; changed(v) => { root.arp_tempo_changed(v); } }
-                                    LxKnob { hover-label: "Arpeggiator Gate"; label: "GATE"; value <=> root.arp_gate; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.arp_gate_changed(v); } }
+                                    LxKnob { hover-label: "Arpeggiator Gate"; display-multiply: 100; hover-unit: "%"; label: "GATE"; value <=> root.arp_gate; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.arp_gate_changed(v); } }
                                     LxKnob { hover-label: "Arpeggiator Octaves"; label: "OCT"; value <=> root.arp_octaves; minimum: 1; maximum: 4; step: 1; default-value: 1; small: true; changed(v) => { root.arp_octaves_changed(v); } }
                                     LxCycleBtn { hover-label: "Arpeggiator Pattern";
                                         choices: ["UP", "DOWN", "UPDN", "ORD", "RAND"];
@@ -1217,6 +1361,15 @@ export component AppWindow inherits Window {
                                             root.ui_arp_pattern = i;
                                             root.arp_pattern = i;
                                             root.arp_pattern_changed(root.arp_pattern);
+                                        }
+                                    }
+                                    LxToggleBtn { hover-label: "Arp Latch";
+                                        label: "LATCH"; small: true;
+                                        active <=> root.ui_arp_latch;
+                                        toggled(on) => {
+                                            root.ui_arp_latch = on;
+                                            root.arp_latch = on ? 1.0 : 0.0;
+                                            root.arp_latch_changed(root.arp_latch);
                                         }
                                     }
                                 }
@@ -1536,6 +1689,34 @@ export component AppWindow inherits Window {
                                             border-radius: Lx.radius-sm;
                                         }
                                     }
+                                    // Smooth Random rate/sync/tempo row (wired to CLAP 193-195). Freeze = tempo index 0.
+                                    VerticalLayout {
+                                        spacing: 2px;
+                                        alignment: center;
+                                        HorizontalLayout {
+                                            spacing: 2px;
+                                            alignment: center;
+                                            if root.ui_smooth_rnd_sync == 0: DragValue {
+                                                hover-label: "Smooth Rnd Rate";
+                                                field-width: 54px; field-height: 20px;
+                                                value <=> root.smooth_rnd_rate; minimum: 0.01; maximum: 20; default-value: 1;
+                                                changed(v) => { root.smooth_rnd_rate_changed(v); }
+                                            }
+                                            if root.ui_smooth_rnd_sync != 0: DragValue {
+                                                hover-label: "Smooth Rnd Tempo";
+                                                field-width: 54px; field-height: 20px;
+                                                // index 0 = Freeze (Vital-style); then 32/1 .. 1/64
+                                                choices: ["Freeze", "32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
+                                                value <=> root.smooth_rnd_tempo; minimum: 0; maximum: 12; step: 1; default-value: 7;
+                                                changed(v) => { root.smooth_rnd_tempo_changed(v); }
+                                            }
+                                            LfoModeButton {
+                                                hover-label: "Smooth Rnd Sync"; mode: root.ui_smooth_rnd_sync;
+                                                opened(x, y) => { root.lfo_menu = 12; root.lfo_menu_x = x; root.lfo_menu_y = y; }
+                                            }
+                                        }
+                                        Text { text: "FREQUENCY"; font-size: 9px; color: Lx.text-label; horizontal-alignment: center; }
+                                    }
                                     HorizontalLayout {
                                         spacing: 4px;
                                         alignment: center;
@@ -1559,6 +1740,7 @@ export component AppWindow inherits Window {
                                         text: "STEP SEQUENCER";
                                         color: Lx.amber-hot;
                                         font-weight: 700;
+                                        font-size: 10px;
                                         vertical-alignment: center;
                                     }
                                 }
@@ -1573,10 +1755,29 @@ export component AppWindow inherits Window {
                                         vertical-stretch: 0;
                                         spacing: 4px;
                                         alignment: center;
-                                        DragValue { hover-label: "Step Num";
-                                            label: "STEPS"; field-width: 48px; field-height: 20px;
-                                            value <=> root.step_num; minimum: 1; maximum: 32; step: 1; default-value: 8;
-                                            changed(v) => { root.step_num_changed(v); }
+                                        // STEPS + DIR centered as a pair so they share the FREQUENCY column width.
+                                        HorizontalLayout {
+                                            spacing: 4px;
+                                            alignment: center;
+                                            DragValue { hover-label: "Step Num";
+                                                label: "STEPS"; field-width: 48px; field-height: 20px;
+                                                value <=> root.step_num; minimum: 1; maximum: 32; step: 1; default-value: 8;
+                                                changed(v) => { root.step_num_changed(v); }
+                                            }
+                                            LxCycleBtn {
+                                                hover-label: "Step Play Mode";
+                                                choices: ["→", "←", "↔"];
+                                                // No mode is "off" — keep all three visual equal (not amber-only when ≠0).
+                                                inactive-index: -1;
+                                                index <=> root.ui_step_play_mode;
+                                                btn-width: 36px;
+                                                btn-height: 20px;
+                                                changed(i) => {
+                                                    root.ui_step_play_mode = i;
+                                                    root.step_play_mode = i;
+                                                    root.step_play_mode_changed(i);
+                                                }
+                                            }
                                         }
                                         VerticalLayout {
                                             spacing: 2px;
@@ -1719,6 +1920,7 @@ export component AppWindow inherits Window {
                                     alignment: center;
                                     LxKnob {
                                         hover-label: "Velocity Track";
+                                        display-multiply: 100; hover-unit: "%";
                                         label: "VEL TRACK";
                                         value <=> root.velocity_track;
                                         minimum: -1; maximum: 1; default-value: 0; small: true;
@@ -1825,10 +2027,30 @@ export component AppWindow inherits Window {
                                 root.ui_step_retrigger = i;
                                 root.step_retrigger = i;
                                 root.step_retrigger_changed(i);
-                            } else {
+                            } else if root.lfo_menu == 7 {
                                 root.ui_step_sync = i;
                                 root.step_sync = i;
                                 root.step_sync_changed(i);
+                            } else if root.lfo_menu == 8 {
+                                root.ui_delay_sync = i;
+                                root.delay_sync = i;
+                                root.delay_sync_changed(i);
+                            } else if root.lfo_menu == 9 {
+                                root.ui_arp_sync = i;
+                                root.arp_sync = i;
+                                root.arp_sync_changed(i);
+                            } else if root.lfo_menu == 10 {
+                                root.ui_stutter_sync = i;
+                                root.stutter_sync = i;
+                                root.stutter_sync_changed(i);
+                            } else if root.lfo_menu == 11 {
+                                root.ui_stutter_resamp_sync = i;
+                                root.stutter_resamp_sync = i;
+                                root.stutter_resamp_sync_changed(i);
+                            } else if root.lfo_menu == 12 {
+                                root.ui_smooth_rnd_sync = i;
+                                root.smooth_rnd_sync = i;
+                                root.smooth_rnd_sync_changed(i);
                             }
                             root.lfo_menu = 0;
                         }

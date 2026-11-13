@@ -18,7 +18,7 @@ export component DragValue inherits VerticalLayout {
     in property <float> drag-scale: 120.0;
 
     callback changed(float);
-    property <string> hover-display: root.hover-label + ": " + root.value + (root.hover-unit == "" ? "" : " " + root.hover-unit);
+    property <string> hover-display: root.hover-label + ": " + root.fmt(root.value) + (root.hover-unit == "" ? "" : " " + root.hover-unit);
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     spacing: 2px;

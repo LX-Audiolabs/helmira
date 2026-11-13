@@ -3,6 +3,9 @@ import { Lx } from "../crates/lx-ui-slint/ui/lx-theme.slint";
 
 export component FilterVBar inherits Rectangle {
     in property <string> hover-label: "Filter Resonance";
+    in property <float> display-multiply: 1.0;
+    in property <int> display-decimals: 2;
+    in property <string> hover-unit: "";
     in-out property <float> value: 0.5;
     in property <float> minimum: 0.0;
     in property <float> maximum: 1.0;
@@ -18,7 +21,12 @@ export component FilterVBar inherits Rectangle {
     clip: true;
 
     property <float> norm: clamp((root.value - root.minimum) / max(root.maximum - root.minimum, 0.0001), 0, 1);
-    property <string> hover-display: root.hover-label + ": " + root.value;
+    pure function format-display(v: float) -> string {
+        if root.display-decimals <= 0 { return "\{round(v)}"; }
+        if root.display-decimals == 1 { return "\{round(v * 10.0) / 10.0}"; }
+        return "\{round(v * 100.0) / 100.0}";
+    }
+    property <string> hover-display: root.hover-label + ": " + (root.display-multiply == 1.0 ? root.format-display(root.value) : round(root.value * root.display-multiply)) + (root.hover-unit == "" ? "" : " " + root.hover-unit);
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     // Pin fill to left edge; height grows upward from bottom (y = 1-norm).
@@ -54,6 +62,9 @@ export component FilterVBar inherits Rectangle {
 
 export component FilterHBar inherits Rectangle {
     in property <string> hover-label: "Filter Cutoff";
+    in property <float> display-multiply: 1.0;
+    in property <int> display-decimals: 2;
+    in property <string> hover-unit: "";
     in-out property <float> value: 0.5;
     in property <float> minimum: 0.0;
     in property <float> maximum: 1.0;
@@ -73,7 +84,12 @@ export component FilterHBar inherits Rectangle {
     clip: true;
 
     property <float> norm: clamp((root.value - root.minimum) / max(root.maximum - root.minimum, 0.0001), 0, 1);
-    property <string> hover-display: root.hover-label + ": " + root.value;
+    pure function format-display(v: float) -> string {
+        if root.display-decimals <= 0 { return "\{round(v)}"; }
+        if root.display-decimals == 1 { return "\{round(v * 10.0) / 10.0}"; }
+        return "\{round(v * 100.0) / 100.0}";
+    }
+    property <string> hover-display: root.hover-label + ": " + (root.display-multiply == 1.0 ? root.format-display(root.value) : round(root.value * root.display-multiply)) + (root.hover-unit == "" ? "" : " " + root.hover-unit);
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     // Unipolar meter: fill ALWAYS from x=0 (left). Bipolar: from center.
@@ -167,7 +183,7 @@ export component FilterResponse inherits Rectangle {
         + (root.soft-clip ? 0.001 : 0.0) + (root.active ? 0.0001 : 0.0);
     property <string> hover-display: root.shelf-mode
         ? ("Filter Cutoff: " + root.cutoff + " · Drive: " + root.drive + " dB")
-        : ("Filter Cutoff: " + root.cutoff + " · Resonance: " + root.resonance);
+        : ("Filter Cutoff: " + root.cutoff + " · Resonance: " + round(root.resonance * 100) + " %");
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     background: Lx.stage;

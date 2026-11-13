@@ -9,6 +9,8 @@ export component LxKnob inherits VerticalLayout {
     in property <string> label: "";
     in property <string> hover-label: root.label;
     in property <string> hover-unit: "";
+    in property <float> display-multiply: 1.0;
+    in property <int> display-decimals: 2;
     in-out property <float> value: 0.5;
     in property <string> value-text: "";
     in property <float> minimum: 0.0;
@@ -25,7 +27,12 @@ export component LxKnob inherits VerticalLayout {
     in property <int> indication: 0;
 
     callback changed(float);
-    property <string> hover-display: root.hover-label + ": " + root.value + (root.hover-unit == "" ? "" : " " + root.hover-unit);
+    pure function format-display(v: float) -> string {
+        if root.display-decimals <= 0 { return "\{round(v)}"; }
+        if root.display-decimals == 1 { return "\{round(v * 10.0) / 10.0}"; }
+        return "\{round(v * 100.0) / 100.0}";
+    }
+    property <string> hover-display: root.hover-label + ": " + (root.display-multiply == 1.0 ? root.format-display(root.value) : round(root.value * root.display-multiply)) + (root.hover-unit == "" ? "" : " " + root.hover-unit);
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     spacing: Lx.knob-gap;
@@ -761,6 +768,7 @@ export component LxSlider inherits VerticalLayout {
     in property <string> label: "";
     in property <string> hover-label: root.label;
     in property <string> hover-unit: "";
+    in property <int> display-decimals: 2;
     in-out property <float> value: 0.5;
     in property <float> minimum: 0.0;
     in property <float> maximum: 1.0;
@@ -770,7 +778,12 @@ export component LxSlider inherits VerticalLayout {
     in property <bool> compact: false;
 
     callback changed(float);
-    property <string> hover-display: root.hover-label + ": " + root.value + (root.hover-unit == "" ? "" : " " + root.hover-unit);
+    pure function format-display() -> string {
+        if root.display-decimals <= 0 { return "\{round(root.value)}"; }
+        if root.display-decimals == 1 { return "\{round(root.value * 10.0) / 10.0}"; }
+        return "\{round(root.value * 100.0) / 100.0}";
+    }
+    property <string> hover-display: root.hover-label + ": " + root.format-display() + (root.hover-unit == "" ? "" : " " + root.hover-unit);
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     spacing: root.compact ? 1px : Lx.knob-gap;

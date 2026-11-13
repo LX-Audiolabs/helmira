@@ -1,10 +1,13 @@
-use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
+use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
 use aura::prelude::*;
 use aura_editor::typed::{LxPluginContext, LxSlintEditor};
 use aura_editor::ui_zoom::{UiZoom, apply_ui_zoom};
 
 use crate::HelmiraParams;
+use crate::{file_dialog, preset};
 
 slint::include_modules!();
 
@@ -14,6 +17,8 @@ const WINDOW_H: u32 = 736;
 pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
     let ui_zoom = UiZoom::new(WINDOW_W, WINDOW_H);
     let zoom_build = ui_zoom.clone();
+    let scope_history = Arc::new(Mutex::new(Vec::<f32>::new()));
+    let peak_display = Arc::new(Mutex::new((0.0f32, 0.0f32)));
     Some(Box::new(LxSlintEditor::new_with_zoom(
         params,
         ui_zoom,
@@ -25,9 +30,11 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             ui.set_ui_filter_tanh(ui.get_filter_tanh() > 0.5);
             ui.set_ui_formant_on(ui.get_formant_on() > 0.5);
             ui.set_ui_dist_on(ui.get_dist_on() > 0.5);
+            ui.set_ui_delay_style(ui.get_delay_style() > 0.5);
             ui.set_ui_delay_on(ui.get_delay_on() > 0.5);
             ui.set_ui_reverb_on(ui.get_reverb_on() > 0.5);
             ui.set_ui_arp_on(ui.get_arp_on() > 0.5);
+            ui.set_ui_arp_latch(ui.get_arp_latch() > 0.5);
             ui.set_ui_stutter_on(ui.get_stutter_on() > 0.5);
             ui.set_ui_osc1_harm(ui.get_osc1_harm() > 0.5);
             ui.set_ui_osc2_harm(ui.get_osc2_harm() > 0.5);
@@ -46,9 +53,215 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
                 ui.set_ui_mono_lfo2_sync(ui.get_mono_lfo2_sync().round() as i32);
                 ui.set_ui_stutter_resamp_sync(ui.get_stutter_resamp_sync().round() as i32);
                 ui.set_ui_step_retrigger(ui.get_step_retrigger().round() as i32);
+                ui.set_ui_step_play_mode(ui.get_step_play_mode().round() as i32);
                 ui.set_ui_mono_lfo1_retrigger(ui.get_mono_lfo1_retrigger().round() as i32);
                 ui.set_ui_mono_lfo2_retrigger(ui.get_mono_lfo2_retrigger().round() as i32);
                 ui.set_ui_arp_pattern(ui.get_arp_pattern().round() as i32);
+                ui.set_ui_smooth_rnd_sync(ui.get_smooth_rnd_sync().round() as i32);
+            }
+            let mut initial = preset::parse_native(
+                include_bytes!("../presets/factory/Init.helmira"),
+                &*ctx.params,
+            )
+            .expect("valid Init preset");
+            initial.name = "Current Sound".into();
+            initial.values = ctx
+                .params
+                .param_infos()
+                .into_iter()
+                .map(|info| (info.id, ctx.get_param_plain(info.id)))
+                .collect();
+            ui.set_preset_name(initial.name.clone().into());
+            ui.set_preset_save_name(initial.name.clone().into());
+            let current = Rc::new(RefCell::new(initial));
+            let active_path = Rc::new(RefCell::new(None::<PathBuf>));
+            let pending_import = Rc::new(RefCell::new(None::<preset::Preset>));
+            let entries = Rc::new(RefCell::new(Vec::<PresetEntry>::new()));
+            refresh_browser_ui(&ui, &ctx.params, &entries);
+            {
+                let weak = ui.as_weak();
+                let entries = entries.clone();
+                let params = Arc::clone(&ctx.params);
+                ui.on_preset_refresh(move || {
+                    if let Some(ui) = weak.upgrade() {
+                        refresh_browser_ui(&ui, &params, &entries);
+                    }
+                });
+            }
+            {
+                let weak = ui.as_weak();
+                let entries = entries.clone();
+                let current = current.clone();
+                let active_path = active_path.clone();
+                let ctx = ctx.clone();
+                ui.on_preset_select(move |index| {
+                    let Some(ui) = weak.upgrade() else {
+                        return;
+                    };
+                    let Some(entry) = entries.borrow().get(index as usize).cloned() else {
+                        return;
+                    };
+                    let bytes = match entry {
+                        PresetEntry::Factory(key) => factory_text(key)
+                            .map(|s| s.as_bytes().to_vec())
+                            .ok_or("Factory-Preset fehlt".to_string())
+                            .map(|bytes| (bytes, None)),
+                        PresetEntry::User(path) => std::fs::read(&path)
+                            .map_err(|e| e.to_string())
+                            .map(|bytes| (bytes, Some(path))),
+                    };
+                    match bytes.and_then(|(b, path)| {
+                        preset::parse_native(&b, &*ctx.params).map(|preset| (preset, path))
+                    }) {
+                        Ok((preset, path)) => {
+                            install_preset(&ui, &ctx, &current, &active_path, preset, path)
+                        }
+                        Err(error) => show_preset_error(&ui, "Öffnen", &error),
+                    }
+                });
+            }
+            {
+                let weak = ui.as_weak();
+                let current = current.clone();
+                let active_path = active_path.clone();
+                let ctx = ctx.clone();
+                ui.on_preset_open_file(move || {
+                    let Some(path) = file_dialog::open_helmira() else {
+                        return;
+                    };
+                    let Some(ui) = weak.upgrade() else {
+                        return;
+                    };
+                    let result = std::fs::read(&path)
+                        .map_err(|e| e.to_string())
+                        .and_then(|bytes| preset::parse_native(&bytes, &*ctx.params));
+                    match result {
+                        Ok(preset) => {
+                            install_preset(&ui, &ctx, &current, &active_path, preset, Some(path))
+                        }
+                        Err(error) => show_preset_error(&ui, "Öffnen", &error),
+                    }
+                });
+            }
+            {
+                let weak = ui.as_weak();
+                let pending_import = pending_import.clone();
+                let ctx = ctx.clone();
+                ui.on_preset_import_helm(move || {
+                    let Some(path) = file_dialog::import_helm() else {
+                        return;
+                    };
+                    let Some(ui) = weak.upgrade() else {
+                        return;
+                    };
+                    let result = std::fs::read_to_string(path)
+                        .map_err(|e| e.to_string())
+                        .and_then(|text| preset::parse_helm(&text, &*ctx.params));
+                    match result {
+                        Ok(preset) => {
+                            ui.set_preset_status(
+                                format!("Helm-Import prüfen · {} Hinweise", preset.warnings.len())
+                                    .into(),
+                            );
+                            ui.set_preset_report(preset.warnings.join("\n").into());
+                            ui.set_preset_import_pending(true);
+                            *pending_import.borrow_mut() = Some(preset);
+                        }
+                        Err(error) => show_preset_error(&ui, "Helm-Import", &error),
+                    }
+                });
+            }
+            {
+                let weak = ui.as_weak();
+                let current = current.clone();
+                let active_path = active_path.clone();
+                let pending_import = pending_import.clone();
+                let ctx = ctx.clone();
+                ui.on_preset_confirm_import(move || {
+                    let Some(ui) = weak.upgrade() else {
+                        return;
+                    };
+                    if let Some(preset) = pending_import.borrow_mut().take() {
+                        install_preset(&ui, &ctx, &current, &active_path, preset, None);
+                    }
+                });
+            }
+            {
+                let weak = ui.as_weak();
+                let pending_import = pending_import.clone();
+                ui.on_preset_cancel_import(move || {
+                    pending_import.borrow_mut().take();
+                    if let Some(ui) = weak.upgrade() {
+                        ui.set_preset_import_pending(false);
+                        ui.set_preset_status("Helm-Import abgebrochen".into());
+                    }
+                });
+            }
+            {
+                let weak = ui.as_weak();
+                let current = current.clone();
+                let active_path = active_path.clone();
+                let entries = entries.clone();
+                let ctx = ctx.clone();
+                ui.on_preset_save(move |name| {
+                    let Some(ui) = weak.upgrade() else {
+                        return;
+                    };
+                    let name = name.trim().to_string();
+                    if !valid_preset_name(&name) {
+                        show_preset_error(&ui, "Speichern", "Ungültiger Presetname");
+                        return;
+                    }
+                    let result = user_preset_dir().and_then(|dir| {
+                        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                        let preset = current_preset(&ctx, &current.borrow(), name.clone());
+                        let bytes = preset::serialize_native(&preset)?;
+                        let path = dir.join(format!("{name}.helmira"));
+                        if path.exists() && active_path.borrow().as_ref() != Some(&path) {
+                            return Err("Presetname bereits vergeben; anderes Ziel wählen".into());
+                        }
+                        std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+                        Ok((preset, path))
+                    });
+                    match result {
+                        Ok((preset, path)) => {
+                            show_preset(&ui, &preset);
+                            *current.borrow_mut() = preset;
+                            *active_path.borrow_mut() = Some(path);
+                            refresh_browser_ui(&ui, &ctx.params, &entries);
+                        }
+                        Err(error) => show_preset_error(&ui, "Speichern", &error),
+                    }
+                });
+            }
+            {
+                let weak = ui.as_weak();
+                let current = current.clone();
+                let ctx = ctx.clone();
+                ui.on_preset_export(move || {
+                    let Some(path) = file_dialog::export_helmira() else {
+                        return;
+                    };
+                    let Some(ui) = weak.upgrade() else {
+                        return;
+                    };
+                    let name = ui.get_preset_save_name().trim().to_string();
+                    let name = if name.is_empty() {
+                        current.borrow().name.clone()
+                    } else {
+                        name
+                    };
+                    let preset = current_preset(&ctx, &current.borrow(), name);
+                    let result = preset::serialize_native(&preset)
+                        .and_then(|bytes| std::fs::write(path, bytes).map_err(|e| e.to_string()));
+                    match result {
+                        Ok(()) => {
+                            ui.set_preset_status("Preset exportiert".into());
+                            ui.set_preset_report("Preset exportiert".into());
+                        }
+                        Err(error) => show_preset_error(&ui, "Export", &error),
+                    }
+                });
             }
             {
                 let z = zoom_build.clone();
@@ -63,6 +276,7 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
                 };
             }
             bind!(on_master_changed, 1);
+            bind!(on_mono_floor_changed, 189);
             bind!(on_osc1_vol_changed, 6);
             bind!(on_osc1_transpose_changed, 7);
             bind!(on_osc1_tune_changed, 8);
@@ -76,6 +290,7 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             bind!(on_sub_octave_changed, 16);
             bind!(on_sub_shuffle_changed, 185);
             bind!(on_noise_vol_changed, 17);
+            bind!(on_noise_color_changed, 190);
             bind!(on_cross_mod_changed, 18);
             bind!(on_feedback_amt_changed, 19);
             bind!(on_feedback_transpose_changed, 20);
@@ -114,6 +329,7 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             bind!(on_step_tempo_changed, 107);
             bind!(on_step_retrigger_changed, 108);
             bind!(on_step_smooth_changed, 109);
+            bind!(on_step_play_mode_changed, 191);
             bind!(on_step_01_changed, 110);
             bind!(on_step_02_changed, 111);
             bind!(on_step_03_changed, 112);
@@ -167,10 +383,15 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             bind!(on_delay_freq_changed, 168);
             bind!(on_delay_sync_changed, 169);
             bind!(on_delay_tempo_changed, 170);
+            bind!(on_delay_spread_changed, 196);
+            bind!(on_delay_damp_changed, 197);
+            bind!(on_delay_style_changed, 198);
             bind!(on_reverb_on_changed, 171);
             bind!(on_reverb_damp_changed, 172);
             bind!(on_reverb_mix_changed, 173);
             bind!(on_reverb_fb_changed, 174);
+            bind!(on_reverb_pre_delay_changed, 199);
+            bind!(on_reverb_size_changed, 200);
             bind!(on_velocity_track_changed, 177);
             bind!(on_arp_on_changed, 178);
             bind!(on_arp_freq_changed, 179);
@@ -179,6 +400,7 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             bind!(on_arp_gate_changed, 182);
             bind!(on_arp_octaves_changed, 183);
             bind!(on_arp_pattern_changed, 184);
+            bind!(on_arp_latch_changed, 192);
             bind!(on_mod_a_changed, 28);
             bind!(on_mod_d_changed, 29);
             bind!(on_mod_s_changed, 30);
@@ -202,6 +424,9 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             bind!(on_mono_lfo2_retrigger_changed, 53);
             bind!(on_smooth_rnd_amp_changed, 102);
             bind!(on_smooth_rnd_smooth_changed, 103);
+            bind!(on_smooth_rnd_rate_changed, 193);
+            bind!(on_smooth_rnd_sync_changed, 194);
+            bind!(on_smooth_rnd_tempo_changed, 195);
             bind!(on_route_01_src_changed, 54);
             bind!(on_route_01_dst_changed, 55);
             bind!(on_route_01_amt_changed, 56);
@@ -252,13 +477,14 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             bind!(on_route_16_amt_changed, 101);
             ui
         },
-        |ui, ctx| {
+        move |ui, ctx| {
             macro_rules! sync {
                 ($get:ident, $set:ident, $id:literal) => {
                     sync_plain(ui.$get(), ctx, $id, |value| ui.$set(value));
                 };
             }
             sync!(get_master, set_master, 1);
+            sync!(get_mono_floor, set_mono_floor, 189);
             sync!(get_osc1_vol, set_osc1_vol, 6);
             sync!(get_osc1_transpose, set_osc1_transpose, 7);
             sync!(get_osc1_tune, set_osc1_tune, 8);
@@ -279,6 +505,7 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             }
             sync!(get_sub_shuffle, set_sub_shuffle, 185);
             sync!(get_noise_vol, set_noise_vol, 17);
+            sync!(get_noise_color, set_noise_color, 190);
             sync!(get_cross_mod, set_cross_mod, 18);
             sync!(get_feedback_amt, set_feedback_amt, 19);
             sync!(get_feedback_transpose, set_feedback_transpose, 20);
@@ -372,6 +599,14 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
                 }
             }
             sync!(get_step_smooth, set_step_smooth, 109);
+            sync!(get_step_play_mode, set_step_play_mode, 191);
+            {
+                #[allow(clippy::cast_possible_truncation)]
+                let value = ctx.get_param_plain(191u32) as f32;
+                if value.is_finite() {
+                    ui.set_ui_step_play_mode(value.round() as i32);
+                }
+            }
             sync!(get_step_01, set_step_01, 110);
             sync!(get_step_02, set_step_02, 111);
             sync!(get_step_03, set_step_03, 112);
@@ -481,6 +716,16 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
                 }
             }
             sync!(get_delay_tempo, set_delay_tempo, 170);
+            sync!(get_delay_spread, set_delay_spread, 196);
+            sync!(get_delay_damp, set_delay_damp, 197);
+            sync!(get_delay_style, set_delay_style, 198);
+            {
+                #[allow(clippy::cast_possible_truncation)]
+                let value = ctx.get_param_plain(198u32) as f32;
+                if value.is_finite() {
+                    ui.set_ui_delay_style(value > 0.5);
+                }
+            }
             sync!(get_reverb_on, set_reverb_on, 171);
             {
                 #[allow(clippy::cast_possible_truncation)]
@@ -492,6 +737,8 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             sync!(get_reverb_damp, set_reverb_damp, 172);
             sync!(get_reverb_mix, set_reverb_mix, 173);
             sync!(get_reverb_fb, set_reverb_fb, 174);
+            sync!(get_reverb_pre_delay, set_reverb_pre_delay, 199);
+            sync!(get_reverb_size, set_reverb_size, 200);
             sync!(get_velocity_track, set_velocity_track, 177);
             sync!(get_arp_on, set_arp_on, 178);
             {
@@ -519,6 +766,14 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
                 let value = ctx.get_param_plain(184u32) as f32;
                 if value.is_finite() {
                     ui.set_ui_arp_pattern(value.round() as i32);
+                }
+            }
+            sync!(get_arp_latch, set_arp_latch, 192);
+            {
+                #[allow(clippy::cast_possible_truncation)]
+                let value = ctx.get_param_plain(192u32) as f32;
+                if value.is_finite() {
+                    ui.set_ui_arp_latch(value > 0.5);
                 }
             }
             sync!(get_mod_a, set_mod_a, 28);
@@ -579,6 +834,16 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             }
             sync!(get_smooth_rnd_amp, set_smooth_rnd_amp, 102);
             sync!(get_smooth_rnd_smooth, set_smooth_rnd_smooth, 103);
+            sync!(get_smooth_rnd_rate, set_smooth_rnd_rate, 193);
+            sync!(get_smooth_rnd_sync, set_smooth_rnd_sync, 194);
+            {
+                #[allow(clippy::cast_possible_truncation)]
+                let value = ctx.get_param_plain(194u32) as f32;
+                if value.is_finite() {
+                    ui.set_ui_smooth_rnd_sync(value.round() as i32);
+                }
+            }
+            sync!(get_smooth_rnd_tempo, set_smooth_rnd_tempo, 195);
             sync!(get_route_01_src, set_route_01_src, 54);
             sync!(get_route_01_dst, set_route_01_dst, 55);
             sync!(get_route_01_amt, set_route_01_amt, 56);
@@ -627,6 +892,27 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             sync!(get_route_16_src, set_route_16_src, 99);
             sync!(get_route_16_dst, set_route_16_dst, 100);
             sync!(get_route_16_amt, set_route_16_amt, 101);
+            let fresh = ctx.params.output_tap.drain();
+            if !fresh.is_empty() {
+                let mut history = scope_history
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner());
+                history.extend(fresh);
+                if history.len() > 128 {
+                    let excess = history.len() - 128;
+                    history.drain(..excess);
+                }
+                ui.set_output_trace(scope_path(&history).into());
+            }
+            let left = f32::from_bits(ctx.params.output_peak_l.swap(0, Ordering::Relaxed));
+            let right = f32::from_bits(ctx.params.output_peak_r.swap(0, Ordering::Relaxed));
+            let mut display = peak_display
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            display.0 = left.max(display.0 * 0.88).clamp(0.0, 1.0);
+            display.1 = right.max(display.1 * 0.88).clamp(0.0, 1.0);
+            ui.set_output_peak_l(display.0);
+            ui.set_output_peak_r(display.1);
         },
     )))
 }
@@ -651,4 +937,166 @@ fn sync_plain(current: f32, ctx: &LxPluginContext<HelmiraParams>, id: u32, set: 
     if value.is_finite() && (value - current).abs() > 1.0e-4 {
         set(value);
     }
+}
+
+#[derive(Clone)]
+enum PresetEntry {
+    Factory(&'static str),
+    User(PathBuf),
+}
+
+fn refresh_browser_ui(
+    ui: &AppWindow,
+    params: &HelmiraParams,
+    entries: &Rc<RefCell<Vec<PresetEntry>>>,
+) {
+    let (new_entries, labels) = browser_entries(params);
+    *entries.borrow_mut() = new_entries;
+    ui.set_preset_items(slint::ModelRc::new(slint::VecModel::from(labels)));
+}
+
+fn install_preset(
+    ui: &AppWindow,
+    ctx: &LxPluginContext<HelmiraParams>,
+    current: &Rc<RefCell<preset::Preset>>,
+    active_path: &Rc<RefCell<Option<PathBuf>>>,
+    preset: preset::Preset,
+    path: Option<PathBuf>,
+) {
+    apply_preset(ctx, &preset);
+    show_preset(ui, &preset);
+    ui.set_preset_import_pending(false);
+    *current.borrow_mut() = preset;
+    *active_path.borrow_mut() = path;
+}
+
+fn factory_text(key: &str) -> Option<&'static str> {
+    match key {
+        "Init" => Some(include_str!("../presets/factory/Init.helmira")),
+        "Basic Saw" => Some(include_str!("../presets/factory/Basic Saw.helmira")),
+        _ => None,
+    }
+}
+
+fn user_preset_dir() -> Result<PathBuf, String> {
+    #[cfg(windows)]
+    let base = std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .ok_or("APPDATA fehlt")?;
+    #[cfg(not(windows))]
+    let base = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or("HOME fehlt")?
+        .join(".local/share");
+    Ok(base.join("LX Audiolabs").join("Helmira").join("Presets"))
+}
+
+fn browser_entries(params: &HelmiraParams) -> (Vec<PresetEntry>, Vec<slint::SharedString>) {
+    let mut entries = vec![
+        PresetEntry::Factory("Init"),
+        PresetEntry::Factory("Basic Saw"),
+    ];
+    let mut labels: Vec<slint::SharedString> =
+        vec!["Factory · Init".into(), "Factory · Basic Saw".into()];
+    if let Ok(dir) = user_preset_dir()
+        && let Ok(files) = std::fs::read_dir(dir)
+    {
+        let mut paths: Vec<_> = files
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("helmira"))
+            })
+            .collect();
+        paths.sort();
+        for path in paths {
+            let name = std::fs::read(&path)
+                .ok()
+                .and_then(|bytes| preset::parse_native(&bytes, params).ok())
+                .map(|p| p.name)
+                .unwrap_or_else(|| {
+                    path.file_stem()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned()
+                });
+            labels.push(format!("User · {name}").into());
+            entries.push(PresetEntry::User(path));
+        }
+    }
+    (entries, labels)
+}
+
+fn show_preset(ui: &AppWindow, preset: &preset::Preset) {
+    ui.set_preset_name(preset.name.clone().into());
+    ui.set_preset_save_name(preset.name.clone().into());
+    ui.set_preset_status(format!("{} · {} Warnungen", preset.name, preset.warnings.len()).into());
+    ui.set_preset_report(if preset.warnings.is_empty() {
+        format!("{} · {}", preset.name, preset.author).into()
+    } else {
+        preset.warnings.join("\n").into()
+    });
+}
+
+fn show_preset_error(ui: &AppWindow, action: &str, error: &str) {
+    ui.set_preset_status(format!("{action} fehlgeschlagen").into());
+    ui.set_preset_report(format!("{action}: {error}").into());
+}
+
+fn apply_preset(ctx: &LxPluginContext<HelmiraParams>, preset: &preset::Preset) {
+    ctx.params.restore_values(
+        &preset
+            .values
+            .iter()
+            .map(|(&id, &value)| (id, value))
+            .collect::<Vec<_>>(),
+    );
+    ctx.params.snap_smoothers();
+}
+
+fn current_preset(
+    ctx: &LxPluginContext<HelmiraParams>,
+    template: &preset::Preset,
+    name: String,
+) -> preset::Preset {
+    let mut result = template.clone();
+    result.name = name;
+    result.values = ctx
+        .params
+        .param_infos()
+        .into_iter()
+        .map(|info| (info.id, ctx.get_param_plain(info.id)))
+        .collect();
+    if result.source_helm.is_some() && !result.changes.contains("bearbeitet") {
+        result.changes.push_str("; in Helmira bearbeitet");
+    }
+    result
+}
+
+fn valid_preset_name(name: &str) -> bool {
+    !name.is_empty()
+        && name != "."
+        && name != ".."
+        && !name
+            .chars()
+            .any(|c| "\\/:*?\"<>|".contains(c) || c.is_control())
+}
+
+fn scope_path(samples: &[f32]) -> String {
+    use std::fmt::Write;
+    if samples.is_empty() {
+        return "M 0 20 L 100 20".into();
+    }
+    let mut path = String::with_capacity(samples.len() * 14);
+    for (i, sample) in samples.iter().enumerate() {
+        let x = if samples.len() == 1 {
+            0.0
+        } else {
+            i as f32 * 100.0 / (samples.len() - 1) as f32
+        };
+        let y = 20.0 - sample.clamp(-1.0, 1.0) * 16.0;
+        let _ = write!(path, "{} {x:.2} {y:.2} ", if i == 0 { 'M' } else { 'L' });
+    }
+    path
 }

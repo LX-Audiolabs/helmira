@@ -3,6 +3,7 @@ import { Lx } from "../crates/lx-ui-slint/ui/lx-theme.slint";
 
 export component WaveBar inherits Rectangle {
     in property <string> hover-label: "Waveform";
+    in property <string> shape-name: "";
     in-out property <float> value: 0.0;
     in property <float> minimum: 0.0;
     in property <float> maximum: 10.0;
@@ -19,7 +20,7 @@ export component WaveBar inherits Rectangle {
 
     property <int> count: max(round(root.maximum - root.minimum) + 1, 1);
     property <int> sel: clamp(round(root.value - root.minimum), 0, root.count - 1);
-    property <string> hover-display: root.hover-label + ": " + root.value;
+    property <string> hover-display: root.hover-label + ": " + root.shape-name;
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     Rectangle {

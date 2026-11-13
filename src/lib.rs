@@ -12,6 +12,7 @@ use aura::prelude::*;
 
 pub(crate) mod arp;
 mod editor;
+mod file_dialog;
 mod preset;
 mod voice;
 
