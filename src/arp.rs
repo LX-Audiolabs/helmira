@@ -69,7 +69,8 @@ pub struct ArpEngine {
     current_note: Option<ArpEvent>,
     gate_closed: bool,
     note_counter: u32,
-    last_random_index: isize,
+    /// Last emitted random MIDI key (post octave). -1 = none yet.
+    last_random_key: i16,
     latch: bool,
 }
 
@@ -92,7 +93,7 @@ impl ArpEngine {
             current_note: None,
             gate_closed: true,
             note_counter: 0,
-            last_random_index: -1,
+            last_random_key: -1,
             latch: false,
         }
     }
@@ -105,7 +106,7 @@ impl ArpEngine {
         self.held_count = 0;
         self.current_note = None;
         self.gate_closed = true;
-        self.last_random_index = -1;
+        self.last_random_key = -1;
     }
 
     pub fn note_on(&mut self, key: i16, velocity: f32) {
@@ -122,7 +123,7 @@ impl ArpEngine {
             self.current_octave = 0;
             self.octave_up = true;
             self.phase = 1.0;
-            self.last_random_index = -1;
+            self.last_random_key = -1;
         }
         let note = HeldNote {
             key,
@@ -162,7 +163,7 @@ impl ArpEngine {
             .copy_within(sorted_index + 1..self.held_count, sorted_index);
         self.held_count -= 1;
         if self.held_count == 0 {
-            self.last_random_index = -1;
+            self.last_random_key = -1;
         }
         if self.note_index >= self.held_count as isize {
             self.note_index = -1;
@@ -235,10 +236,14 @@ impl ArpEngine {
                             .min(i32::MAX as u32 - ARP_NOTE_ID_BASE as u32)
                             as i32;
                     self.note_counter = self.note_counter.wrapping_add(1);
+                    let key = (note.key + 12 * i16::from(self.current_octave)).clamp(0, 127);
+                    if matches!(pattern, ArpPattern::Random) {
+                        self.last_random_key = key;
+                    }
                     let event = ArpEvent {
                         sample_offset: sample_offset(sample),
                         on: true,
-                        key: (note.key + 12 * i16::from(self.current_octave)).clamp(0, 127),
+                        key,
                         velocity: note.velocity,
                         note_id,
                     };
@@ -265,21 +270,21 @@ impl ArpEngine {
         let count = self.held_count;
         match pattern {
             ArpPattern::Random => {
-                *rng = rng.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                let mut index = ((*rng >> 16) as usize) % count;
-                if count > 1 && index as isize == self.last_random_index {
-                    for _ in 0..8 {
-                        *rng = rng.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                        index = ((*rng >> 16) as usize) % count;
-                        if index as isize != self.last_random_index {
-                            break;
-                        }
+                // Pick held index + octave until final MIDI key differs from last emit
+                // (index-only anti-repeat misses 48@oct1 == 60@oct0).
+                let mut note = self.sorted[0];
+                for attempt in 0..16 {
+                    *rng = rng.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    let index = ((*rng >> 16) as usize) % count;
+                    *rng = rng.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    self.current_octave = ((*rng >> 16) % u32::from(octaves)) as u8;
+                    note = self.sorted[index];
+                    let key = (note.key + 12 * i16::from(self.current_octave)).clamp(0, 127);
+                    if self.last_random_key < 0 || key != self.last_random_key || attempt == 15 {
+                        break;
                     }
                 }
-                self.last_random_index = index as isize;
-                *rng = rng.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                self.current_octave = ((*rng >> 16) % u32::from(octaves)) as u8;
-                self.sorted[index]
+                note
             }
             ArpPattern::Up | ArpPattern::AsPlayed => {
                 if pattern == ArpPattern::Up {
@@ -515,6 +520,43 @@ mod tests {
         assert!(
             keys.windows(2).all(|w| w[0] != w[1]),
             "adjacent random keys must differ when 3 held: {keys:?}"
+        );
+    }
+
+    #[test]
+    fn random_avoids_immediate_same_midi_key_across_octaves() {
+        // 48@oct1 and 60@oct0 both sound MIDI 60. Index-only anti-repeat misses that.
+        let mut collisions = 0usize;
+        for seed in 1u32..200 {
+            let mut engine = ArpEngine::new();
+            engine.note_on(48, 1.0);
+            engine.note_on(60, 1.0);
+            let mut rng = seed;
+            let mut out = ArpOutBuf::default();
+            engine.process_block(
+                5_000,
+                100.0,
+                1.0,
+                1.0,
+                2,
+                ArpPattern::Random,
+                &mut rng,
+                &mut out,
+            );
+            let keys: Vec<i16> = out
+                .events()
+                .iter()
+                .filter(|e| e.on)
+                .map(|e| e.key)
+                .collect();
+            assert!(keys.len() >= 10, "seed {seed}: need enough onsets");
+            if keys.windows(2).any(|w| w[0] == w[1]) {
+                collisions += 1;
+            }
+        }
+        assert_eq!(
+            collisions, 0,
+            "adjacent random MIDI keys collided on {collisions} seeds"
         );
     }
 
