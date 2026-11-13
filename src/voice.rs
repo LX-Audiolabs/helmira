@@ -1,6 +1,7 @@
 //! 32-voice polyphonic pool: AURA oscillators, Helm-style unison, feedback, and ADSR.
 
 use std::ops::Range;
+use std::sync::atomic::Ordering;
 
 use aura::dsp::dc_blocker::DcBlocker;
 use aura::dsp::delay::DelayLine;
@@ -10,7 +11,6 @@ use aura::dsp::envelope::Adsr;
 use aura::dsp::filter::{BiquadFilter, FilterType, StateVariableFilter, SvfOutput};
 use aura::dsp::mod_route_table::{ModRoute, ModRouteTable};
 use aura::dsp::modulation::{Lfo, LfoShape};
-use aura::dsp::noise::SmoothRandom;
 use aura::dsp::oscillator::{Oscillator, Waveform};
 use aura::dsp::panning::{PanLaw, unison_voice_pan_gains};
 use aura::dsp::reverb::Reverb;
@@ -30,6 +30,9 @@ const STUTTER_MAX_SAMPLES: usize = 96_000;
 const STUTTER_MAX_SAMPLES_F: f32 = 96_000.0;
 const MAX_DELAY_SAMPLES: usize = 300_000;
 const MAX_DELAY_SAMPLES_F: f32 = 299_999.0;
+// 100 ms pre-delay headroom at 192 kHz.
+const MAX_PRE_DELAY_SAMPLES: usize = 19_200;
+const MAX_PRE_DELAY_SAMPLES_F: f32 = 19_199.0;
 const FALLBACK_SR: f32 = 44_100.0;
 const FALLBACK_HZ: f32 = 440.0;
 const FALLBACK_BPM: f32 = 120.0;
@@ -152,17 +155,11 @@ fn apply_distortion(
     if params.distortion_on.value() < 0.5 {
         return;
     }
-    let distortion_type = match if params.distortion_type.value().is_finite() {
+    let kind = if params.distortion_type.value().is_finite() {
         params.distortion_type.value().round().clamp(0.0, 3.0)
     } else {
         0.0
-    } {
-        0.0 => DistortionType::SoftClip,
-        1.0 => DistortionType::HardClip,
-        2.0 | 3.0 => DistortionType::WaveFold,
-        _ => DistortionType::SoftClip,
     };
-    // shortcut: Helm SinFold maps to WaveFold until product A/B justifies a dedicated implementation.
     let drive_db = if params.distortion_drive.value().is_finite() {
         params.distortion_drive.value().clamp(-30.0, 30.0)
     } else {
@@ -172,6 +169,26 @@ fn apply_distortion(
         params.distortion_mix.value().clamp(0.0, 1.0)
     } else {
         1.0
+    };
+    if kind == 3.0 {
+        // Product-local SinFold: sin(x) after drive gain, x clamped to [-π, π].
+        let gain = db_to_amplitude(drive_db);
+        for channel in 0..buffer.num_outputs() {
+            for sample in &mut buffer.output(channel)[from..to] {
+                let input = if sample.is_finite() { *sample } else { 0.0 };
+                let folded = (input * gain)
+                    .clamp(-std::f32::consts::PI, std::f32::consts::PI)
+                    .sin();
+                let output = input * (1.0 - mix) + folded * mix;
+                *sample = if output.is_finite() { output } else { 0.0 };
+            }
+        }
+        return;
+    }
+    let distortion_type = match kind {
+        0.0 => DistortionType::SoftClip,
+        1.0 => DistortionType::HardClip,
+        _ => DistortionType::WaveFold,
     };
     let distortion = Distortion::new(distortion_type, db_to_amplitude(drive_db), mix);
     for channel in 0..buffer.num_outputs() {
@@ -183,24 +200,7 @@ fn apply_distortion(
     }
 }
 
-fn apply_delay_line(
-    line: &mut DelayLine,
-    samples: &mut [f32],
-    range: Range<usize>,
-    delay_samples: f32,
-    feedback: f32,
-    mix: f32,
-) {
-    for sample in &mut samples[range] {
-        let input = if sample.is_finite() { *sample } else { 0.0 };
-        let delayed = line.read(delay_samples);
-        let written = input + delayed * feedback;
-        line.write(if written.is_finite() { written } else { 0.0 });
-        let output = input * (1.0 - mix) + delayed * mix;
-        *sample = if output.is_finite() { output } else { 0.0 };
-    }
-}
-
+#[allow(clippy::too_many_arguments)]
 fn apply_delay(
     params: &HelmiraParams,
     buffer: &mut AudioBuffer<'_, f32>,
@@ -209,6 +209,8 @@ fn apply_delay(
     bpm: f32,
     delay_l: &mut DelayLine,
     delay_r: &mut DelayLine,
+    damp_l: &mut f32,
+    damp_r: &mut f32,
 ) {
     if params.delay_on.value() < 0.5 {
         return;
@@ -218,7 +220,12 @@ fn apply_delay(
     } else {
         helm_tempo_hz(bpm, params.delay_tempo.value(), params.delay_sync.value())
     };
-    let delay_samples = (sample_rate / frequency).clamp(1.0, MAX_DELAY_SAMPLES_F);
+    let base_delay = (sample_rate / frequency).clamp(1.0, MAX_DELAY_SAMPLES_F);
+    let spread = if params.delay_spread.value().is_finite() {
+        params.delay_spread.value().clamp(-1.0, 1.0)
+    } else {
+        0.0
+    };
     let feedback = if params.delay_feedback.value().is_finite() {
         params.delay_feedback.value().clamp(-1.0, 1.0)
     } else {
@@ -229,32 +236,60 @@ fn apply_delay(
     } else {
         0.5
     };
-    if buffer.num_outputs() == 1 {
-        apply_delay_line(
-            delay_l,
-            buffer.output(0),
-            range,
-            delay_samples,
-            feedback,
-            mix,
-        );
+    let damp = if params.delay_damp.value().is_finite() {
+        params.delay_damp.value().clamp(0.0, 1.0)
     } else {
-        apply_delay_line(
-            delay_l,
-            buffer.output(0),
-            range.clone(),
-            delay_samples,
-            feedback,
-            mix,
-        );
-        apply_delay_line(
-            delay_r,
-            buffer.output(1),
-            range,
-            delay_samples,
-            feedback,
-            mix,
-        );
+        0.0
+    };
+    let style = if params.delay_style.value().is_finite() {
+        params.delay_style.value().round().clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    // One-pole lowpass in the feedback loop. damp 0 = bypass, damp 1 = heavy rolloff.
+    let coeff = 1.0 - damp * damp;
+    let delay_l_samples = (base_delay * (1.0 - spread * 0.5)).clamp(1.0, MAX_DELAY_SAMPLES_F);
+    let delay_r_samples = (base_delay * (1.0 + spread * 0.5)).clamp(1.0, MAX_DELAY_SAMPLES_F);
+
+    if buffer.num_outputs() == 1 {
+        for sample in &mut buffer.output(0)[range] {
+            let input = if sample.is_finite() { *sample } else { 0.0 };
+            let delayed = delay_l.read(base_delay);
+            *damp_l = *damp_l + coeff * (delayed - *damp_l);
+            let written = input + *damp_l * feedback;
+            delay_l.write(if written.is_finite() { written } else { 0.0 });
+            let output = input * (1.0 - mix) + delayed * mix;
+            *sample = if output.is_finite() { output } else { 0.0 };
+        }
+        return;
+    }
+
+    for index in range {
+        let in_l = if buffer.output(0)[index].is_finite() {
+            buffer.output(0)[index]
+        } else {
+            0.0
+        };
+        let in_r = if buffer.output(1)[index].is_finite() {
+            buffer.output(1)[index]
+        } else {
+            0.0
+        };
+        let d_l = delay_l.read(delay_l_samples);
+        let d_r = delay_r.read(delay_r_samples);
+        *damp_l = *damp_l + coeff * (d_l - *damp_l);
+        *damp_r = *damp_r + coeff * (d_r - *damp_r);
+        let (w_l, w_r) = if style == 1.0 {
+            (in_l + *damp_r * feedback, in_r + *damp_l * feedback)
+        } else {
+            (in_l + *damp_l * feedback, in_r + *damp_r * feedback)
+        };
+        delay_l.write(if w_l.is_finite() { w_l } else { 0.0 });
+        delay_r.write(if w_r.is_finite() { w_r } else { 0.0 });
+        let out_l = in_l * (1.0 - mix) + d_l * mix;
+        let out_r = in_r * (1.0 - mix) + d_r * mix;
+        buffer.output(0)[index] = if out_l.is_finite() { out_l } else { 0.0 };
+        buffer.output(1)[index] = if out_r.is_finite() { out_r } else { 0.0 };
     }
 }
 
@@ -272,6 +307,23 @@ fn map_reverb_feedback(value: f32) -> f32 {
     } else {
         0.9
     }
+}
+
+fn map_reverb_size(value: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(0.0, 1.0)
+    } else {
+        0.5
+    }
+}
+
+fn map_pre_delay_samples(ms: f32, sample_rate: f32) -> f32 {
+    let ms = if ms.is_finite() {
+        ms.clamp(0.0, 100.0)
+    } else {
+        0.0
+    };
+    (ms * sample_rate / 1000.0).clamp(0.0, MAX_PRE_DELAY_SAMPLES_F)
 }
 
 fn make_reverb(sample_rate: f32, damping: f32, feedback: f32) -> Reverb {
@@ -334,13 +386,17 @@ fn apply_reverb(
     params: &HelmiraParams,
     buffer: &mut AudioBuffer<'_, f32>,
     range: Range<usize>,
+    sample_rate: f32,
     reverb: &mut Reverb,
+    pre_delay: &mut DelayLine,
 ) {
     if params.reverb_on.value() < 0.5 {
         return;
     }
     reverb.set_damping(map_reverb_damping(params.reverb_damping.value()));
     reverb.set_decay(map_reverb_feedback(params.reverb_feedback.value()));
+    reverb.set_size(map_reverb_size(params.reverb_size.value()));
+    let pre_delay_samples = map_pre_delay_samples(params.reverb_pre_delay.value(), sample_rate);
     let mix = if params.reverb_dry_wet.value().is_finite() {
         params.reverb_dry_wet.value().clamp(0.0, 1.0)
     } else {
@@ -350,7 +406,9 @@ fn apply_reverb(
     if buffer.num_outputs() == 1 {
         for index in range {
             let dry = buffer.output(0)[index];
-            let (wet_l, wet_r) = reverb.process_sample(dry);
+            pre_delay.write(if dry.is_finite() { dry } else { 0.0 });
+            let delayed = pre_delay.read(pre_delay_samples);
+            let (wet_l, wet_r) = reverb.process_sample(delayed);
             let wet = 0.5 * (wet_l + wet_r);
             let output = dry * (1.0 - mix) + wet * mix;
             buffer.output(0)[index] = if output.is_finite() { output } else { 0.0 };
@@ -360,7 +418,9 @@ fn apply_reverb(
             let dry_l = buffer.output(0)[index];
             let dry_r = buffer.output(1)[index];
             let mid = 0.5 * (dry_l + dry_r);
-            let (wet_l, wet_r) = reverb.process_sample(if mid.is_finite() { mid } else { 0.0 });
+            pre_delay.write(if mid.is_finite() { mid } else { 0.0 });
+            let delayed = pre_delay.read(pre_delay_samples);
+            let (wet_l, wet_r) = reverb.process_sample(delayed);
             let left = dry_l * (1.0 - mix) + wet_l * mix;
             let right = dry_r * (1.0 - mix) + wet_r * mix;
             buffer.output(0)[index] = if left.is_finite() { left } else { 0.0 };
@@ -677,7 +737,7 @@ struct Voice {
     xmod2: f32,
     feedback: FeedbackDelay,
     sub: Oscillator,
-    noise: Oscillator,
+    noise: [Oscillator; 3],
     env: Adsr,
     mod_env: Adsr,
     fil_env: Adsr,
@@ -718,7 +778,7 @@ impl Voice {
             xmod2: 0.0,
             feedback: FeedbackDelay::new(),
             sub: make_osc(sample_rate),
-            noise: make_noise(sample_rate),
+            noise: make_noises(sample_rate),
             env: make_env(sample_rate),
             mod_env: make_env(sample_rate),
             fil_env: make_env(sample_rate),
@@ -764,9 +824,21 @@ fn make_osc(sample_rate: f32) -> Oscillator {
     Oscillator::from_host(Waveform::Saw, FALLBACK_HZ, sample_rate)
 }
 
-fn make_noise(sample_rate: f32) -> Oscillator {
-    // shortcut: AURA fixes WhiteNoise seed at 42, so voices correlate; upgrade when from_host accepts a seed.
-    Oscillator::from_host(Waveform::WhiteNoise, FALLBACK_HZ, sample_rate)
+fn make_noises(sample_rate: f32) -> [Oscillator; 3] {
+    // shortcut: AURA fixes noise seeds at 42, so voices correlate; upgrade when from_host accepts a seed.
+    [
+        Oscillator::from_host(Waveform::WhiteNoise, FALLBACK_HZ, sample_rate),
+        Oscillator::from_host(Waveform::PinkNoise, FALLBACK_HZ, sample_rate),
+        Oscillator::from_host(Waveform::BrownNoise, FALLBACK_HZ, sample_rate),
+    ]
+}
+
+fn noise_color_index(value: i64) -> usize {
+    match value {
+        1 => 1,
+        2 => 2,
+        _ => 0,
+    }
 }
 
 fn cross_sample(osc: &mut Oscillator, offset: f32) -> f32 {
@@ -944,6 +1016,61 @@ fn helm_lfo_hz(free_hz: f32, sync: f32, tempo_index: f32, bpm: f32) -> f32 {
     }
 }
 
+fn smooth_random_hz(free_hz: f32, sync: f32, tempo_index: f32, bpm: f32) -> f32 {
+    if sync_mode(sync) == 0 {
+        if free_hz.is_finite() {
+            free_hz.clamp(0.01, 20.0)
+        } else {
+            1.0
+        }
+    } else {
+        let idx = if tempo_index.is_finite() {
+            tempo_index.round()
+        } else {
+            7.0
+        };
+        if idx <= 0.0 {
+            0.0 // Freeze
+        } else {
+            helm_tempo_hz(bpm, (idx - 1.0).clamp(0.0, 11.0), sync)
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct SmoothRandomClock {
+    phase: f32,
+    current: f32,
+    target: f32,
+    rng: u32,
+}
+
+impl SmoothRandomClock {
+    fn new(seed: u32) -> Self {
+        Self {
+            phase: 0.0,
+            current: 0.0,
+            target: 0.0,
+            rng: seed,
+        }
+    }
+
+    fn tick(&mut self, hz: f32, sample_rate: f32, smooth: f32) -> f32 {
+        if hz <= 0.0 {
+            // Freeze: no phase advance, no RNG draw; hold current.
+            return self.current;
+        }
+        self.phase += hz / sample_rate;
+        while self.phase >= 1.0 {
+            self.phase -= 1.0;
+            self.target = next_trigger_random(&mut self.rng);
+        }
+        let smooth = smooth.clamp(0.0, 1.0);
+        self.current = smooth.mul_add(self.current, (1.0 - smooth) * self.target);
+        self.current
+    }
+}
+
 fn bounded_lfo_hz(settings: LfoSettings, bpm: f32, sample_rate: f32) -> f32 {
     let hz = helm_lfo_hz(settings.free_hz, settings.sync, settings.tempo, bpm);
     let hz = if hz.is_finite() && hz >= 0.0 {
@@ -1109,21 +1236,76 @@ fn step_value(params: &HelmiraParams, index: usize) -> f32 {
     }
 }
 
-fn advance_step_phase(step_index: &mut u32, step_offset: &mut f64, rate: f32, sr: f32, steps: u32) {
+/// Play Mode 0/1/2 → Forward / Backward / Pendulum bounce. Other values → Forward.
+fn play_mode(raw: f32) -> u8 {
+    if !raw.is_finite() {
+        return 0;
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let m = raw.round().clamp(0.0, 2.0) as u8;
+    m
+}
+
+/// Rule 2: monotonic step count `n` → display index. Shared free-run + playhead.
+/// Pendulum bounce: ends once per direction (`cycle = 2*(N-1)`; N==1 → always 0).
+fn index_from_step_count(n: i64, mode: u8, num_steps: u32) -> u32 {
+    let n_steps = num_steps.max(1);
+    let n_i = i64::from(n_steps);
+    match mode {
+        1 => {
+            // Backward: (N-1) - (n % N)
+            let r = n.rem_euclid(n_i);
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            {
+                (n_i - 1 - r) as u32
+            }
+        }
+        2 => {
+            if n_steps <= 1 {
+                return 0;
+            }
+            let cycle = i64::from(2 * (n_steps - 1));
+            let p = n.rem_euclid(cycle);
+            if p < n_i {
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                {
+                    p as u32
+                }
+            } else {
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                {
+                    (cycle - p) as u32
+                }
+            }
+        }
+        _ => {
+            // Forward
+            let r = n.rem_euclid(n_i);
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            {
+                r as u32
+            }
+        }
+    }
+}
+
+fn advance_step_phase(step_count: &mut i64, step_offset: &mut f64, rate: f32, sr: f32) {
     // Keep per-sample wrap work bounded even for extreme host sample rates.
     let total = *step_offset + f64::from(rate) / f64::from(sr);
     if !total.is_finite() {
         *step_offset = 0.0;
         return;
     }
-    let wraps = total.floor().rem_euclid(f64::from(steps));
+    // Cap wraps per sample so a bogus rate/sr pair cannot soft-lock audio.
     #[allow(clippy::cast_possible_truncation)]
-    let wraps = wraps as u32;
-    *step_index = (*step_index + wraps) % steps;
-    *step_offset = total.fract();
+    let wraps = total.floor().clamp(-1_048_576.0, 1_048_576.0) as i64;
+    *step_count = step_count.saturating_add(wraps);
+    *step_offset = total - total.floor();
 }
 
+#[allow(clippy::too_many_arguments)]
 fn tick_step_seq(
+    step_count: &mut i64,
     step_index: &mut u32,
     step_offset: &mut f64,
     step_smooth_y: &mut f32,
@@ -1139,6 +1321,7 @@ fn tick_step_seq(
     } else {
         8
     };
+    let mode = play_mode(params.step_seq_play_mode.value());
     let sync = params.step_seq_sync.value();
     let tempo = params.step_seq_tempo.value();
     let rate = bounded_lfo_hz(
@@ -1151,7 +1334,6 @@ fn tick_step_seq(
         clock.bpm,
         sr,
     );
-    *step_index %= num_steps;
     let mut playhead_locked = false;
     if retrigger_mode(params.step_seq_retrigger.value()) == 2
         && let Some(position_beats) = clock.position_beats.filter(|beats| beats.is_finite())
@@ -1167,16 +1349,17 @@ fn tick_step_seq(
             sample_position / f64::from(helm_beats_per_cycle(tempo, sync))
         };
         if total_steps.is_finite() {
-            let wrapped = total_steps.rem_euclid(f64::from(num_steps));
-            *step_index = wrapped.floor() as u32;
-            *step_offset = wrapped.fract();
+            // Keep absolute step count (Rule 2); do NOT fold % N here — modes need full n.
+            *step_count = total_steps.floor() as i64;
+            *step_offset = total_steps - total_steps.floor();
             playhead_locked = true;
         }
     }
     if !playhead_locked {
-        advance_step_phase(step_index, step_offset, rate, sr, num_steps);
+        advance_step_phase(step_count, step_offset, rate, sr);
     }
 
+    *step_index = index_from_step_count(*step_count, mode, num_steps);
     let target = step_value(params, *step_index as usize);
     let smooth = params.step_seq_smooth.value();
     if !smooth.is_finite() || smooth <= 0.0 {
@@ -1273,6 +1456,7 @@ fn helm_waveform(raw: f32) -> Waveform {
         8 => Waveform::Pyramid3,
         9 => Waveform::Pyramid5,
         10 => Waveform::Pyramid9,
+        12 => Waveform::Pulse,
         _ => Waveform::Saw,
     }
 }
@@ -1284,6 +1468,9 @@ fn apply_osc_wave(osc: &mut Oscillator, sr: f32, raw: f32) {
         let frequency = osc.frequency();
         *osc = Oscillator::from_host(wanted, frequency, sr);
         osc.set_phase(phase);
+    }
+    if wanted == Waveform::Pulse {
+        osc.set_pulse_width(0.25);
     }
 }
 
@@ -1477,9 +1664,20 @@ fn start_note(
         state.mono_lfo_2.reset_phase();
     }
     if retrigger_mode(params.step_seq_retrigger.value()) == 1 {
-        state.step_index = 0;
+        state.step_count = 0;
         state.step_offset = 0.0;
-        state.step_smooth_y = step_value(params, 0);
+        let num = {
+            let steps = params.step_seq_num_steps.value();
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            if steps.is_finite() {
+                steps.round().clamp(1.0, 32.0) as u32
+            } else {
+                8
+            }
+        };
+        let mode = play_mode(params.step_seq_play_mode.value());
+        state.step_index = index_from_step_count(0, mode, num);
+        state.step_smooth_y = step_value(params, state.step_index as usize);
     }
     let note_random = next_trigger_random(&mut state.random_state);
     let sr = state.sr;
@@ -1524,7 +1722,9 @@ fn start_note(
         shelf.reset();
     }
     voice.sub.reset_phase();
-    voice.noise.reset_phase();
+    for noise in &mut voice.noise {
+        noise.reset_phase();
+    }
     apply_amp(params, &mut voice.env);
     voice.env.gate_on();
     apply_mod_env(params, &mut voice.mod_env);
@@ -1671,13 +1871,57 @@ struct VoiceRenderConfig {
     feedback_period: f32,
 }
 
+struct MonoFloor {
+    side_hp: BiquadFilter,
+    frequency: f32,
+    max_frequency: f32,
+}
+
+impl MonoFloor {
+    fn new(sample_rate: f32) -> Self {
+        let max_frequency = sample_rate * 0.49;
+        let frequency = 120.0_f32.min(max_frequency);
+        let side_hp = BiquadFilter::new(
+            FilterType::HighPass,
+            sample_rate,
+            frequency,
+            std::f32::consts::FRAC_1_SQRT_2,
+        )
+        .expect("valid mono floor filter");
+        Self {
+            side_hp,
+            frequency,
+            max_frequency,
+        }
+    }
+
+    fn process(&mut self, left: f32, right: f32, frequency: f32) -> (f32, f32) {
+        if !frequency.is_finite() || frequency <= 1.0 {
+            return (left, right);
+        }
+        let frequency = frequency.clamp(1.0, 300.0).min(self.max_frequency);
+        if self.frequency != frequency {
+            let _ = self
+                .side_hp
+                .set_params(frequency, std::f32::consts::FRAC_1_SQRT_2, 0.0);
+            self.frequency = frequency;
+        }
+        let mid = (left + right) * 0.5;
+        let side = self.side_hp.process_sample((left - right) * 0.5);
+        (mid + side, mid - side)
+    }
+}
+
 pub struct DspState {
     voices: [Voice; MAX_VOICES],
     mono_lfo_1: Lfo,
     mono_lfo_2: Lfo,
-    smooth_random: SmoothRandom,
+    smooth_random: SmoothRandomClock,
     random_state: u32,
+    /// Monotonic free-run / playhead step counter (Rule 2). Display index is mapped.
+    step_count: i64,
     step_offset: f64,
+    /// Mapped display index 0..num_steps-1 after Play Mode.
     step_index: u32,
     step_smooth_y: f32,
     // Rebuilt from automated CLAP route parameters once per render range.
@@ -1686,9 +1930,13 @@ pub struct DspState {
     inbound: NoteBuffer,
     delay_l: DelayLine,
     delay_r: DelayLine,
+    delay_damp_l: f32,
+    delay_damp_r: f32,
     dc_l: DcBlocker,
     dc_r: DcBlocker,
     reverb: Reverb,
+    reverb_pre_delay: DelayLine,
+    mono_floor: MonoFloor,
     arp: ArpEngine,
     arp_rng: u32,
     arp_was_on: bool,
@@ -1697,6 +1945,7 @@ pub struct DspState {
     pub(crate) delay_on_cached: bool,
     pub(crate) reverb_on_cached: bool,
     sr: f32,
+    scope_phase: usize,
 }
 
 impl DspState {
@@ -1723,8 +1972,9 @@ impl DspState {
             voices,
             mono_lfo_1: make_poly_lfo(sr),
             mono_lfo_2: make_poly_lfo(sr),
-            smooth_random: SmoothRandom::new(0x6d2b_79f5, 0.9),
+            smooth_random: SmoothRandomClock::new(0x6d2b_79f5),
             random_state: 0x1a2b_3c4d,
+            step_count: 0,
             step_offset: 0.0,
             step_index: 0,
             step_smooth_y: 0.0,
@@ -1733,9 +1983,13 @@ impl DspState {
             inbound,
             delay_l: DelayLine::new(MAX_DELAY_SAMPLES),
             delay_r: DelayLine::new(MAX_DELAY_SAMPLES),
+            delay_damp_l: 0.0,
+            delay_damp_r: 0.0,
             dc_l: DcBlocker::new(),
             dc_r: DcBlocker::new(),
             reverb: make_reverb(sr, damping, feedback),
+            reverb_pre_delay: DelayLine::new(MAX_PRE_DELAY_SAMPLES),
+            mono_floor: MonoFloor::new(sr),
             arp: ArpEngine::new(),
             arp_rng: 0x4a7f_31d2,
             arp_was_on: false,
@@ -1744,6 +1998,7 @@ impl DspState {
             delay_on_cached: false,
             reverb_on_cached: false,
             sr,
+            scope_phase: 0,
         }
     }
 
@@ -1762,10 +2017,12 @@ impl DspState {
     fn reset_reverb(&mut self, sample_rate: f64, damping: f32, feedback: f32) {
         let sr = sanitize_sr(sample_rate);
         self.sr = sr;
+        self.scope_phase = 0;
         self.mono_lfo_1 = make_poly_lfo(sr);
         self.mono_lfo_2 = make_poly_lfo(sr);
-        self.smooth_random = SmoothRandom::new(0x6d2b_79f5, 0.9);
+        self.smooth_random = SmoothRandomClock::new(0x6d2b_79f5);
         self.random_state = 0x1a2b_3c4d;
+        self.step_count = 0;
         self.step_offset = 0.0;
         self.step_index = 0;
         self.step_smooth_y = 0.0;
@@ -1773,9 +2030,13 @@ impl DspState {
         self.reverb_on_cached = false;
         self.delay_l.clear();
         self.delay_r.clear();
+        self.delay_damp_l = 0.0;
+        self.delay_damp_r = 0.0;
+        self.reverb_pre_delay.clear();
         self.dc_l.reset();
         self.dc_r.reset();
         self.reverb = make_reverb(sr, damping, feedback);
+        self.mono_floor = MonoFloor::new(sr);
         self.arp.clear();
         self.arp_rng = 0x4a7f_31d2;
         self.arp_was_on = false;
@@ -1790,7 +2051,7 @@ impl DspState {
             voice.xmod2 = 0.0;
             voice.feedback.clear();
             voice.sub = make_osc(sr);
-            voice.noise = make_noise(sr);
+            voice.noise = make_noises(sr);
             voice.env = make_env(sr);
             voice.mod_env = make_env(sr);
             voice.fil_env = make_env(sr);
@@ -1981,11 +2242,19 @@ impl DspState {
                 sr,
                 sample_index,
             );
-            self.smooth_random
-                .set_smoothing(params.smooth_random_smoothing.value());
-            let smooth_random = self.smooth_random.next_sample()
-                * finite_lfo_amp(params.smooth_random_amplitude.value());
+            let smooth_random_hz_value = smooth_random_hz(
+                params.smooth_random_rate.value(),
+                params.smooth_random_sync.value(),
+                params.smooth_random_tempo.value(),
+                clock.bpm,
+            );
+            let smooth_random = self.smooth_random.tick(
+                smooth_random_hz_value,
+                sr,
+                params.smooth_random_smoothing.value(),
+            ) * finite_lfo_amp(params.smooth_random_amplitude.value());
             let step_seq = tick_step_seq(
+                &mut self.step_count,
                 &mut self.step_index,
                 &mut self.step_offset,
                 &mut self.step_smooth_y,
@@ -2216,7 +2485,14 @@ impl DspState {
                 } else {
                     0.0
                 };
-                let noise = voice.noise.next_sample() * gain_noise;
+                // Keep all generator states aligned so host automation can switch color anytime.
+                let noise_samples = [
+                    voice.noise[0].next_sample(),
+                    voice.noise[1].next_sample(),
+                    voice.noise[2].next_sample(),
+                ];
+                let noise =
+                    noise_samples[noise_color_index(params.noise_color.value())] * gain_noise;
                 let mix = s1 * gain1 + s2 * gain2 + sub + noise;
                 let mut left = l1 * gain1 + l2 * gain2 + sub + noise;
                 let mut right = r1 * gain1 + r2 * gain2 + sub + noise;
@@ -2405,9 +2681,30 @@ impl DspState {
             bpm,
             &mut self.delay_l,
             &mut self.delay_r,
+            &mut self.delay_damp_l,
+            &mut self.delay_damp_r,
         );
         apply_dc(buffer, from..to, &mut self.dc_l, &mut self.dc_r);
-        apply_reverb(params, buffer, from..to, &mut self.reverb);
+        apply_reverb(
+            params,
+            buffer,
+            from..to,
+            self.sr,
+            &mut self.reverb,
+            &mut self.reverb_pre_delay,
+        );
+        // Mono floor needs stereo sides. Bus is always stereo; guard anyway.
+        if buffer.num_outputs() < 2 {
+            return;
+        }
+        let frequency = params.mono_floor.value();
+        for i in from..to {
+            let (left, right) =
+                self.mono_floor
+                    .process(buffer.output(0)[i], buffer.output(1)[i], frequency);
+            buffer.output(0)[i] = left;
+            buffer.output(1)[i] = right;
+        }
     }
 }
 
@@ -2622,6 +2919,14 @@ pub fn process(
         position_beats: transport.and_then(|transport| transport.position_beats),
     };
     state.pending_ends.clear();
+    let latch_on = params.arp_latch.value() > 0.5;
+    let latch_was_on = state.arp.latch();
+    state.arp.set_latch(latch_on);
+    if latch_was_on && !latch_on {
+        // Latch 1->0 edge: engine cleared held; release latched arp voices.
+        release_arp_voices(state, params);
+        state.arp_active_note_id = -1;
+    }
     if params.arp_on.value() >= 0.5 {
         state.arp_was_on = true;
         if context.notes.is_empty() {
@@ -2657,6 +2962,25 @@ pub fn process(
     // Bus FX once per sample across the whole block. Segment-local bus would
     // double-process when combined with a final full-buffer pass.
     state.apply_bus_fx(params, buffer, 0, n, clock.bpm);
+    let mut peak_l = 0.0f32;
+    let mut peak_r = 0.0f32;
+    let outs = buffer.num_outputs();
+    for i in 0..n {
+        let left = buffer.output(0)[i];
+        let right = if outs >= 2 { buffer.output(1)[i] } else { left };
+        peak_l = peak_l.max(left.abs());
+        peak_r = peak_r.max(right.abs());
+        if state.scope_phase & 15 == 0 {
+            params.output_tap.push(&[(left + right) * 0.5]);
+        }
+        state.scope_phase = state.scope_phase.wrapping_add(1);
+    }
+    params
+        .output_peak_l
+        .fetch_max(peak_l.to_bits(), Ordering::Relaxed);
+    params
+        .output_peak_r
+        .fetch_max(peak_r.to_bits(), Ordering::Relaxed);
     for ev in state.pending_ends.iter() {
         context.notes_out.push(ev);
     }
@@ -2986,6 +3310,7 @@ mod random_source_tests {
         params.set_plain(10, 0.0);
         params.set_plain(102, 1.0);
         params.set_plain(103, 0.0);
+        params.set_plain(193, 20.0);
         params.set_plain(54, 7.0);
         params.set_plain(55, f64::from(DST_AMP));
         params.set_plain(56, 1.0);
@@ -2993,15 +3318,15 @@ mod random_source_tests {
         let mut state = DspState::new(48_000.0);
         start_note(&mut state, &params, 0, 1, 60, 1.0);
         start_note(&mut state, &params, 1, 2, 64, 1.0);
-        let mut left = [0.0; 128];
-        let mut right = [0.0; 128];
+        let mut left = [0.0; 4800];
+        let mut right = [0.0; 4800];
         let mut outputs = [&mut left[..], &mut right[..]];
-        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 128);
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 4800);
         state.render_range(
             &params,
             &mut buffer,
             0,
-            128,
+            4800,
             TempoContext {
                 bpm: FALLBACK_BPM,
                 position_beats: None,
@@ -3010,6 +3335,210 @@ mod random_source_tests {
 
         assert!(left.iter().all(|sample| sample.is_finite()));
         assert!(left.windows(2).any(|pair| (pair[0] - pair[1]).abs() > 1e-6));
+    }
+}
+
+#[cfg(test)]
+mod smooth_random_clock_tests {
+    use super::*;
+
+    #[test]
+    fn smooth_random_tempo_hz_matches_helper() {
+        assert!((smooth_random_hz(1.0, 0.0, 7.0, 120.0) - 1.0).abs() < 1e-6);
+        assert_eq!(smooth_random_hz(1.0, 1.0, 0.0, 120.0), 0.0);
+        assert!(
+            (smooth_random_hz(1.0, 1.0, 8.0, 120.0) - helm_tempo_hz(120.0, 7.0, 1.0)).abs() < 1e-6
+        );
+    }
+
+    #[test]
+    fn smooth_random_freeze_holds_output() {
+        let mut clock = SmoothRandomClock::new(0x6d2b_79f5);
+        for _ in 0..48_000 {
+            clock.tick(1.0, 48_000.0, 0.0);
+        }
+        let frozen = clock.tick(0.0, 48_000.0, 0.0);
+        for _ in 0..1_000 {
+            assert_eq!(clock.tick(0.0, 48_000.0, 0.0), frozen);
+        }
+    }
+
+    #[test]
+    fn smooth_random_free_rate_changes_targets_over_time() {
+        let mut clock = SmoothRandomClock::new(0x6d2b_79f5);
+        let samples: Vec<f32> = (0..48_000)
+            .map(|_| clock.tick(2.0, 48_000.0, 0.0))
+            .collect();
+        assert!(samples.iter().all(|s| s.is_finite()));
+        assert!(samples.windows(2).any(|w| (w[0] - w[1]).abs() > 1e-6));
+    }
+}
+
+#[cfg(test)]
+mod fx_pimp_delay_tests {
+    use super::*;
+
+    fn render_delay_stereo(
+        spread: f32,
+        damp: f32,
+        style: f32,
+        frames: usize,
+        left_only: bool,
+    ) -> (Vec<f32>, Vec<f32>) {
+        let params = HelmiraParams::default();
+        params.set_plain(165, 1.0); // delay on
+        params.set_plain(166, 0.5); // feedback
+        params.set_plain(167, 1.0); // wet only
+        params.set_plain(168, 4.0); // 16 Hz -> 3000 samples @48k
+        params.set_plain(169, 0.0); // free
+        params.set_plain(196, f64::from(spread));
+        params.set_plain(197, f64::from(damp));
+        params.set_plain(198, f64::from(style));
+        let mut left = vec![0.0f32; frames];
+        let mut right = vec![0.0f32; frames];
+        left[0] = 1.0;
+        if !left_only {
+            right[0] = 1.0;
+        }
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, frames);
+        let mut dl = DelayLine::new(MAX_DELAY_SAMPLES);
+        let mut dr = DelayLine::new(MAX_DELAY_SAMPLES);
+        let mut damp_l = 0.0f32;
+        let mut damp_r = 0.0f32;
+        apply_delay(
+            &params,
+            &mut buffer,
+            0..frames,
+            48_000.0,
+            120.0,
+            &mut dl,
+            &mut dr,
+            &mut damp_l,
+            &mut damp_r,
+        );
+        (left, right)
+    }
+
+    fn argmax_abs(samples: &[f32]) -> usize {
+        samples
+            .iter()
+            .enumerate()
+            .max_by(|(_, a), (_, b)| a.abs().partial_cmp(&b.abs()).unwrap())
+            .map(|(i, _)| i)
+            .unwrap_or(0)
+    }
+
+    #[test]
+    fn delay_spread_zero_matches_linked_times() {
+        let (l, r) = render_delay_stereo(0.0, 0.0, 0.0, 8000, false);
+        let peak_l = argmax_abs(&l[1..]) + 1;
+        let peak_r = argmax_abs(&r[1..]) + 1;
+        assert!(peak_l > 0);
+        assert_eq!(peak_l, peak_r, "spread 0 must keep L/R delay equal");
+    }
+
+    #[test]
+    fn delay_spread_offsets_left_right() {
+        let (l, r) = render_delay_stereo(0.8, 0.0, 0.0, 8000, false);
+        let peak_l = argmax_abs(&l[1..]) + 1;
+        let peak_r = argmax_abs(&r[1..]) + 1;
+        assert!(
+            peak_l < peak_r,
+            "spread>0 should shorten L vs R: L={peak_l} R={peak_r}"
+        );
+    }
+
+    #[test]
+    fn delay_damp_reduces_high_frequency_in_echoes() {
+        let (bright_l, _) = render_delay_stereo(0.0, 0.0, 0.0, 12000, false);
+        let (damp_l, _) = render_delay_stereo(0.0, 1.0, 0.0, 12000, false);
+        // Measure HF energy of the repeated echoes only (past the first echo).
+        let hf = |s: &[f32]| {
+            s[4500..]
+                .windows(2)
+                .map(|w| (w[1] - w[0]).abs())
+                .sum::<f32>()
+        };
+        assert!(hf(&damp_l) < hf(&bright_l) * 0.5);
+        assert!(damp_l.iter().all(|x| x.is_finite()));
+    }
+
+    #[test]
+    fn delay_ping_pong_crossfeeds_to_right() {
+        let (_, r) = render_delay_stereo(0.0, 0.0, 1.0, 12000, true);
+        assert!(r.iter().skip(1).any(|x| x.abs() > 1e-6));
+    }
+
+    #[test]
+    fn delay_style0_dual_mono_no_crossfeed() {
+        let (_, r) = render_delay_stereo(0.0, 0.0, 0.0, 4000, true);
+        assert!(r.iter().all(|x| x.abs() <= 1e-6));
+    }
+}
+
+#[cfg(test)]
+mod fx_pimp_reverb_tests {
+    use super::*;
+
+    fn render_reverb_stereo(pre_delay_ms: f32, size: f32, frames: usize) -> Vec<f32> {
+        let params = HelmiraParams::default();
+        params.set_plain(171, 1.0); // reverb on
+        params.set_plain(172, 0.5); // damping
+        params.set_plain(173, 1.0); // wet only
+        params.set_plain(174, 0.9); // time
+        params.set_plain(199, f64::from(pre_delay_ms));
+        params.set_plain(200, f64::from(size));
+        let mut left = vec![0.0f32; frames];
+        let mut right = vec![0.0f32; frames];
+        left[0] = 1.0; // impulse
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, frames);
+        let mut reverb = make_reverb(48_000.0, 0.5, 0.9);
+        let mut pre = DelayLine::new(MAX_PRE_DELAY_SAMPLES);
+        apply_reverb(
+            &params,
+            &mut buffer,
+            0..frames,
+            48_000.0,
+            &mut reverb,
+            &mut pre,
+        );
+        left
+    }
+
+    fn onset(samples: &[f32]) -> usize {
+        samples
+            .iter()
+            .position(|x| x.abs() > 1e-6)
+            .unwrap_or(samples.len())
+    }
+
+    #[test]
+    fn reverb_pre_delay_shifts_wet_onset() {
+        let no_pre = render_reverb_stereo(0.0, 0.5, 12000);
+        let pre_50 = render_reverb_stereo(50.0, 0.5, 12000);
+        let a = onset(&no_pre);
+        let b = onset(&pre_50);
+        assert!(
+            b > a + 2000,
+            "pre-delay 50ms should shift wet onset ~2400 samples: {a} vs {b}"
+        );
+    }
+
+    #[test]
+    fn reverb_size_changes_tail_and_stays_finite() {
+        let small = render_reverb_stereo(0.0, 0.0, 8000);
+        let large = render_reverb_stereo(0.0, 1.0, 8000);
+        let energy = |s: &[f32]| s.iter().map(|x| x * x).sum::<f32>();
+        assert!(small.iter().all(|x| x.is_finite()));
+        assert!(large.iter().all(|x| x.is_finite()));
+        assert!(
+            (energy(&small) - energy(&large)).abs() > 1e-6,
+            "size must change impulse tail: {} vs {}",
+            energy(&small),
+            energy(&large)
+        );
     }
 }
 
@@ -3257,18 +3786,20 @@ mod step_seq_tests {
 
     #[test]
     fn step_phase_wrap_is_bounded_for_low_sample_rates() {
-        let mut index = 0_u32;
+        let mut count = 0_i64;
         let mut offset = 0.25_f64;
-        advance_step_phase(&mut index, &mut offset, 0.5, 0.0078125, 8);
-        assert_eq!(index, 0);
+        // rate/sr = 0.5 / 0.0078125 = 64 wraps this sample — still finite + bounded.
+        advance_step_phase(&mut count, &mut offset, 0.5, 0.0078125);
+        assert_eq!(count, 64);
         assert!((offset - 0.25).abs() < 1e-6);
     }
 
     #[test]
     fn slow_step_phase_advances_at_high_sample_rate() {
-        let mut index = 0_u32;
+        let mut count = 0_i64;
         let mut offset = 0.5_f64;
-        advance_step_phase(&mut index, &mut offset, 0.01, 384_000.0, 8);
+        advance_step_phase(&mut count, &mut offset, 0.01, 384_000.0);
+        assert_eq!(count, 0);
         assert!(offset > 0.5);
     }
 
@@ -3282,6 +3813,98 @@ mod step_seq_tests {
         let _ = render(&params, &mut state, 24_100, free_clock());
         assert_eq!(state.step_index, 1, "offset {}", state.step_offset);
         assert!((helm_lfo_hz(4.0, 1.0, 7.0, FALLBACK_BPM) - 2.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn index_from_step_count_forward_wraps() {
+        assert_eq!(index_from_step_count(0, 0, 4), 0);
+        assert_eq!(index_from_step_count(3, 0, 4), 3);
+        assert_eq!(index_from_step_count(4, 0, 4), 0);
+        assert_eq!(index_from_step_count(-1, 0, 4), 3);
+    }
+
+    #[test]
+    fn index_from_step_count_backward_mirrors() {
+        assert_eq!(index_from_step_count(0, 1, 4), 3);
+        assert_eq!(index_from_step_count(1, 1, 4), 2);
+        assert_eq!(index_from_step_count(3, 1, 4), 0);
+        assert_eq!(index_from_step_count(4, 1, 4), 3);
+    }
+
+    #[test]
+    fn index_from_step_count_pendulum_bounce_ends_once() {
+        // N=4 → 0,1,2,3,2,1 | 0,1,...
+        let got: Vec<_> = (0..8).map(|n| index_from_step_count(n, 2, 4)).collect();
+        assert_eq!(got, vec![0, 1, 2, 3, 2, 1, 0, 1]);
+        assert_eq!(index_from_step_count(0, 2, 1), 0);
+    }
+
+    #[test]
+    fn step_seq_backward_free_run_starts_at_last_step() {
+        let params = params();
+        params.set_plain(104, 4.0);
+        params.set_plain(105, 10.0);
+        params.set_plain(191, 1.0); // Backward
+        params.set_plain(110, 0.1);
+        params.set_plain(111, 0.2);
+        params.set_plain(112, 0.3);
+        params.set_plain(113, 0.4);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        // One sample: count still 0 → last step (index 3).
+        let _ = render(&params, &mut state, 1, free_clock());
+        assert_eq!(state.step_index, 3);
+        assert!((state.step_smooth_y - 0.4).abs() < 1e-5);
+        // After 1 step advance (~4800 samples @ 10 Hz): count 1 → index 2.
+        let _ = render(&params, &mut state, 4_800, free_clock());
+        assert_eq!(state.step_index, 2);
+    }
+
+    #[test]
+    fn step_seq_playhead_backward_maps_rule2() {
+        let params = params();
+        params.set_plain(104, 4.0);
+        params.set_plain(108, 2.0);
+        params.set_plain(106, 1.0);
+        params.set_plain(107, 7.0);
+        params.set_plain(191, 1.0); // Backward
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        // total_steps = 2.25 → forward would be 2; backward → (4-1)-(2) = 1
+        let _ = render(
+            &params,
+            &mut state,
+            1,
+            TempoContext {
+                bpm: 120.0,
+                position_beats: Some(2.25),
+            },
+        );
+        assert_eq!(state.step_index, 1);
+        assert!((state.step_offset - 0.25).abs() < 1e-6);
+    }
+
+    #[test]
+    fn step_seq_pendulum_playhead_bounce() {
+        let params = params();
+        params.set_plain(104, 4.0);
+        params.set_plain(108, 2.0);
+        params.set_plain(106, 1.0);
+        params.set_plain(107, 7.0);
+        params.set_plain(191, 2.0); // Pendulum
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        // total_steps floor 5 → pendulum index 1 (0,1,2,3,2,1)
+        let _ = render(
+            &params,
+            &mut state,
+            1,
+            TempoContext {
+                bpm: 120.0,
+                position_beats: Some(5.0),
+            },
+        );
+        assert_eq!(state.step_index, 1);
     }
 }
 
@@ -3748,7 +4371,49 @@ mod waveform_mapping_tests {
         assert_eq!(helm_waveform(7.0), Waveform::Step8);
         assert_eq!(helm_waveform(8.0), Waveform::Pyramid3);
         assert_eq!(helm_waveform(10.0), Waveform::Pyramid9);
+        assert_eq!(helm_waveform(12.0), Waveform::Pulse);
         assert_eq!(poly_lfo_shape(11.0), LfoShape::SampleAndHold);
         assert_eq!(poly_lfo_shape(12.0), LfoShape::SampleAndGlide);
+    }
+
+    #[test]
+    fn pulse_wave_is_distinct_from_square() {
+        let mut square = Oscillator::from_host(Waveform::Square, 220.0, 48_000.0);
+        square.set_phase(0.375);
+        let mut osc = square.clone();
+        apply_osc_wave(&mut osc, 48_000.0, 12.0);
+        assert_eq!(osc.waveform(), Waveform::Pulse);
+        assert_eq!(osc.pulse_width(), 0.25);
+        assert!(square.sample_offset(0.0) > 0.9);
+        assert!(osc.sample_offset(0.0) < -0.9);
+    }
+}
+
+#[cfg(test)]
+mod mono_floor_tests {
+    use super::*;
+
+    #[test]
+    fn low_side_is_collapsed_while_high_side_survives() {
+        let mut floor = MonoFloor::new(48_000.0);
+        let mut low_energy = 0.0;
+        let mut high_energy = 0.0;
+        for n in 0..48_000 {
+            let t = n as f32 / 48_000.0;
+            let side = (std::f32::consts::TAU * 60.0 * t).sin()
+                + (std::f32::consts::TAU * 2_000.0 * t).sin();
+            let (l, r) = floor.process(side, -side, 120.0);
+            if n >= 24_000 {
+                low_energy += (l - r) * (std::f32::consts::TAU * 60.0 * t).sin();
+                high_energy += (l - r) * (std::f32::consts::TAU * 2_000.0 * t).sin();
+            }
+        }
+        assert!(high_energy > low_energy * 2.0);
+    }
+
+    #[test]
+    fn zero_floor_is_exact_bypass() {
+        let mut floor = MonoFloor::new(48_000.0);
+        assert_eq!(floor.process(0.25, -0.5, 0.0), (0.25, -0.5));
     }
 }

@@ -1,4 +1,4 @@
-//! Helmira CLAP instrument. Osc1/2 with Helm-style unison, sub, white noise,
+//! Helmira CLAP instrument. Osc1/2 with Helm-style unison, sub, colored noise,
 //! oscillator feedback, envelopes, per-voice poly LFO, and two global mono
 //! LFOs. Ten modulation sources feed sixteen host-automatable routes; empty
 //! route amounts preserve the dry mix. Per-voice SVF filter, stutter, formant,
@@ -25,6 +25,22 @@ pub struct HelmiraParams {
         flags = "automatable | modulatable | modulatable_per_note"
     )]
     pub master: FloatParam,
+
+    #[skip]
+    pub(crate) output_tap: AudioTap,
+    #[skip]
+    pub(crate) output_peak_l: std::sync::atomic::AtomicU32,
+    #[skip]
+    pub(crate) output_peak_r: std::sync::atomic::AtomicU32,
+
+    #[param(
+        id = 189,
+        name = "Mono Floor",
+        range = "linear(0, 300)",
+        default = 0.0,
+        unit = "Hz"
+    )]
+    pub mono_floor: FloatParam,
 
     #[param(
         id = 2,
@@ -87,7 +103,7 @@ pub struct HelmiraParams {
     #[param(
         id = 9,
         name = "Osc 1 Waveform",
-        range = "linear(0, 11)",
+        range = "linear(0, 12)",
         default = 4.0
     )]
     pub osc_1_waveform: FloatParam,
@@ -122,7 +138,7 @@ pub struct HelmiraParams {
     #[param(
         id = 13,
         name = "Osc 2 Waveform",
-        range = "linear(0, 11)",
+        range = "linear(0, 12)",
         default = 4.0
     )]
     pub osc_2_waveform: FloatParam,
@@ -612,6 +628,29 @@ pub struct HelmiraParams {
     )]
     pub smooth_random_smoothing: FloatParam,
 
+    #[param(
+        id = 193,
+        name = "Smooth Random Rate",
+        range = "linear(0.01, 20)",
+        default = 1.0,
+        unit = "Hz"
+    )]
+    pub smooth_random_rate: FloatParam,
+    #[param(
+        id = 194,
+        name = "Smooth Random Sync",
+        range = "linear(0, 3)",
+        default = 0.0
+    )]
+    pub smooth_random_sync: FloatParam,
+    #[param(
+        id = 195,
+        name = "Smooth Random Tempo",
+        range = "linear(0, 12)",
+        default = 7.0
+    )]
+    pub smooth_random_tempo: FloatParam,
+
     #[param(id = 104, name = "Num Steps", range = "linear(1, 32)", default = 8.0)]
     pub step_seq_num_steps: FloatParam,
     #[param(
@@ -640,6 +679,15 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub step_seq_smooth: FloatParam,
+    // 0 Forward / 1 Backward / 2 Pendulum bounce. Random play-order left out —
+    // Smooth Random already covers noise motion; seq value-jitter is a later slice.
+    #[param(
+        id = 191,
+        name = "Step Play Mode",
+        range = "linear(0, 2)",
+        default = 0.0
+    )]
+    pub step_seq_play_mode: FloatParam,
     #[param(id = 110, name = "Step 1", range = "linear(-1, 1)", default = 0.0)]
     pub step_seq_00: FloatParam,
     #[param(id = 111, name = "Step 2", range = "linear(-1, 1)", default = 0.0)]
@@ -843,6 +891,17 @@ pub struct HelmiraParams {
     pub delay_sync: FloatParam,
     #[param(id = 170, name = "Delay Tempo", range = "linear(0, 11)", default = 9.0)]
     pub delay_tempo: FloatParam,
+    #[param(
+        id = 196,
+        name = "Delay Spread",
+        range = "linear(-1, 1)",
+        default = 0.0
+    )]
+    pub delay_spread: FloatParam,
+    #[param(id = 197, name = "Delay Damp", range = "linear(0, 1)", default = 0.0)]
+    pub delay_damp: FloatParam,
+    #[param(id = 198, name = "Delay Style", range = "linear(0, 1)", default = 0.0)]
+    pub delay_style: FloatParam,
     #[param(id = 171, name = "Reverb On", range = "linear(0, 1)", default = 0.0)]
     pub reverb_on: FloatParam,
     #[param(
@@ -856,11 +915,21 @@ pub struct HelmiraParams {
     pub reverb_dry_wet: FloatParam,
     #[param(
         id = 174,
-        name = "Reverb Feedback",
+        name = "Reverb Time",
         range = "linear(0.8, 1)",
         default = 0.9
     )]
     pub reverb_feedback: FloatParam,
+    #[param(
+        id = 199,
+        name = "Reverb Pre-Delay",
+        range = "linear(0, 100)",
+        default = 0.0,
+        unit = "ms"
+    )]
+    pub reverb_pre_delay: FloatParam,
+    #[param(id = 200, name = "Reverb Size", range = "linear(0, 1)", default = 0.5)]
+    pub reverb_size: FloatParam,
 
     #[param(
         id = 175,
@@ -902,6 +971,8 @@ pub struct HelmiraParams {
     pub arp_octaves: FloatParam,
     #[param(id = 184, name = "Arp Pattern", range = "linear(0, 4)", default = 0.0)]
     pub arp_pattern: FloatParam,
+    #[param(id = 192, name = "Arp Latch", range = "linear(0, 1)", default = 0.0)]
+    pub arp_latch: FloatParam,
 
     // Helm sub oscillator phase asymmetry (FixedPointOscillator kShuffle).
     // Product maps 0..1 → pulse-width asymmetry on Square/Pulse until a full
@@ -913,9 +984,18 @@ pub struct HelmiraParams {
         id = 186,
         name = "Filter Soft Clip",
         range = "linear(0, 1)",
-        default = 1.0
+        default = 0.0
     )]
     pub filter_tanh: FloatParam,
+
+    #[param(
+        id = 190,
+        name = "Noise Color",
+        range = "linear(0, 2)",
+        default = 0,
+        flags = "automatable"
+    )]
+    pub noise_color: IntParam,
 
     #[param(
         id = 187,
@@ -1059,6 +1139,22 @@ mod tests {
         assert_eq!(params.get_plain(143), Some(90.0));
         assert_eq!(params.get_plain(2), Some(0.01));
         assert_eq!(params.get_plain(5), Some(0.2));
+    }
+
+    #[test]
+    fn output_scope_and_stereo_peaks_receive_rendered_audio() {
+        use std::sync::atomic::Ordering;
+
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 69, 1.0));
+        let (left, right, _) = render_block(&mut state, &params, notes, 512, 48_000.0);
+        assert!(left.iter().chain(&right).any(|sample| sample.abs() > 0.001));
+        assert!(!params.output_tap.drain().is_empty());
+        assert!(f32::from_bits(params.output_peak_l.load(Ordering::Relaxed)) > 0.001);
+        assert!(f32::from_bits(params.output_peak_r.load(Ordering::Relaxed)) > 0.001);
     }
 
     #[test]
@@ -1207,11 +1303,11 @@ mod tests {
             (6, "Osc 1 Volume", 0.0, 1.0),
             (7, "Osc 1 Transpose", -48.0, 48.0),
             (8, "Osc 1 Tune", -1.0, 1.0),
-            (9, "Osc 1 Waveform", 0.0, 11.0),
+            (9, "Osc 1 Waveform", 0.0, 12.0),
             (10, "Osc 2 Volume", 0.0, 1.0),
             (11, "Osc 2 Transpose", -48.0, 48.0),
             (12, "Osc 2 Tune", -1.0, 1.0),
-            (13, "Osc 2 Waveform", 0.0, 11.0),
+            (13, "Osc 2 Waveform", 0.0, 12.0),
         ] {
             assert_eq!(info(id).name, name);
             assert_eq!(info(id).range.min(), min);
@@ -1242,6 +1338,55 @@ mod tests {
             assert_eq!(info(id).name, name);
             assert_eq!(info(id).range.min(), min);
             assert_eq!(info(id).range.max(), max);
+        }
+    }
+
+    #[test]
+    fn noise_color_is_a_discrete_automatable_parameter_defaulting_to_white() {
+        let params = HelmiraParams::default();
+        assert_eq!(params.get_plain(190), Some(0.0));
+        let info = *params
+            .param_infos()
+            .iter()
+            .find(|info| info.id == 190)
+            .expect("Noise Color parameter");
+        assert_eq!(info.name, "Noise Color");
+        assert_eq!(info.range.min(), 0.0);
+        assert_eq!(info.range.max(), 2.0);
+        assert_eq!(info.kind, ParamValueKind::Int);
+        assert!(info.flags.contains(ParamFlags::AUTOMATABLE));
+    }
+
+    #[test]
+    fn filter_soft_clip_defaults_to_off() {
+        assert_eq!(HelmiraParams::default().get_plain(186), Some(0.0));
+    }
+
+    #[test]
+    fn pink_and_brown_noise_render_differently_from_white() {
+        let render = |color: f64| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(6, 0.0);
+            params.set_plain(10, 0.0);
+            params.set_plain(14, 0.0);
+            params.set_plain(17, 1.0);
+            params.set_plain(190, color);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 60, 1.0));
+            render_block(&mut state, &params, notes, 512, 48_000.0).0
+        };
+        let white = render(0.0);
+        for color in [1.0, 2.0] {
+            let colored = render(color);
+            assert!(colored.iter().all(|sample| sample.is_finite()));
+            assert!(
+                white
+                    .iter()
+                    .zip(&colored)
+                    .any(|(white, colored)| (white - colored).abs() > 1e-6)
+            );
         }
     }
 
@@ -1449,11 +1594,17 @@ mod tests {
         let params = HelmiraParams::default();
         assert_eq!(params.get_plain(102), Some(1.0));
         assert_eq!(params.get_plain(103), Some(0.9));
+        assert_eq!(params.get_plain(193), Some(1.0));
+        assert_eq!(params.get_plain(194), Some(0.0));
+        assert_eq!(params.get_plain(195), Some(7.0));
         let infos = params.param_infos();
         let info = |id: u32| *infos.iter().find(|info| info.id == id).unwrap();
         for (id, name, min, max) in [
             (102, "Smooth Random Amp", -1.0, 1.0),
             (103, "Smooth Random Smooth", 0.0, 0.999),
+            (193, "Smooth Random Rate", 0.01, 20.0),
+            (194, "Smooth Random Sync", 0.0, 3.0),
+            (195, "Smooth Random Tempo", 0.0, 12.0),
         ] {
             assert_eq!(info(id).name, name);
             assert_eq!(info(id).range.min(), min);
@@ -1483,6 +1634,7 @@ mod tests {
             (107, 7.0),
             (108, 2.0),
             (109, 0.0),
+            (191, 0.0),
         ] {
             assert_eq!(params.get_plain(id), Some(default));
         }
@@ -1499,6 +1651,7 @@ mod tests {
             (107, "Step Tempo", 0.0, 11.0),
             (108, "Step Retrigger", 0.0, 2.0),
             (109, "Step Smooth", 0.0, 0.5),
+            (191, "Step Play Mode", 0.0, 2.0),
         ] {
             assert_eq!(info(id).name, name);
             assert_eq!(info(id).range.min(), min);
@@ -1564,7 +1717,7 @@ mod tests {
             (171, "Reverb On", 0.0, 1.0, 0.0),
             (172, "Reverb Damping", 0.0, 1.0, 0.5),
             (173, "Reverb Mix", 0.0, 1.0, 0.5),
-            (174, "Reverb Feedback", 0.8, 1.0, 0.9),
+            (174, "Reverb Time", 0.8, 1.0, 0.9),
         ];
         let infos = params.param_infos();
         for (id, name, min, max, default) in expected {
@@ -1585,6 +1738,30 @@ mod tests {
     }
 
     #[test]
+    fn fx_pimp_params_match_defaults() {
+        let params = HelmiraParams::default();
+        let expected = [
+            (196, "Delay Spread", -1.0, 1.0, 0.0),
+            (197, "Delay Damp", 0.0, 1.0, 0.0),
+            (198, "Delay Style", 0.0, 1.0, 0.0),
+            (199, "Reverb Pre-Delay", 0.0, 100.0, 0.0),
+            (200, "Reverb Size", 0.0, 1.0, 0.5),
+        ];
+        let infos = params.param_infos();
+        for (id, name, min, max, default) in expected {
+            assert_eq!(params.get_plain(id), Some(default), "default for {id}");
+            let info = infos.iter().find(|info| info.id == id).unwrap();
+            assert_eq!(info.name, name, "name for {id}");
+            assert_eq!(info.range.min(), min, "min for {id}");
+            assert_eq!(info.range.max(), max, "max for {id}");
+        }
+        assert_eq!(
+            infos.iter().find(|info| info.id == 199).unwrap().unit,
+            ParamUnit::Milliseconds
+        );
+    }
+
+    #[test]
     fn m45_dsp_leftover_params_match_defaults() {
         let params = HelmiraParams::default();
         let expected = [
@@ -1598,6 +1775,7 @@ mod tests {
             (182, "Arp Gate", 0.0, 1.0, 0.5),
             (183, "Arp Octaves", 1.0, 4.0, 1.0),
             (184, "Arp Pattern", 0.0, 4.0, 0.0),
+            (192, "Arp Latch", 0.0, 1.0, 0.0),
             (185, "Sub Shuffle", 0.0, 1.0, 0.0),
         ];
         let infos = params.param_infos();
@@ -1868,6 +2046,7 @@ mod tests {
         on.set_plain(142, 1.0);
         on.set_plain(143, 64.0);
         on.set_plain(147, 12.0);
+        on.set_plain(186, 1.0);
         assert_eq!(on.get_plain(186), Some(1.0));
         let off = HelmiraParams::default();
         off.set_plain(142, 1.0);
@@ -2005,6 +2184,17 @@ mod tests {
     fn distortion_max_drive_stays_finite() {
         let output = render_distortion_case(1.0, 3.0, 30.0, 1.0);
         assert!(output.iter().all(|sample| sample.is_finite()));
+    }
+
+    #[test]
+    fn distortion_type3_sinfold_differs_from_type2_wavefold() {
+        let fold = render_distortion_case(1.0, 2.0, 12.0, 1.0);
+        let sinf = render_distortion_case(1.0, 3.0, 12.0, 1.0);
+        assert!(
+            fold.iter().zip(&sinf).any(|(a, b)| (a - b).abs() > 1e-4),
+            "type 3 SinFold must not alias type 2 WaveFold"
+        );
+        assert!(sinf.iter().all(|s| s.is_finite()));
     }
 
     fn render_delay_case(on: f64, feedback: f64, mix: f64) -> Vec<f32> {
