@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-10** (UI layout B′ on `feat/ui-layout-bprime`)
+Last update: **2026-11-13** (Arp Latch 192 + Smooth Random rate/sync/tempo 193–195)
 
 ## Mission (short)
 
@@ -51,11 +51,14 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | **M5b.1** | **Live reverb damping/feedback; AURA DcBlocker with product exact-zero snap** | local merge |
 | **M5c.1** | **Editor knobs for mod env, poly/mono LFOs, smooth random, and 16 matrix routes** | local merge |
 | **UI B′** | **Layout reorganize: LX header/footer, OSC\|Filter+LFO\|FX tabs, Arp+Step pack, MOD tabs (ENV/Matrix/KB Mods), ENV ADSR mini-displays, widget fit (toggles/cycles + ui_* aliases for host sync), logo UI zoom 75/100/125. Wave/tempo stay knobs (cardinality).** | branch `feat/ui-layout-bprime` |
+| **Step Play Mode** | **ID 191: Forward/Backward/Pendulum bounce; Rule 2 `index_from_step_count` + monotonic `step_count`. No Random index (Smooth Random covers motion).** | local |
+| **Arp Latch + Smooth Random clock** | **ID 192 Arp Latch (held persists past note-off; 1→0 clears+releases); IDs 193–195 Smooth Random Rate/Sync/Tempo(+Freeze) — product-local clocked mono DSP replaces AURA `SmoothRandom` (target draw at hz + glide).** | local |
+| **FX pimp v1** | **Dist type 3 = real SinFold (product-local; type 2 stays WaveFold); Reverb 174 renamed Time; IDs 196–198 Delay Spread/Damp/Ping-pong; IDs 199–200 Reverb Pre-Delay (product-local 100ms line) + Size (AURA `Reverb::set_size` RT-safe, combs preallocated 2×). R3 chorus deferred.** | local |
 
-**Milestones 2–4 + M4.5 + M5a + M5b + M5b.1 + M5c.1 complete on `main`.** UI B′ on feature branch (no new params).
+**Milestones 2–4 + M4.5 + M5a + M5b + M5b.1 + M5c.1 complete on `main`.** UI B′ + Step Play Mode on local tree.
 
-**CLAP IDs at feature branch base:** **1–186**, next free = **187**. Waveforms branch adds IDs 187/188 for Supersaw Mix; merge with current UI work before treating IDs as shipped.
-ID 1 = master (header VOLUME). ID **185** = `sub_shuffle` (Square/Pulse duty map; other waves ignore until phase-dist path). ID **186** = `filter_tanh` / CLAP **Filter Soft Clip** (pre-filter drive tanh on/off — Helm character, not Oberheim SEM). `fil_env_depth` drives filter cutoff. `velocity_track` lives in footer only.
+**CLAP IDs:** **1–200** claimed (gaps none intentional beyond assigned). Next free = **201**.
+ID 1 = master (header VOLUME). ID **185** = `sub_shuffle`. ID **186** = `filter_tanh` / Filter Soft Clip. IDs **187/188** = OSC 1/2 Supersaw Mix. ID **189** = Mono Floor. ID **190** = Noise Color. ID **191** = Step Play Mode (0 Fwd / 1 Back / 2 Pendulum). ID **192** = Arp Latch. IDs **193/194/195** = Smooth Random Rate/Sync/Tempo (tempo 0 = Freeze). IDs **196/197/198** = Delay Spread/Damp/Style. IDs **199/200** = Reverb Pre-Delay/Size. `fil_env_depth` drives filter cutoff. `velocity_track` lives in footer only.
 
 ### Src / dst after M4.5
 
@@ -95,15 +98,21 @@ osc1/2/sub/noise vol, 7 cross (×0.5), 8 feedback, 9–10 osc transpose (×48),
 - Editor exposes mod envelope, poly/mono LFOs, smooth random, and 16 modulation routes.
 - All 71 controls use two-way Slint binds, CLAP automation callbacks, and plain-value sync; IDs 1–184 stay unchanged, next free remains 185.
 
+## Step Play Mode (local)
+
+- ID **191** `Step Play Mode` 0..2 default 0. UI: `LxCycleBtn` →/←/↔ beside STEPS, centered with FREQUENCY column.
+- DSP: free-run + playhead share monotonic `step_count`; display index via Rule 2 `index_from_step_count`.
+- Pendulum = bounce (ends once). **No** Random index mode (explicit non-goal; Smooth Random is the noise modulator).
+- Smooth Random rate/sync/tempo DSP + CLAP landed (IDs 193–195); next free **196**.
+
 ## Next
 
 | Slice | What | IDs | Notes |
 | ---: | --- | ---: | --- |
-| **Next** | Portamento and Helm import | | |
-| later | CLAP polish | | |
+| **Next** | Portamento / CLAP polish | | |
 
 **Path (live):** per-osc spread → voice filter→stutter→formant→velocity/amp; bus dist→delay→DC→reverb→out. Mono arp feeds voice notes.
-Waveform branch: ID 187/188 = OSC 1/2 Supersaw Mix. IDs 185/186 remain Sub Shuffle / Filter Soft Clip.
+IDs 185–191: Sub Shuffle / Filter Soft Clip / Supersaw Mix ×2 / Mono Floor / Noise Color / Step Play Mode.
 
 **FX routing lock:** fixed Helm order only. Distortion stays **post voice-sum bus** (before delay). No Dist pre/post-filter switch — filter character is SC+Drive on the voice path; Dist is separate bus FX.
 
