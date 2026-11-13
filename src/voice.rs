@@ -1836,6 +1836,15 @@ fn supersaw_pan_index(side_voice: usize) -> usize {
     }
 }
 
+fn unison_pan_table(voices: usize, spread: f32) -> [(f32, f32); MAX_UNISON] {
+    let mut table = [(0.0, 0.0); MAX_UNISON];
+    for (index, gains) in table.iter_mut().enumerate().take(voices.min(MAX_UNISON)) {
+        let pan = unison_voice_pan_gains(index, voices, spread, PanLaw::EqualPower);
+        *gains = (pan.left, pan.right);
+    }
+    table
+}
+
 fn supersaw_start_phase(note_random: f32, voice: usize) -> f32 {
     const PHASE_OFFSETS: [f32; 7] = [0.0, 0.17, 0.41, 0.68, 0.89, 0.29, 0.57];
     let note_phase = if note_random.is_finite() {
@@ -2083,6 +2092,8 @@ struct VoiceRenderConfig {
     raw_noise: f32,
     unison_voices1: usize,
     unison_voices2: usize,
+    pan1: [(f32, f32); MAX_UNISON],
+    pan2: [(f32, f32); MAX_UNISON],
     base_hz1: f32,
     base_hz2: f32,
     base_hz_sub: f32,
@@ -2413,6 +2424,8 @@ impl DspState {
                 raw_noise,
                 unison_voices1,
                 unison_voices2,
+                pan1: unison_pan_table(unison_voices1, controls.spread1),
+                pan2: unison_pan_table(unison_voices2, controls.spread2),
                 base_hz1,
                 base_hz2,
                 base_hz_sub: voice.sub.frequency(),
@@ -2595,29 +2608,17 @@ impl DspState {
                     };
                     (s1, s2)
                 };
-                let spread1 = controls.spread1;
-                let spread2 = controls.spread2;
                 // Equal-power center is 1/sqrt(2). Scale so spread 0 dual-mono L=R=sample
                 // matches the pre-spread mono path (full level on both channels).
                 let mono_center = std::f32::consts::SQRT_2;
                 let center_index1 = if config.supersaw1 { 3 } else { 0 };
                 let center_index2 = if config.supersaw2 { 3 } else { 0 };
-                let gains1 = unison_voice_pan_gains(
-                    center_index1,
-                    config.unison_voices1,
-                    spread1,
-                    PanLaw::EqualPower,
-                );
-                let gains2 = unison_voice_pan_gains(
-                    center_index2,
-                    config.unison_voices2,
-                    spread2,
-                    PanLaw::EqualPower,
-                );
-                let mut l1 = s1 * gains1.left * mono_center;
-                let mut r1 = s1 * gains1.right * mono_center;
-                let mut l2 = s2 * gains2.left * mono_center;
-                let mut r2 = s2 * gains2.right * mono_center;
+                let (gain1_l, gain1_r) = config.pan1[center_index1];
+                let (gain2_l, gain2_r) = config.pan2[center_index2];
+                let mut l1 = s1 * gain1_l * mono_center;
+                let mut r1 = s1 * gain1_r * mono_center;
+                let mut l2 = s2 * gain2_l * mono_center;
+                let mut r2 = s2 * gain2_r * mono_center;
                 let (center1, center_l1, center_r1) = (s1, l1, r1);
                 let (center2, center_l2, center_r2) = (s2, l2, r2);
                 for (index, (osc, &audible)) in voice
@@ -2642,14 +2643,9 @@ impl DspState {
                         } else {
                             index + 1
                         };
-                        let gains = unison_voice_pan_gains(
-                            pan_index,
-                            config.unison_voices1,
-                            spread1,
-                            PanLaw::EqualPower,
-                        );
-                        l1 += sample * gains.left * mono_center;
-                        r1 += sample * gains.right * mono_center;
+                        let (gain_l, gain_r) = config.pan1[pan_index];
+                        l1 += sample * gain_l * mono_center;
+                        r1 += sample * gain_r * mono_center;
                     }
                 }
                 for (index, (osc, &audible)) in voice
@@ -2674,14 +2670,9 @@ impl DspState {
                         } else {
                             index + 1
                         };
-                        let gains = unison_voice_pan_gains(
-                            pan_index,
-                            config.unison_voices2,
-                            spread2,
-                            PanLaw::EqualPower,
-                        );
-                        l2 += sample * gains.left * mono_center;
-                        r2 += sample * gains.right * mono_center;
+                        let (gain_l, gain_r) = config.pan2[pan_index];
+                        l2 += sample * gain_l * mono_center;
+                        r2 += sample * gain_r * mono_center;
                     }
                 }
                 if config.supersaw1 {
@@ -4759,5 +4750,23 @@ mod filter_cache_tests {
         assert!(!cache.update(0.25, 0.75));
         assert!(!cache.update(0.250_000_5, 0.75));
         assert!(cache.update(0.250_001_1, 0.75));
+    }
+}
+
+#[cfg(test)]
+mod pan_table_tests {
+    use super::*;
+
+    #[test]
+    fn pan_table_matches_aura_gains_for_active_lanes() {
+        let voices = 5;
+        let spread = 0.75;
+        let table = unison_pan_table(voices, spread);
+        for (index, gains) in table.iter().take(voices).enumerate() {
+            let expected = unison_voice_pan_gains(index, voices, spread, PanLaw::EqualPower);
+            assert_eq!(gains.0.to_bits(), expected.left.to_bits());
+            assert_eq!(gains.1.to_bits(), expected.right.to_bits());
+        }
+        assert_eq!(table[voices], (0.0, 0.0));
     }
 }
