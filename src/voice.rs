@@ -575,7 +575,12 @@ fn routes_fingerprint(params: &HelmiraParams) -> u64 {
     for id in 54..=101 {
         hash ^= u64::from(id);
         hash = hash.wrapping_mul(0x0000_0100_0000_01B3);
-        for byte in params.get_plain(id).unwrap_or_default().to_bits().to_le_bytes() {
+        for byte in params
+            .get_plain(id)
+            .unwrap_or_default()
+            .to_bits()
+            .to_le_bytes()
+        {
             hash ^= u64::from(byte);
             hash = hash.wrapping_mul(0x0000_0100_0000_01B3);
         }
@@ -1351,7 +1356,13 @@ impl BlockControls {
     }
 }
 
-fn apply_lfo(lfo: &mut Lfo, cache: &mut LfoCache, settings: LfoSettings, bpm: f32, sample_rate: f32) {
+fn apply_lfo(
+    lfo: &mut Lfo,
+    cache: &mut LfoCache,
+    settings: LfoSettings,
+    bpm: f32,
+    sample_rate: f32,
+) {
     let shape = poly_lfo_shape(settings.waveform);
     let hz = bounded_lfo_hz(settings, bpm, sample_rate);
     if cache.shape != Some(shape) {
@@ -2568,8 +2579,8 @@ impl DspState {
                     clock.bpm,
                     sr,
                 );
-                let poly_lfo = voice.poly_lfo.next_value()
-                    * finite_lfo_amp(controls.poly_lfo_amplitude);
+                let poly_lfo =
+                    voice.poly_lfo.next_value() * finite_lfo_amp(controls.poly_lfo_amplitude);
                 let mut src = [0.0_f32; 10];
                 let mut dst = [0.0_f32; 13];
                 src[usize::from(SRC_AMP_ENV)] = voice.env.next_value();
@@ -2753,10 +2764,9 @@ impl DspState {
                 } else {
                     0.0
                 };
-                let noise = next_noise_sample(
-                    &mut voice.noise,
-                    noise_color_index(controls.noise_color),
-                ) * gain_noise;
+                let noise =
+                    next_noise_sample(&mut voice.noise, noise_color_index(controls.noise_color))
+                        * gain_noise;
                 let mix = s1 * gain1 + s2 * gain2 + sub + noise;
                 let mut left = l1 * gain1 + l2 * gain2 + sub + noise;
                 let mut right = r1 * gain1 + r2 * gain2 + sub + noise;
@@ -2789,8 +2799,7 @@ impl DspState {
                     );
                     let q = resonance_to_q(controls.resonance + finite_mod(voice.pn_res_mod));
                     let drive_db = if controls.filter_drive.is_finite() {
-                        (controls.filter_drive + finite_mod(voice.pn_drive_mod))
-                            .clamp(-60.0, 24.0)
+                        (controls.filter_drive + finite_mod(voice.pn_drive_mod)).clamp(-60.0, 24.0)
                     } else {
                         0.0
                     };
@@ -2818,11 +2827,7 @@ impl DspState {
                                 let _ = voice.filter.set_params(cutoff, q);
                             }
                             let output = voice.filter.process_sample(pre_filter_input);
-                            mix = mix_svf_helm(
-                                &output,
-                                pre_filter_input,
-                                controls.filter_blend,
-                            );
+                            mix = mix_svf_helm(&output, pre_filter_input, controls.filter_blend);
                         }
                         1 => {
                             let q = cascade_q(q);
@@ -2978,13 +2983,8 @@ impl DspState {
                         .process(buffer.output(0)[i], buffer.output(1)[i], frequency);
                 buffer.output(0)[i] = left;
                 buffer.output(1)[i] = right;
-                let (sample_peak_l, sample_peak_r) = track_output_sample(
-                    params,
-                    self.scope_phase,
-                    left,
-                    right,
-                    true,
-                );
+                let (sample_peak_l, sample_peak_r) =
+                    track_output_sample(params, self.scope_phase, left, right, true);
                 peak_l = peak_l.max(sample_peak_l);
                 peak_r = peak_r.max(sample_peak_r);
                 self.scope_phase = self.scope_phase.wrapping_add(1);
@@ -4878,7 +4878,10 @@ mod noise_tests {
             noise_base_seed(0) ^ 0x9E37_79B9,
         );
         let _ = expected_next.next_sample();
-        assert_eq!(actual_next.next_sample().to_bits(), expected_next.next_sample().to_bits());
+        assert_eq!(
+            actual_next.next_sample().to_bits(),
+            expected_next.next_sample().to_bits()
+        );
     }
 }
 
@@ -4896,7 +4899,10 @@ mod block_controls_tests {
         assert_eq!(controls.cutoff, params.cutoff.value());
         assert_eq!(controls.filter_on, params.filter_on.value() >= 0.5);
         assert_eq!(controls.formant_x, params.formant_x.value());
-        assert_eq!(controls.poly_lfo_amplitude, params.poly_lfo_amplitude.value());
+        assert_eq!(
+            controls.poly_lfo_amplitude,
+            params.poly_lfo_amplitude.value()
+        );
     }
 
     #[test]
@@ -4989,10 +4995,12 @@ mod filter_cache_tests {
         let static_audio = render_filter(&static_params, 4_800);
         let moving = render_filter(&moving_params, 4_800);
         assert!(moving.iter().all(|sample| sample.is_finite()));
-        assert!(static_audio
-            .iter()
-            .zip(moving)
-            .any(|(a, b)| (a - b).abs() > 1e-6));
+        assert!(
+            static_audio
+                .iter()
+                .zip(moving)
+                .any(|(a, b)| (a - b).abs() > 1e-6)
+        );
     }
 }
 
