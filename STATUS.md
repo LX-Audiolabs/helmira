@@ -38,10 +38,10 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | **3f** | **mono step-seq mod source; IDs 104–141; `SRC_STEP_SEQ=8`** | **#14** → `main` @ `996c863` |
 | **4a** | **Per-voice SVF: IDs 142–146; cutoff route dest 2 live (×64)** | local merge @ `f2ea43f` |
 | **4b** | **Filter drive, 12/24 dB cascade, and shelf: IDs 147–149** | local merge M4 |
-| **4c** | **Per-voice stutter: IDs 150–157; 96k sample product buffer** | local merge M4 |
+| **4c** | **Per-voice stutter: IDs 150–157; 48k sample capture cap** | local merge M4 |
 | **4d** | **Per-voice formant morph: IDs 158–160; A/E/O/I bilinear bank** | local merge M4 |
 | **4e** | **Bus distortion: IDs 161–164; type 3 maps to WaveFold** | local merge M4 |
-| **4f** | **Stereo bus delay: IDs 165–170; 300k samples per channel** | local merge M4 |
+| **4f** | **Stereo bus delay: IDs 165–170; 291k samples per channel** | local merge M4 |
 | **4g** | **Always-on DC blocker + bus reverb: IDs 171–174** | local merge M4 |
 | **M4.5a** | **Per-oscillator unison stereo spread: IDs 175–176** | local merge M4.5 |
 | **M4.5b** | **Velocity source 9 + bipolar velocity tracking: ID 177** | local merge M4.5 |

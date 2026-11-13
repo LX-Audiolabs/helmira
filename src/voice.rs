@@ -28,8 +28,8 @@ const FEEDBACK_DELAY_LEN: usize = 8192;
 const MAX_FEEDBACK_SAMPLES: f32 = 8000.0;
 const STUTTER_MAX_SAMPLES: usize = 48_000;
 const STUTTER_MAX_SAMPLES_F: f32 = 48_000.0;
-const MAX_DELAY_SAMPLES: usize = 192_000;
-const MAX_DELAY_SAMPLES_F: f32 = 191_999.0;
+const MAX_DELAY_SAMPLES: usize = 291_000;
+const MAX_DELAY_SAMPLES_F: f32 = 290_999.0;
 // 100 ms pre-delay headroom at 192 kHz.
 const MAX_PRE_DELAY_SAMPLES: usize = 19_200;
 const MAX_PRE_DELAY_SAMPLES_F: f32 = 19_199.0;
@@ -575,8 +575,10 @@ fn routes_fingerprint(params: &HelmiraParams) -> u64 {
     for id in 54..=101 {
         hash ^= u64::from(id);
         hash = hash.wrapping_mul(0x0000_0100_0000_01B3);
-        hash ^= params.get_plain(id).unwrap_or_default().to_bits();
-        hash = hash.wrapping_mul(0x0000_0100_0000_01B3);
+        for byte in params.get_plain(id).unwrap_or_default().to_bits().to_le_bytes() {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(0x0000_0100_0000_01B3);
+        }
     }
     hash
 }
@@ -2968,15 +2970,29 @@ impl DspState {
         // Mono floor needs stereo sides. Bus is always stereo; guard anyway.
         if buffer.num_outputs() >= 2 {
             let frequency = params.mono_floor.value();
+            let mut peak_l = 0.0f32;
+            let mut peak_r = 0.0f32;
             for i in from..to {
                 let (left, right) =
                     self.mono_floor
                         .process(buffer.output(0)[i], buffer.output(1)[i], frequency);
                 buffer.output(0)[i] = left;
                 buffer.output(1)[i] = right;
+                let (sample_peak_l, sample_peak_r) = track_output_sample(
+                    params,
+                    self.scope_phase,
+                    left,
+                    right,
+                    true,
+                );
+                peak_l = peak_l.max(sample_peak_l);
+                peak_r = peak_r.max(sample_peak_r);
+                self.scope_phase = self.scope_phase.wrapping_add(1);
             }
+            publish_output_peaks(params, peak_l, peak_r);
+        } else {
+            self.publish_output_metrics(params, buffer, from, to);
         }
-        self.publish_output_metrics(params, buffer, from, to);
     }
 
     fn publish_output_metrics(
@@ -2992,21 +3008,37 @@ impl DspState {
         for i in from..to {
             let left = buffer.output(0)[i];
             let right = if stereo { buffer.output(1)[i] } else { left };
-            peak_l = peak_l.max(left.abs());
-            peak_r = peak_r.max(right.abs());
-            if self.scope_phase & 15 == 0 {
-                let mid = if stereo { (left + right) * 0.5 } else { left };
-                params.output_tap.push(&[mid]);
-            }
+            let (sample_peak_l, sample_peak_r) =
+                track_output_sample(params, self.scope_phase, left, right, stereo);
+            peak_l = peak_l.max(sample_peak_l);
+            peak_r = peak_r.max(sample_peak_r);
             self.scope_phase = self.scope_phase.wrapping_add(1);
         }
-        params
-            .output_peak_l
-            .fetch_max(peak_l.to_bits(), Ordering::Relaxed);
-        params
-            .output_peak_r
-            .fetch_max(peak_r.to_bits(), Ordering::Relaxed);
+        publish_output_peaks(params, peak_l, peak_r);
     }
+}
+
+fn track_output_sample(
+    params: &HelmiraParams,
+    scope_phase: usize,
+    left: f32,
+    right: f32,
+    stereo: bool,
+) -> (f32, f32) {
+    if scope_phase & 15 == 0 {
+        let mid = if stereo { (left + right) * 0.5 } else { left };
+        params.output_tap.push(&[mid]);
+    }
+    (left.abs(), right.abs())
+}
+
+fn publish_output_peaks(params: &HelmiraParams, peak_l: f32, peak_r: f32) {
+    params
+        .output_peak_l
+        .fetch_max(peak_l.to_bits(), Ordering::Relaxed);
+    params
+        .output_peak_r
+        .fetch_max(peak_r.to_bits(), Ordering::Relaxed);
 }
 
 fn arp_hz(params: &HelmiraParams, bpm: f32) -> f32 {
@@ -3731,6 +3763,48 @@ mod fx_pimp_delay_tests {
             peak_l < peak_r,
             "spread>0 should shorten L vs R: L={peak_l} R={peak_r}"
         );
+    }
+
+    #[test]
+    fn maximum_tempo_and_spread_delay_keeps_long_right_echo() {
+        let params = HelmiraParams::default();
+        params.set_plain(165, 1.0);
+        params.set_plain(166, 0.0);
+        params.set_plain(167, 1.0);
+        params.set_plain(169, 1.0);
+        params.set_plain(170, 4.0);
+        params.set_plain(196, 1.0);
+        let frames = 288_002;
+        let mut left = vec![0.0; frames];
+        let mut right = vec![0.0; frames];
+        left[0] = 1.0;
+        right[0] = 1.0;
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, frames);
+        let mut delay_l = DelayLine::new(MAX_DELAY_SAMPLES);
+        let mut delay_r = DelayLine::new(MAX_DELAY_SAMPLES);
+        let mut damp_l = 0.0;
+        let mut damp_r = 0.0;
+
+        apply_delay(
+            &params,
+            &mut buffer,
+            0..frames,
+            48_000.0,
+            120.0,
+            &mut delay_l,
+            &mut delay_r,
+            &mut damp_l,
+            &mut damp_r,
+        );
+
+        assert!(
+            left[96_001] > 0.4,
+            "left target={}, peak={}",
+            left[96_001],
+            argmax_abs(&left)
+        );
+        assert!((right[288_001] - 1.0).abs() < 1e-6);
     }
 
     #[test]
@@ -4509,6 +4583,17 @@ mod stutter_tests {
             }
         }
     }
+
+    #[test]
+    fn max_stutter_capture_and_resample_period_are_capped_at_48k_samples() {
+        let mut stutter = StutterState::new();
+        for _ in 0..48_000 {
+            let _ = stutter.process_sample(0.5, 1.0, 0.5, 0.0, 96_000.0);
+        }
+        assert_eq!(stutter.memory_len, 48_000);
+        assert_eq!(stutter.resample_countdown, 0);
+        assert!(!stutter.resampling);
+    }
 }
 
 #[cfg(test)]
@@ -4747,6 +4832,54 @@ mod noise_tests {
         assert!(white.is_finite() && pink.is_finite());
         assert_ne!(white.to_bits(), pink.to_bits());
     }
+
+    #[test]
+    fn mid_note_color_switch_uses_first_inactive_stream_sample() {
+        let params = HelmiraParams::default();
+        params.set_plain(2, 0.0);
+        params.set_plain(3, 0.0);
+        params.set_plain(4, 1.0);
+        params.set_plain(6, 0.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(14, 0.0);
+        params.set_plain(17, 1.0);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 69, 1.0);
+        let mut left = [0.0; 9];
+        let mut right = [0.0; 9];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 9);
+        let clock = TempoContext {
+            bpm: FALLBACK_BPM,
+            position_beats: None,
+        };
+
+        state.render_range(&params, &mut buffer, 0, 8, clock);
+        let mut inactive_pink = state.voices[0].noise[1].clone();
+        let mut expected_pink = Oscillator::from_host_with_seed(
+            Waveform::PinkNoise,
+            FALLBACK_HZ,
+            48_000.0,
+            noise_base_seed(0) ^ 0x9E37_79B9,
+        );
+        assert_eq!(
+            inactive_pink.next_sample().to_bits(),
+            expected_pink.next_sample().to_bits()
+        );
+
+        params.set_plain(190, 1.0);
+        state.render_range(&params, &mut buffer, 8, 9, clock);
+        assert_ne!(left[0].to_bits(), left[8].to_bits());
+        let mut actual_next = state.voices[0].noise[1].clone();
+        let mut expected_next = Oscillator::from_host_with_seed(
+            Waveform::PinkNoise,
+            FALLBACK_HZ,
+            48_000.0,
+            noise_base_seed(0) ^ 0x9E37_79B9,
+        );
+        let _ = expected_next.next_sample();
+        assert_eq!(actual_next.next_sample().to_bits(), expected_next.next_sample().to_bits());
+    }
 }
 
 #[cfg(test)]
@@ -4780,8 +4913,37 @@ mod block_controls_tests {
 mod filter_cache_tests {
     use super::*;
 
+    fn render_filter(params: &HelmiraParams, frames: usize) -> Vec<f32> {
+        params.set_plain(2, 0.0);
+        params.set_plain(3, 0.0);
+        params.set_plain(4, 1.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(142, 1.0);
+        params.set_plain(143, 64.0);
+        params.set_plain(144, 0.35);
+        params.set_plain(146, 0.5);
+        params.set_plain(147, 0.0);
+        params.set_plain(148, 0.0);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, params, 0, 1, 69, 1.0);
+        let mut left = vec![0.0; frames];
+        let mut outputs = [&mut left[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, frames);
+        state.render_range(
+            params,
+            &mut buffer,
+            0,
+            frames,
+            TempoContext {
+                bpm: FALLBACK_BPM,
+                position_beats: None,
+            },
+        );
+        left
+    }
+
     #[test]
-    fn static_filter_held_note_stays_finite_nonzero() {
+    fn filter_coeff_cache_tracks_threshold_and_discrete_changes() {
         let mut cache = FilterCoeffCache::default();
         let input = |cutoff, style| FilterCoeffInput {
             cutoff,
@@ -4806,6 +4968,31 @@ mod filter_cache_tests {
         assert!(!cache.update(0.25, 0.75));
         assert!(!cache.update(0.250_000_5, 0.75));
         assert!(cache.update(0.250_001_1, 0.75));
+    }
+
+    #[test]
+    fn static_filter_held_note_renders_finite_nonzero_audio() {
+        let samples = render_filter(&HelmiraParams::default(), 256);
+        assert!(samples.iter().all(|sample| sample.is_finite()));
+        assert!(samples.iter().any(|sample| sample.abs() > 1e-6));
+    }
+
+    #[test]
+    fn modulating_cutoff_still_changes_output() {
+        let static_params = HelmiraParams::default();
+        let moving_params = HelmiraParams::default();
+        moving_params.set_plain(38, 20.0);
+        moving_params.set_plain(40, 0.0);
+        moving_params.set_plain(54, f64::from(SRC_POLY_LFO));
+        moving_params.set_plain(55, f64::from(DST_FIL_CUTOFF));
+        moving_params.set_plain(56, 1.0);
+        let static_audio = render_filter(&static_params, 4_800);
+        let moving = render_filter(&moving_params, 4_800);
+        assert!(moving.iter().all(|sample| sample.is_finite()));
+        assert!(static_audio
+            .iter()
+            .zip(moving)
+            .any(|(a, b)| (a - b).abs() > 1e-6));
     }
 }
 
@@ -4911,8 +5098,8 @@ mod ram_cap_tests {
     fn preallocation_caps_match_locked_limits() {
         assert_eq!(STUTTER_MAX_SAMPLES, 48_000);
         assert_eq!(STUTTER_MAX_SAMPLES_F, 48_000.0);
-        assert_eq!(MAX_DELAY_SAMPLES, 192_000);
-        assert_eq!(MAX_DELAY_SAMPLES_F, 191_999.0);
+        assert_eq!(MAX_DELAY_SAMPLES, 291_000);
+        assert_eq!(MAX_DELAY_SAMPLES_F, 290_999.0);
         assert_eq!(StutterState::new().buf.len(), STUTTER_MAX_SAMPLES);
     }
 }
@@ -4941,5 +5128,26 @@ mod route_fingerprint_tests {
         params.set_plain(54, 1.0);
         state.render_range(&params, &mut buffer, 0, 1, clock);
         assert_eq!(state.rebuild_count, 2);
+        params.set_plain(56, 0.5);
+        params.set_plain(59, 0.25);
+        state.render_range(&params, &mut buffer, 0, 1, clock);
+        assert_eq!(state.rebuild_count, 3);
+        params.set_plain(56, -0.5);
+        params.set_plain(59, -0.25);
+        state.render_range(&params, &mut buffer, 0, 1, clock);
+        assert_eq!(state.rebuild_count, 4);
+    }
+
+    #[test]
+    fn fingerprint_changes_when_two_route_amounts_flip_sign() {
+        let params = HelmiraParams::default();
+        params.set_plain(56, 0.5);
+        params.set_plain(59, 0.25);
+        let positive = routes_fingerprint(&params);
+
+        params.set_plain(56, -0.5);
+        params.set_plain(59, -0.25);
+
+        assert_ne!(routes_fingerprint(&params), positive);
     }
 }
