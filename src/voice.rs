@@ -748,6 +748,7 @@ struct Voice {
     formant_filters: [BiquadFilter; 3],
     formant_amps: [f32; 3],
     poly_lfo: Lfo,
+    poly_lfo_cache: LfoCache,
     note_random: f32,
     note_id: i32,
     key: i16,
@@ -793,6 +794,7 @@ impl Voice {
             formant_filters,
             formant_amps,
             poly_lfo: make_poly_lfo(sample_rate),
+            poly_lfo_cache: LfoCache::default(),
             note_random: 0.0,
             note_id: -1,
             key: 0,
@@ -1121,14 +1123,135 @@ struct LfoSettings {
 }
 
 #[derive(Clone, Copy)]
+struct MonoLfoControls {
+    settings: LfoSettings,
+    retrigger: f32,
+    amplitude: f32,
+}
+
+#[derive(Clone, Copy)]
 struct TempoContext {
     bpm: f32,
     position_beats: Option<f64>,
 }
 
-fn apply_lfo(lfo: &mut Lfo, settings: LfoSettings, bpm: f32, sample_rate: f32) {
-    lfo.set_shape(poly_lfo_shape(settings.waveform));
-    let _ = lfo.set_frequency(bounded_lfo_hz(settings, bpm, sample_rate));
+#[derive(Default)]
+struct LfoCache {
+    shape: Option<LfoShape>,
+    hz: f32,
+}
+
+impl LfoCache {
+    fn update(&mut self, shape: LfoShape, hz: f32) -> bool {
+        let changed = self.shape != Some(shape) || self.hz.to_bits() != hz.to_bits();
+        self.shape = Some(shape);
+        self.hz = hz;
+        changed
+    }
+}
+
+#[derive(Clone, Copy)]
+struct BlockControls {
+    master: f32,
+    noise_color: i64,
+    filter_on: bool,
+    filter_style: f32,
+    filter_shelf: f32,
+    cutoff: f32,
+    resonance: f32,
+    filter_blend: f32,
+    filter_drive: f32,
+    filter_tanh: bool,
+    fil_env_depth: f32,
+    keytrack: f32,
+    stutter_on: bool,
+    stutter_hz: f32,
+    resample_hz: f32,
+    stutter_softness: f32,
+    formant_on: bool,
+    formant_x: f32,
+    formant_y: f32,
+    spread1: f32,
+    spread2: f32,
+    velocity_track: f32,
+    poly_lfo_settings: LfoSettings,
+    poly_lfo_amplitude: f32,
+    mono_lfo_1: MonoLfoControls,
+    mono_lfo_2: MonoLfoControls,
+    smooth_random_hz: f32,
+    smooth_random_smoothing: f32,
+    smooth_random_amplitude: f32,
+}
+
+impl BlockControls {
+    fn capture(params: &HelmiraParams, bpm: f32) -> Self {
+        Self {
+            master: params.master.value(),
+            noise_color: params.noise_color.value(),
+            filter_on: params.filter_on.value() >= 0.5,
+            filter_style: params.filter_style.value(),
+            filter_shelf: params.filter_shelf.value(),
+            cutoff: params.cutoff.value(),
+            resonance: params.resonance.value(),
+            filter_blend: params.filter_blend.value(),
+            filter_drive: params.filter_drive.value(),
+            filter_tanh: params.filter_tanh.value() >= 0.5,
+            fil_env_depth: params.fil_env_depth.value(),
+            keytrack: params.keytrack.value(),
+            stutter_on: params.stutter_on.value() >= 0.5,
+            stutter_hz: stutter_hz(
+                params.stutter_frequency.value(),
+                params.stutter_sync.value(),
+                params.stutter_tempo.value(),
+                bpm,
+            ),
+            resample_hz: resample_hz(
+                params.stutter_resample_frequency.value(),
+                params.stutter_resample_sync.value(),
+                params.stutter_resample_tempo.value(),
+                bpm,
+            ),
+            stutter_softness: params.stutter_softness.value(),
+            formant_on: params.formant_on.value() >= 0.5,
+            formant_x: params.formant_x.value(),
+            formant_y: params.formant_y.value(),
+            spread1: params.osc_1_unison_spread.value(),
+            spread2: params.osc_2_unison_spread.value(),
+            velocity_track: params.velocity_track.value(),
+            poly_lfo_settings: poly_lfo_settings(params),
+            poly_lfo_amplitude: params.poly_lfo_amplitude.value(),
+            mono_lfo_1: MonoLfoControls {
+                settings: mono_lfo_settings(params, true).0,
+                retrigger: params.mono_lfo_1_retrigger.value(),
+                amplitude: params.mono_lfo_1_amplitude.value(),
+            },
+            mono_lfo_2: MonoLfoControls {
+                settings: mono_lfo_settings(params, false).0,
+                retrigger: params.mono_lfo_2_retrigger.value(),
+                amplitude: params.mono_lfo_2_amplitude.value(),
+            },
+            smooth_random_hz: smooth_random_hz(
+                params.smooth_random_rate.value(),
+                params.smooth_random_sync.value(),
+                params.smooth_random_tempo.value(),
+                bpm,
+            ),
+            smooth_random_smoothing: params.smooth_random_smoothing.value(),
+            smooth_random_amplitude: params.smooth_random_amplitude.value(),
+        }
+    }
+}
+
+fn apply_lfo(lfo: &mut Lfo, cache: &mut LfoCache, settings: LfoSettings, bpm: f32, sample_rate: f32) {
+    let shape = poly_lfo_shape(settings.waveform);
+    let hz = bounded_lfo_hz(settings, bpm, sample_rate);
+    if cache.shape != Some(shape) {
+        lfo.set_shape(shape);
+    }
+    if cache.hz.to_bits() != hz.to_bits() || cache.shape.is_none() {
+        let _ = lfo.set_frequency(hz);
+    }
+    let _ = cache.update(shape, hz);
     lfo.depth = 1.0;
 }
 
@@ -1169,22 +1292,21 @@ fn mono_lfo_settings(params: &HelmiraParams, first: bool) -> (LfoSettings, f32, 
 
 fn tick_mono_lfo(
     lfo: &mut Lfo,
-    settings: LfoSettings,
-    retrigger: f32,
-    amplitude: f32,
+    cache: &mut LfoCache,
+    controls: MonoLfoControls,
     clock: TempoContext,
     sr: f32,
     sample_index: usize,
 ) -> f32 {
-    apply_lfo(lfo, settings, clock.bpm, sr);
-    if retrigger_mode(retrigger) == 2
+    apply_lfo(lfo, cache, controls.settings, clock.bpm, sr);
+    if retrigger_mode(controls.retrigger) == 2
         && let Some(position_beats) = clock.position_beats
     {
         #[allow(clippy::cast_precision_loss)]
-        if sync_mode(settings.sync) == 0 {
+        if sync_mode(controls.settings.sync) == 0 {
             // Freerun lock: phase from wall time × free Hz, not the tempo dial.
-            let free_hz = if settings.free_hz.is_finite() {
-                f64::from(settings.free_hz.clamp(0.01, 20.0))
+            let free_hz = if controls.settings.free_hz.is_finite() {
+                f64::from(controls.settings.free_hz.clamp(0.01, 20.0))
             } else {
                 1.0
             };
@@ -1194,11 +1316,14 @@ fn tick_mono_lfo(
         } else {
             let sample_position = position_beats
                 + sample_index as f64 * f64::from(clock.bpm) / (60.0 * f64::from(sr));
-            let beats_per_cycle = f64::from(helm_beats_per_cycle(settings.tempo, settings.sync));
+            let beats_per_cycle = f64::from(helm_beats_per_cycle(
+                controls.settings.tempo,
+                controls.settings.sync,
+            ));
             lfo.set_phase(phase_from_beats(sample_position, beats_per_cycle));
         }
     }
-    lfo.next_value() * finite_lfo_amp(amplitude)
+    lfo.next_value() * finite_lfo_amp(controls.amplitude)
 }
 
 fn finite_lfo_amp(raw: f32) -> f32 {
@@ -1753,6 +1878,7 @@ fn start_note(
     voice.fil_env.gate_on();
     apply_lfo(
         &mut voice.poly_lfo,
+        &mut voice.poly_lfo_cache,
         poly_lfo_settings(params),
         FALLBACK_BPM,
         sr,
@@ -1936,6 +2062,8 @@ pub struct DspState {
     voices: [Voice; MAX_VOICES],
     mono_lfo_1: Lfo,
     mono_lfo_2: Lfo,
+    mono_lfo_1_cache: LfoCache,
+    mono_lfo_2_cache: LfoCache,
     smooth_random: SmoothRandomClock,
     random_state: u32,
     /// Monotonic free-run / playhead step counter (Rule 2). Display index is mapped.
@@ -1992,6 +2120,8 @@ impl DspState {
             voices,
             mono_lfo_1: make_poly_lfo(sr),
             mono_lfo_2: make_poly_lfo(sr),
+            mono_lfo_1_cache: LfoCache::default(),
+            mono_lfo_2_cache: LfoCache::default(),
             smooth_random: SmoothRandomClock::new(0x6d2b_79f5),
             random_state: 0x1a2b_3c4d,
             step_count: 0,
@@ -2040,6 +2170,8 @@ impl DspState {
         self.scope_phase = 0;
         self.mono_lfo_1 = make_poly_lfo(sr);
         self.mono_lfo_2 = make_poly_lfo(sr);
+        self.mono_lfo_1_cache = LfoCache::default();
+        self.mono_lfo_2_cache = LfoCache::default();
         self.smooth_random = SmoothRandomClock::new(0x6d2b_79f5);
         self.random_state = 0x1a2b_3c4d;
         self.step_count = 0;
@@ -2085,6 +2217,7 @@ impl DspState {
             voice.stutter.clear();
             (voice.formant_filters, voice.formant_amps) = make_formant_filters(sr);
             voice.poly_lfo = make_poly_lfo(sr);
+            voice.poly_lfo_cache = LfoCache::default();
             voice.note_random = 0.0;
             voice.note_id = -1;
             voice.key = 0;
@@ -2132,7 +2265,8 @@ impl DspState {
         to: usize,
         clock: TempoContext,
     ) {
-        let master = params.master.value();
+        let controls = BlockControls::capture(params, clock.bpm);
+        let master = controls.master;
         let outs = buffer.num_outputs();
         rebuild_user_routes(params, &mut self.mod_routes);
         let routes = &self.mod_routes;
@@ -2242,37 +2376,27 @@ impl DspState {
         }
 
         for sample_index in from..to {
-            let (settings_1, retrigger_1, amplitude_1) = mono_lfo_settings(params, true);
-            let (settings_2, retrigger_2, amplitude_2) = mono_lfo_settings(params, false);
             let mono_lfo_1 = tick_mono_lfo(
                 &mut self.mono_lfo_1,
-                settings_1,
-                retrigger_1,
-                amplitude_1,
+                &mut self.mono_lfo_1_cache,
+                controls.mono_lfo_1,
                 clock,
                 sr,
                 sample_index,
             );
             let mono_lfo_2 = tick_mono_lfo(
                 &mut self.mono_lfo_2,
-                settings_2,
-                retrigger_2,
-                amplitude_2,
+                &mut self.mono_lfo_2_cache,
+                controls.mono_lfo_2,
                 clock,
                 sr,
                 sample_index,
             );
-            let smooth_random_hz_value = smooth_random_hz(
-                params.smooth_random_rate.value(),
-                params.smooth_random_sync.value(),
-                params.smooth_random_tempo.value(),
-                clock.bpm,
-            );
             let smooth_random = self.smooth_random.tick(
-                smooth_random_hz_value,
+                controls.smooth_random_hz,
                 sr,
-                params.smooth_random_smoothing.value(),
-            ) * finite_lfo_amp(params.smooth_random_amplitude.value());
+                controls.smooth_random_smoothing,
+            ) * finite_lfo_amp(controls.smooth_random_amplitude);
             let step_seq = tick_step_seq(
                 &mut self.step_count,
                 &mut self.step_index,
@@ -2292,12 +2416,13 @@ impl DspState {
                 }
                 apply_lfo(
                     &mut voice.poly_lfo,
-                    poly_lfo_settings(params),
+                    &mut voice.poly_lfo_cache,
+                    controls.poly_lfo_settings,
                     clock.bpm,
                     sr,
                 );
-                let poly_lfo =
-                    voice.poly_lfo.next_value() * finite_lfo_amp(params.poly_lfo_amplitude.value());
+                let poly_lfo = voice.poly_lfo.next_value()
+                    * finite_lfo_amp(controls.poly_lfo_amplitude);
                 let mut src = [0.0_f32; 10];
                 let mut dst = [0.0_f32; 13];
                 src[usize::from(SRC_AMP_ENV)] = voice.env.next_value();
@@ -2386,8 +2511,8 @@ impl DspState {
                     };
                     (s1, s2)
                 };
-                let spread1 = params.osc_1_unison_spread.value();
-                let spread2 = params.osc_2_unison_spread.value();
+                let spread1 = controls.spread1;
+                let spread2 = controls.spread2;
                 // Equal-power center is 1/sqrt(2). Scale so spread 0 dual-mono L=R=sample
                 // matches the pre-spread mono path (full level on both channels).
                 let mono_center = std::f32::consts::SQRT_2;
@@ -2507,7 +2632,7 @@ impl DspState {
                 };
                 let noise = next_noise_sample(
                     &mut voice.noise,
-                    noise_color_index(params.noise_color.value()),
+                    noise_color_index(controls.noise_color),
                 ) * gain_noise;
                 let mix = s1 * gain1 + s2 * gain2 + sub + noise;
                 let mut left = l1 * gain1 + l2 * gain2 + sub + noise;
@@ -2528,39 +2653,39 @@ impl DspState {
                 }
                 let mono_before_fx = mix;
                 let mut mix = mix;
-                if params.filter_on.value() >= 0.5 {
+                if controls.filter_on {
                     let cutoff = filter_cutoff_hz(
-                        params.cutoff.value() + finite_mod(voice.pn_cutoff_mod),
-                        params.keytrack.value(),
+                        controls.cutoff + finite_mod(voice.pn_cutoff_mod),
+                        controls.keytrack,
                         voice.key,
                         voice.tuning,
                         src[usize::from(SRC_FIL_ENV)],
-                        params.fil_env_depth.value(),
+                        controls.fil_env_depth,
                         finite_mod(dst[usize::from(DST_FIL_CUTOFF)]),
                         sr,
                     );
-                    let q = resonance_to_q(params.resonance.value() + finite_mod(voice.pn_res_mod));
-                    let drive_db = if params.filter_drive.value().is_finite() {
-                        (params.filter_drive.value() + finite_mod(voice.pn_drive_mod))
+                    let q = resonance_to_q(controls.resonance + finite_mod(voice.pn_res_mod));
+                    let drive_db = if controls.filter_drive.is_finite() {
+                        (controls.filter_drive + finite_mod(voice.pn_drive_mod))
                             .clamp(-60.0, 24.0)
                     } else {
                         0.0
                     };
                     let drive = filter_drive_lin(drive_db);
                     let input = if mix.is_finite() { mix } else { 0.0 };
-                    let pre_filter_input = if params.filter_tanh.value() >= 0.5 {
+                    let pre_filter_input = if controls.filter_tanh {
                         soft_clip_tanh(input, drive)
                     } else {
                         input * drive
                     };
-                    match style_index(params.filter_style.value()) {
+                    match style_index(controls.filter_style) {
                         0 => {
                             let _ = voice.filter.set_params(cutoff, q);
                             let output = voice.filter.process_sample(pre_filter_input);
                             mix = mix_svf_helm(
                                 &output,
                                 pre_filter_input,
-                                params.filter_blend.value(),
+                                controls.filter_blend,
                             );
                         }
                         1 => {
@@ -2569,44 +2694,31 @@ impl DspState {
                             let _ = voice.filter2.set_params(cutoff, q);
                             let first = voice.filter.process_sample(pre_filter_input);
                             let middle = soft_clip_tanh(
-                                mix_svf_helm(&first, pre_filter_input, params.filter_blend.value()),
+                                mix_svf_helm(&first, pre_filter_input, controls.filter_blend),
                                 1.0,
                             );
                             let second = voice.filter2.process_sample(middle);
-                            mix = mix_svf_helm(&second, middle, params.filter_blend.value());
+                            mix = mix_svf_helm(&second, middle, controls.filter_blend);
                         }
                         _ => {
-                            let shelf_index = usize::from(shelf_index(params.filter_shelf.value()));
+                            let shelf_index = usize::from(shelf_index(controls.filter_shelf));
                             let shelf = &mut voice.shelves[shelf_index];
                             let _ = shelf.set_params(cutoff, q, drive_db);
                             mix = shelf.process_sample(pre_filter_input);
                         }
                     }
                 }
-                if params.stutter_on.value() >= 0.5 {
-                    let stutter_hz = stutter_hz(
-                        params.stutter_frequency.value(),
-                        params.stutter_sync.value(),
-                        params.stutter_tempo.value(),
-                        clock.bpm,
-                    );
-                    let resample_hz = resample_hz(
-                        params.stutter_resample_frequency.value(),
-                        params.stutter_resample_sync.value(),
-                        params.stutter_resample_tempo.value(),
-                        clock.bpm,
-                    );
+                if controls.stutter_on {
                     mix = voice.stutter.process_sample(
                         mix,
-                        stutter_hz,
-                        resample_hz,
-                        params.stutter_softness.value(),
+                        controls.stutter_hz,
+                        controls.resample_hz,
+                        controls.stutter_softness,
                         sr,
                     );
                 }
-                if params.formant_on.value() >= 0.5 {
-                    let formants =
-                        formant_corner_params(params.formant_x.value(), params.formant_y.value());
+                if controls.formant_on {
+                    let formants = formant_corner_params(controls.formant_x, controls.formant_y);
                     let mut output = 0.0;
                     for ((filter, params), amplitude) in voice
                         .formant_filters
@@ -2626,7 +2738,7 @@ impl DspState {
                     * master
                     * voice.volume.clamp(0.0, 4.0)
                     * voice.pressure.clamp(0.0, 1.0)
-                    * velocity_amp_mul(voice.velocity, params.velocity_track.value())
+                    * velocity_amp_mul(voice.velocity, controls.velocity_track)
                     * (1.0 + finite_mod(voice.pn_amp_mod)).max(0.0)
                     * (1.0 + finite_mod(dst[usize::from(DST_AMP)])).max(0.0);
                 let mono = mix * amp;
@@ -4478,5 +4590,32 @@ mod noise_tests {
         let pink = next_noise_sample(&mut noises, 1);
         assert!(white.is_finite() && pink.is_finite());
         assert_ne!(white.to_bits(), pink.to_bits());
+    }
+}
+
+#[cfg(test)]
+mod block_controls_tests {
+    use super::*;
+
+    #[test]
+    fn captures_values_used_across_render_samples() {
+        let params = HelmiraParams::default();
+        let controls = BlockControls::capture(&params, FALLBACK_BPM);
+
+        assert_eq!(controls.master, params.master.value());
+        assert_eq!(controls.noise_color, params.noise_color.value());
+        assert_eq!(controls.cutoff, params.cutoff.value());
+        assert_eq!(controls.filter_on, params.filter_on.value() >= 0.5);
+        assert_eq!(controls.formant_x, params.formant_x.value());
+        assert_eq!(controls.poly_lfo_amplitude, params.poly_lfo_amplitude.value());
+    }
+
+    #[test]
+    fn lfo_cache_marks_only_changed_settings_dirty() {
+        let mut cache = LfoCache::default();
+        assert!(cache.update(LfoShape::Sine, 2.0));
+        assert!(!cache.update(LfoShape::Sine, 2.0));
+        assert!(cache.update(LfoShape::Triangle, 2.0));
+        assert!(cache.update(LfoShape::Triangle, 3.0));
     }
 }
