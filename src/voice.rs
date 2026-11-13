@@ -570,6 +570,17 @@ fn rebuild_user_routes(params: &HelmiraParams, routes: &mut ModRouteTable<64>) {
     }
 }
 
+fn routes_fingerprint(params: &HelmiraParams) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    for id in 54..=101 {
+        hash ^= u64::from(id);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01B3);
+        hash ^= params.get_plain(id).unwrap_or_default().to_bits();
+        hash = hash.wrapping_mul(0x0000_0100_0000_01B3);
+    }
+    hash
+}
+
 struct FeedbackDelay {
     buf: Box<[f32; FEEDBACK_DELAY_LEN]>,
     offset: usize,
@@ -2185,6 +2196,9 @@ pub struct DspState {
     step_smooth_y: f32,
     // Rebuilt from automated CLAP route parameters once per render range.
     mod_routes: ModRouteTable<64>,
+    last_routes_fp: u64,
+    #[cfg(test)]
+    rebuild_count: u32,
     pending_ends: NoteBuffer,
     inbound: NoteBuffer,
     delay_l: DelayLine,
@@ -2240,6 +2254,9 @@ impl DspState {
             step_index: 0,
             step_smooth_y: 0.0,
             mod_routes: ModRouteTable::new(),
+            last_routes_fp: u64::MAX,
+            #[cfg(test)]
+            rebuild_count: 0,
             pending_ends,
             inbound,
             delay_l: DelayLine::new(MAX_DELAY_SAMPLES),
@@ -2343,6 +2360,11 @@ impl DspState {
         self.pending_ends.clear();
         self.inbound.clear();
         self.mod_routes.clear();
+        self.last_routes_fp = u64::MAX;
+        #[cfg(test)]
+        {
+            self.rebuild_count = 0;
+        }
     }
 }
 
@@ -2381,7 +2403,15 @@ impl DspState {
         let controls = BlockControls::capture(params, clock.bpm);
         let master = controls.master;
         let outs = buffer.num_outputs();
-        rebuild_user_routes(params, &mut self.mod_routes);
+        let routes_fp = routes_fingerprint(params);
+        if routes_fp != self.last_routes_fp {
+            rebuild_user_routes(params, &mut self.mod_routes);
+            self.last_routes_fp = routes_fp;
+            #[cfg(test)]
+            {
+                self.rebuild_count = self.rebuild_count.wrapping_add(1);
+            }
+        }
         let routes = &self.mod_routes;
 
         for channel in 0..outs {
@@ -4884,5 +4914,32 @@ mod ram_cap_tests {
         assert_eq!(MAX_DELAY_SAMPLES, 192_000);
         assert_eq!(MAX_DELAY_SAMPLES_F, 191_999.0);
         assert_eq!(StutterState::new().buf.len(), STUTTER_MAX_SAMPLES);
+    }
+}
+
+#[cfg(test)]
+mod route_fingerprint_tests {
+    use super::*;
+
+    #[test]
+    fn routes_rebuild_only_when_fingerprint_changes() {
+        let params = HelmiraParams::default();
+        let mut state = DspState::new(48_000.0);
+        let mut samples = [0.0; 1];
+        let mut outputs = [&mut samples[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 1);
+        let clock = TempoContext {
+            bpm: FALLBACK_BPM,
+            position_beats: None,
+        };
+
+        state.render_range(&params, &mut buffer, 0, 1, clock);
+        assert_eq!(state.rebuild_count, 1);
+        state.render_range(&params, &mut buffer, 0, 1, clock);
+        assert_eq!(state.rebuild_count, 1);
+
+        params.set_plain(54, 1.0);
+        state.render_range(&params, &mut buffer, 0, 1, clock);
+        assert_eq!(state.rebuild_count, 2);
     }
 }
