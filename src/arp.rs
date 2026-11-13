@@ -69,6 +69,8 @@ pub struct ArpEngine {
     current_note: Option<ArpEvent>,
     gate_closed: bool,
     note_counter: u32,
+    last_random_index: isize,
+    latch: bool,
 }
 
 impl Default for ArpEngine {
@@ -90,6 +92,8 @@ impl ArpEngine {
             current_note: None,
             gate_closed: true,
             note_counter: 0,
+            last_random_index: -1,
+            latch: false,
         }
     }
 
@@ -101,6 +105,7 @@ impl ArpEngine {
         self.held_count = 0;
         self.current_note = None;
         self.gate_closed = true;
+        self.last_random_index = -1;
     }
 
     pub fn note_on(&mut self, key: i16, velocity: f32) {
@@ -117,6 +122,7 @@ impl ArpEngine {
             self.current_octave = 0;
             self.octave_up = true;
             self.phase = 1.0;
+            self.last_random_index = -1;
         }
         let note = HeldNote {
             key,
@@ -137,6 +143,9 @@ impl ArpEngine {
     }
 
     pub fn note_off(&mut self, key: i16) {
+        if self.latch {
+            return;
+        }
         let Some(played_index) = self.played[..self.held_count]
             .iter()
             .position(|note| note.key == key)
@@ -152,6 +161,9 @@ impl ArpEngine {
         self.sorted
             .copy_within(sorted_index + 1..self.held_count, sorted_index);
         self.held_count -= 1;
+        if self.held_count == 0 {
+            self.last_random_index = -1;
+        }
         if self.note_index >= self.held_count as isize {
             self.note_index = -1;
         }
@@ -159,6 +171,18 @@ impl ArpEngine {
 
     pub fn held_count(&self) -> usize {
         self.held_count
+    }
+
+    pub fn latch(&self) -> bool {
+        self.latch
+    }
+
+    pub fn set_latch(&mut self, on: bool) {
+        if self.latch && !on {
+            // Latch 1->0 edge: drop held pattern. latch flag is set false below.
+            self.clear();
+        }
+        self.latch = on;
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -242,7 +266,17 @@ impl ArpEngine {
         match pattern {
             ArpPattern::Random => {
                 *rng = rng.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                let index = ((*rng >> 16) as usize) % count;
+                let mut index = ((*rng >> 16) as usize) % count;
+                if count > 1 && index as isize == self.last_random_index {
+                    for _ in 0..8 {
+                        *rng = rng.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                        index = ((*rng >> 16) as usize) % count;
+                        if index as isize != self.last_random_index {
+                            break;
+                        }
+                    }
+                }
+                self.last_random_index = index as isize;
                 *rng = rng.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                 self.current_octave = ((*rng >> 16) % u32::from(octaves)) as u8;
                 self.sorted[index]
@@ -451,5 +485,159 @@ mod tests {
             );
             assert_eq!(ons(&events).len(), 3);
         }
+    }
+
+    #[test]
+    fn random_avoids_immediate_same_index_when_count_gt_1() {
+        let mut engine = ArpEngine::new();
+        engine.note_on(60, 1.0);
+        engine.note_on(64, 1.0);
+        engine.note_on(67, 1.0);
+        let mut rng = 1;
+        let mut out = ArpOutBuf::default();
+        engine.process_block(
+            5000,
+            100.0,
+            1.0,
+            1.0,
+            1,
+            ArpPattern::Random,
+            &mut rng,
+            &mut out,
+        );
+        let keys: Vec<i16> = out
+            .events()
+            .iter()
+            .filter(|e| e.on)
+            .map(|e| e.key)
+            .collect();
+        assert!(keys.len() >= 10);
+        assert!(
+            keys.windows(2).all(|w| w[0] != w[1]),
+            "adjacent random keys must differ when 3 held: {keys:?}"
+        );
+    }
+
+    #[test]
+    fn random_single_key_may_repeat() {
+        let mut engine = ArpEngine::new();
+        engine.note_on(60, 1.0);
+        let mut rng = 1;
+        let mut out = ArpOutBuf::default();
+        engine.process_block(
+            500,
+            100.0,
+            1.0,
+            1.0,
+            1,
+            ArpPattern::Random,
+            &mut rng,
+            &mut out,
+        );
+        let ons: Vec<_> = out.events().iter().filter(|e| e.on).collect();
+        assert!(ons.len() >= 2);
+        assert!(ons.iter().all(|e| e.key == 60));
+    }
+
+    #[test]
+    fn tempo_onsets_match_in_seconds_across_sample_rates() {
+        let mut onsets_441 = Vec::new();
+        let mut onsets_480 = Vec::new();
+        for (sr, list) in [
+            (44_100.0_f32, &mut onsets_441),
+            (48_000.0_f32, &mut onsets_480),
+        ] {
+            let mut engine = ArpEngine::new();
+            engine.note_on(60, 1.0);
+            let mut rng = 1;
+            let mut out = ArpOutBuf::default();
+            engine.process_block(
+                sr as usize,
+                sr,
+                2.0,
+                1.0,
+                1,
+                ArpPattern::Up,
+                &mut rng,
+                &mut out,
+            );
+            for e in out.events() {
+                if e.on {
+                    list.push(e.sample_offset as f32 / sr);
+                }
+            }
+        }
+        let n = onsets_441.len().min(onsets_480.len());
+        assert!(n >= 2, "need at least 2 onsets, got {n}");
+        for i in 0..n {
+            assert!(
+                (onsets_441[i] - onsets_480[i]).abs() < 1e-3,
+                "onset {i} mismatch: 44.1k={} 48k={}",
+                onsets_441[i],
+                onsets_480[i]
+            );
+        }
+    }
+
+    #[test]
+    fn high_hz_gate_always_emits_off_before_next_on() {
+        let mut engine = ArpEngine::new();
+        engine.note_on(60, 1.0);
+        let mut rng = 1;
+        let mut out = ArpOutBuf::default();
+        let sr = 48_000.0_f32;
+        let hz = 5_000.0;
+        engine.process_block(
+            sr as usize / 10,
+            sr,
+            hz,
+            0.5,
+            1,
+            ArpPattern::Up,
+            &mut rng,
+            &mut out,
+        );
+        let ev = out.events();
+        assert!(ev.iter().any(|e| e.on));
+        assert!(ev.iter().any(|e| !e.on));
+        let mut open = false;
+        for e in ev {
+            if e.on {
+                assert!(
+                    !open,
+                    "hanging note before off at offset {}",
+                    e.sample_offset
+                );
+                open = true;
+            } else {
+                open = false;
+            }
+        }
+    }
+
+    #[test]
+    fn latch_keeps_keys_after_note_off() {
+        let mut engine = ArpEngine::new();
+        engine.set_latch(true);
+        engine.note_on(60, 1.0);
+        engine.note_on(64, 1.0);
+        engine.note_off(60);
+        engine.note_off(64);
+        assert_eq!(engine.held_count(), 2);
+        let mut rng = 1;
+        let mut out = ArpOutBuf::default();
+        engine.process_block(1, 100.0, 1.0, 1.0, 1, ArpPattern::Up, &mut rng, &mut out);
+        assert!(!out.events().is_empty());
+    }
+
+    #[test]
+    fn latch_off_edge_clears_held() {
+        let mut engine = ArpEngine::new();
+        engine.set_latch(true);
+        engine.note_on(60, 1.0);
+        engine.note_off(60);
+        assert_eq!(engine.held_count(), 1);
+        engine.set_latch(false);
+        assert_eq!(engine.held_count(), 0);
     }
 }
