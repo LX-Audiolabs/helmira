@@ -26,10 +26,10 @@ const MAX_VOICES: usize = 32;
 const MAX_UNISON: usize = 15;
 const FEEDBACK_DELAY_LEN: usize = 8192;
 const MAX_FEEDBACK_SAMPLES: f32 = 8000.0;
-const STUTTER_MAX_SAMPLES: usize = 96_000;
-const STUTTER_MAX_SAMPLES_F: f32 = 96_000.0;
-const MAX_DELAY_SAMPLES: usize = 300_000;
-const MAX_DELAY_SAMPLES_F: f32 = 299_999.0;
+const STUTTER_MAX_SAMPLES: usize = 48_000;
+const STUTTER_MAX_SAMPLES_F: f32 = 48_000.0;
+const MAX_DELAY_SAMPLES: usize = 192_000;
+const MAX_DELAY_SAMPLES_F: f32 = 191_999.0;
 // 100 ms pre-delay headroom at 192 kHz.
 const MAX_PRE_DELAY_SAMPLES: usize = 19_200;
 const MAX_PRE_DELAY_SAMPLES_F: f32 = 19_199.0;
@@ -4870,5 +4870,19 @@ mod output_metrics_tests {
             0.5
         );
         assert_eq!(params.output_tap.drain()[0].to_bits(), (-0.5_f32).to_bits());
+    }
+}
+
+#[cfg(test)]
+mod ram_cap_tests {
+    use super::*;
+
+    #[test]
+    fn preallocation_caps_match_locked_limits() {
+        assert_eq!(STUTTER_MAX_SAMPLES, 48_000);
+        assert_eq!(STUTTER_MAX_SAMPLES_F, 48_000.0);
+        assert_eq!(MAX_DELAY_SAMPLES, 192_000);
+        assert_eq!(MAX_DELAY_SAMPLES_F, 191_999.0);
+        assert_eq!(StutterState::new().buf.len(), STUTTER_MAX_SAMPLES);
     }
 }
