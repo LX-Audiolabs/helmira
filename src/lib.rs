@@ -12,6 +12,7 @@ use aura::prelude::*;
 
 pub(crate) mod arp;
 mod editor;
+mod preset;
 mod voice;
 
 #[derive(Params)]
@@ -1045,34 +1046,42 @@ impl PluginLogic for Helmira {
     }
 
     fn factory_presets() -> &'static [FactoryPreset] {
-        static BASIC_SAW: &[(u32, f64)] = &[
-            (9, 4.0),
-            (6, 0.7),
-            (142, 1.0),
-            (143, 90.0),
-            (2, 0.01),
-            (5, 0.2),
-        ];
         static PRESETS: std::sync::OnceLock<[FactoryPreset; 2]> = std::sync::OnceLock::new();
         PRESETS
             .get_or_init(|| {
-                // Full default blob so Init restores dirty plains, not empty Values.
-                let init_blob: &'static [u8] =
-                    Box::leak(encode_state(&HelmiraParams::default()).into_boxed_slice());
+                let load = |text: &str| {
+                    let params = HelmiraParams::default();
+                    let preset = preset::parse_native(text.as_bytes(), &params)
+                        .expect("valid bundled preset");
+                    params.restore_values(&preset.values.into_iter().collect::<Vec<_>>());
+                    Box::leak(encode_state(&params).into_boxed_slice()) as &'static [u8]
+                };
                 [
                     FactoryPreset {
                         key: "init",
                         name: "Init",
-                        state: FactoryPresetState::Blob(init_blob),
+                        state: FactoryPresetState::Blob(load(include_str!(
+                            "../presets/factory/Init.helmira"
+                        ))),
                     },
                     FactoryPreset {
                         key: "basic-saw",
                         name: "Basic Saw",
-                        state: FactoryPresetState::Values(BASIC_SAW),
+                        state: FactoryPresetState::Blob(load(include_str!(
+                            "../presets/factory/Basic Saw.helmira"
+                        ))),
                     },
                 ]
             })
             .as_slice()
+    }
+
+    fn load_preset_from_file(params: &Self::Params, path: &std::path::Path) -> Result<(), String> {
+        let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+        let preset = preset::parse_native(&bytes, params)?;
+        params.restore_values(&preset.values.into_iter().collect::<Vec<_>>());
+        params.snap_smoothers();
+        Ok(())
     }
 
     fn bus_layouts() -> Vec<BusLayout> {

@@ -27,9 +27,10 @@ clap = ["lx-aura/clap"]
 lx-aura = { path = "../AURA/crates/aura", default-features = false, features = ["dsp"] }
 lx-aura-editor = { path = "../AURA/crates/aura-editor", default-features = false, features = ["backend-femtovg-wgpu"] }
 slint = { workspace = true }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_Controls_Dialogs", "Win32_UI_WindowsAndMessaging"] }
 
 [build-dependencies]
 lx-aura-build = { workspace = true }
-
-[dev-dependencies]
-serde_json = "1"

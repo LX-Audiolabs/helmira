@@ -1,0 +1,6 @@
+{
+  "format": "helmira", "version": 1, "name": "Basic Saw", "author": "LX Audiolabs",
+  "category": "Factory", "license": "GPL-3.0-or-later", "changes": "",
+  "parameters": {"9": 4.0, "6": 0.7, "142": 1.0, "143": 90.0, "2": 0.01, "5": 0.2},
+  "source_helm": null, "warnings": []
+}
