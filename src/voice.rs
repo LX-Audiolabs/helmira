@@ -744,9 +744,11 @@ struct Voice {
     filter: StateVariableFilter,
     filter2: StateVariableFilter,
     shelves: [BiquadFilter; 3],
+    filter_cache: FilterCoeffCache,
     stutter: StutterState,
     formant_filters: [BiquadFilter; 3],
     formant_amps: [f32; 3],
+    formant_cache: FormantCache,
     poly_lfo: Lfo,
     poly_lfo_cache: LfoCache,
     note_random: f32,
@@ -790,9 +792,11 @@ impl Voice {
                 make_shelf_type(FilterType::Peak, sample_rate),
                 make_shelf_type(FilterType::HighShelf, sample_rate),
             ],
+            filter_cache: FilterCoeffCache::default(),
             stutter: StutterState::new(),
             formant_filters,
             formant_amps,
+            formant_cache: FormantCache::default(),
             poly_lfo: make_poly_lfo(sample_rate),
             poly_lfo_cache: LfoCache::default(),
             note_random: 0.0,
@@ -1147,6 +1151,80 @@ impl LfoCache {
         self.shape = Some(shape);
         self.hz = hz;
         changed
+    }
+}
+
+#[derive(Default)]
+struct FilterCoeffCache {
+    cutoff: f32,
+    q: f32,
+    drive_db: f32,
+    style: usize,
+    shelf: usize,
+    tanh_on: bool,
+    blend: f32,
+    valid: bool,
+}
+
+#[derive(Clone, Copy)]
+struct FilterCoeffInput {
+    cutoff: f32,
+    q: f32,
+    drive_db: f32,
+    style: usize,
+    shelf: usize,
+    tanh_on: bool,
+    blend: f32,
+}
+
+impl FilterCoeffCache {
+    fn update(&mut self, input: FilterCoeffInput) -> bool {
+        let dirty = !self.valid
+            || (self.cutoff - input.cutoff).abs() > 1e-4
+            || (self.q - input.q).abs() > 1e-6
+            || (self.drive_db - input.drive_db).abs() > 1e-4
+            || self.style != input.style
+            || self.shelf != input.shelf
+            || self.tanh_on != input.tanh_on
+            || (self.blend - input.blend).abs() > 1e-6;
+        if dirty {
+            self.cutoff = input.cutoff;
+            self.q = input.q;
+            self.drive_db = input.drive_db;
+            self.style = input.style;
+            self.shelf = input.shelf;
+            self.tanh_on = input.tanh_on;
+            self.blend = input.blend;
+            self.valid = true;
+        }
+        dirty
+    }
+
+    fn invalidate(&mut self) {
+        self.valid = false;
+    }
+}
+
+#[derive(Default)]
+struct FormantCache {
+    x: f32,
+    y: f32,
+    valid: bool,
+}
+
+impl FormantCache {
+    fn update(&mut self, x: f32, y: f32) -> bool {
+        let dirty = !self.valid || (self.x - x).abs() > 1e-6 || (self.y - y).abs() > 1e-6;
+        if dirty {
+            self.x = x;
+            self.y = y;
+            self.valid = true;
+        }
+        dirty
+    }
+
+    fn invalidate(&mut self) {
+        self.valid = false;
     }
 }
 
@@ -1859,6 +1937,8 @@ fn start_note(
     voice.feedback.clear();
     voice.filter.reset();
     voice.filter2.reset();
+    voice.filter_cache.invalidate();
+    voice.formant_cache.invalidate();
     voice.stutter.clear();
     for filter in &mut voice.formant_filters {
         filter.reset();
@@ -1921,6 +2001,8 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                     voice.fil_env = make_env(state.sr);
                     voice.filter.reset();
                     voice.filter2.reset();
+                    voice.filter_cache.invalidate();
+                    voice.formant_cache.invalidate();
                     voice.stutter.clear();
                     for filter in &mut voice.formant_filters {
                         filter.reset();
@@ -2209,6 +2291,8 @@ impl DspState {
             voice.fil_env = make_env(sr);
             voice.filter = make_filter(sr);
             voice.filter2 = make_filter(sr);
+            voice.filter_cache.invalidate();
+            voice.formant_cache.invalidate();
             voice.shelves = [
                 make_shelf_type(FilterType::LowShelf, sr),
                 make_shelf_type(FilterType::Peak, sr),
@@ -2672,15 +2756,28 @@ impl DspState {
                         0.0
                     };
                     let drive = filter_drive_lin(drive_db);
+                    let style = usize::from(style_index(controls.filter_style));
+                    let shelf_index = usize::from(shelf_index(controls.filter_shelf));
+                    let filter_dirty = voice.filter_cache.update(FilterCoeffInput {
+                        cutoff,
+                        q,
+                        drive_db,
+                        style,
+                        shelf: shelf_index,
+                        tanh_on: controls.filter_tanh,
+                        blend: controls.filter_blend,
+                    });
                     let input = if mix.is_finite() { mix } else { 0.0 };
                     let pre_filter_input = if controls.filter_tanh {
                         soft_clip_tanh(input, drive)
                     } else {
                         input * drive
                     };
-                    match style_index(controls.filter_style) {
+                    match style {
                         0 => {
-                            let _ = voice.filter.set_params(cutoff, q);
+                            if filter_dirty {
+                                let _ = voice.filter.set_params(cutoff, q);
+                            }
                             let output = voice.filter.process_sample(pre_filter_input);
                             mix = mix_svf_helm(
                                 &output,
@@ -2690,8 +2787,10 @@ impl DspState {
                         }
                         1 => {
                             let q = cascade_q(q);
-                            let _ = voice.filter.set_params(cutoff, q);
-                            let _ = voice.filter2.set_params(cutoff, q);
+                            if filter_dirty {
+                                let _ = voice.filter.set_params(cutoff, q);
+                                let _ = voice.filter2.set_params(cutoff, q);
+                            }
                             let first = voice.filter.process_sample(pre_filter_input);
                             let middle = soft_clip_tanh(
                                 mix_svf_helm(&first, pre_filter_input, controls.filter_blend),
@@ -2701,9 +2800,10 @@ impl DspState {
                             mix = mix_svf_helm(&second, middle, controls.filter_blend);
                         }
                         _ => {
-                            let shelf_index = usize::from(shelf_index(controls.filter_shelf));
                             let shelf = &mut voice.shelves[shelf_index];
-                            let _ = shelf.set_params(cutoff, q, drive_db);
+                            if filter_dirty {
+                                let _ = shelf.set_params(cutoff, q, drive_db);
+                            }
                             mix = shelf.process_sample(pre_filter_input);
                         }
                     }
@@ -2719,6 +2819,9 @@ impl DspState {
                 }
                 if controls.formant_on {
                     let formants = formant_corner_params(controls.formant_x, controls.formant_y);
+                    let formant_dirty = voice
+                        .formant_cache
+                        .update(controls.formant_x, controls.formant_y);
                     let mut output = 0.0;
                     for ((filter, params), amplitude) in voice
                         .formant_filters
@@ -2728,7 +2831,9 @@ impl DspState {
                     {
                         let frequency = params.0.min(sr * 0.49).max(0.1);
                         let q = (frequency / params.1).clamp(0.1, 64.0);
-                        let _ = filter.set_params(frequency, q, 0.0);
+                        if formant_dirty {
+                            let _ = filter.set_params(frequency, q, 0.0);
+                        }
                         *amplitude = params.2;
                         output += filter.process_sample(mix) * *amplitude;
                     }
@@ -2780,6 +2885,8 @@ impl DspState {
                     voice.arp_owned = false;
                     voice.filter.reset();
                     voice.filter2.reset();
+                    voice.filter_cache.invalidate();
+                    voice.formant_cache.invalidate();
                     voice.stutter.clear();
                     for filter in &mut voice.formant_filters {
                         filter.reset();
@@ -2900,6 +3007,8 @@ fn choke_arp_voices(state: &mut DspState, sample_offset: u32) {
         voice.fil_env = make_env(state.sr);
         voice.filter.reset();
         voice.filter2.reset();
+        voice.filter_cache.invalidate();
+        voice.formant_cache.invalidate();
         voice.stutter.clear();
         for filter in &mut voice.formant_filters {
             filter.reset();
@@ -4617,5 +4726,38 @@ mod block_controls_tests {
         assert!(!cache.update(LfoShape::Sine, 2.0));
         assert!(cache.update(LfoShape::Triangle, 2.0));
         assert!(cache.update(LfoShape::Triangle, 3.0));
+    }
+}
+
+#[cfg(test)]
+mod filter_cache_tests {
+    use super::*;
+
+    #[test]
+    fn static_filter_held_note_stays_finite_nonzero() {
+        let mut cache = FilterCoeffCache::default();
+        let input = |cutoff, style| FilterCoeffInput {
+            cutoff,
+            q: 0.7,
+            drive_db: 0.0,
+            style,
+            shelf: 0,
+            tanh_on: false,
+            blend: 0.5,
+        };
+        assert!(cache.update(input(1_000.0, 0)));
+        assert!(!cache.update(input(1_000.0, 0)));
+        assert!(!cache.update(input(1_000.000_05, 0)));
+        assert!(cache.update(input(1_000.000_1, 0)));
+        assert!(cache.update(input(1_000.000_1, 1)));
+    }
+
+    #[test]
+    fn formant_cache_refreshes_when_coordinates_move() {
+        let mut cache = FormantCache::default();
+        assert!(cache.update(0.25, 0.75));
+        assert!(!cache.update(0.25, 0.75));
+        assert!(!cache.update(0.250_000_5, 0.75));
+        assert!(cache.update(0.250_001_1, 0.75));
     }
 }
