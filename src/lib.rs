@@ -1162,9 +1162,24 @@ mod tests {
         notes.push(NoteEvent::on(0, 1, 69, 1.0));
         let (left, right, _) = render_block(&mut state, &params, notes, 512, 48_000.0);
         assert!(left.iter().chain(&right).any(|sample| sample.abs() > 0.001));
-        assert!(!params.output_tap.drain().is_empty());
-        assert!(f32::from_bits(params.output_peak_l.load(Ordering::Relaxed)) > 0.001);
-        assert!(f32::from_bits(params.output_peak_r.load(Ordering::Relaxed)) > 0.001);
+        let peak_l = left.iter().map(|sample| sample.abs()).fold(0.0, f32::max);
+        let peak_r = right.iter().map(|sample| sample.abs()).fold(0.0, f32::max);
+        assert_eq!(
+            f32::from_bits(params.output_peak_l.load(Ordering::Relaxed)).to_bits(),
+            peak_l.to_bits()
+        );
+        assert_eq!(
+            f32::from_bits(params.output_peak_r.load(Ordering::Relaxed)).to_bits(),
+            peak_r.to_bits()
+        );
+        let tapped = params.output_tap.drain();
+        assert_eq!(tapped.len(), 32);
+        for (sample, index) in tapped.iter().zip((0..512).step_by(16)) {
+            assert_eq!(
+                sample.to_bits(),
+                ((left[index] + right[index]) * 0.5).to_bits()
+            );
+        }
     }
 
     #[test]

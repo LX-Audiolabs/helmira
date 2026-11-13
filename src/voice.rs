@@ -26,10 +26,10 @@ const MAX_VOICES: usize = 32;
 const MAX_UNISON: usize = 15;
 const FEEDBACK_DELAY_LEN: usize = 8192;
 const MAX_FEEDBACK_SAMPLES: f32 = 8000.0;
-const STUTTER_MAX_SAMPLES: usize = 96_000;
-const STUTTER_MAX_SAMPLES_F: f32 = 96_000.0;
-const MAX_DELAY_SAMPLES: usize = 300_000;
-const MAX_DELAY_SAMPLES_F: f32 = 299_999.0;
+const STUTTER_MAX_SAMPLES: usize = 48_000;
+const STUTTER_MAX_SAMPLES_F: f32 = 48_000.0;
+const MAX_DELAY_SAMPLES: usize = 291_000;
+const MAX_DELAY_SAMPLES_F: f32 = 290_999.0;
 // 100 ms pre-delay headroom at 192 kHz.
 const MAX_PRE_DELAY_SAMPLES: usize = 19_200;
 const MAX_PRE_DELAY_SAMPLES_F: f32 = 19_199.0;
@@ -570,6 +570,24 @@ fn rebuild_user_routes(params: &HelmiraParams, routes: &mut ModRouteTable<64>) {
     }
 }
 
+fn routes_fingerprint(params: &HelmiraParams) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    for id in 54..=101 {
+        hash ^= u64::from(id);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01B3);
+        for byte in params
+            .get_plain(id)
+            .unwrap_or_default()
+            .to_bits()
+            .to_le_bytes()
+        {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(0x0000_0100_0000_01B3);
+        }
+    }
+    hash
+}
+
 struct FeedbackDelay {
     buf: Box<[f32; FEEDBACK_DELAY_LEN]>,
     offset: usize,
@@ -744,10 +762,13 @@ struct Voice {
     filter: StateVariableFilter,
     filter2: StateVariableFilter,
     shelves: [BiquadFilter; 3],
+    filter_cache: FilterCoeffCache,
     stutter: StutterState,
     formant_filters: [BiquadFilter; 3],
     formant_amps: [f32; 3],
+    formant_cache: FormantCache,
     poly_lfo: Lfo,
+    poly_lfo_cache: LfoCache,
     note_random: f32,
     note_id: i32,
     key: i16,
@@ -767,7 +788,7 @@ struct Voice {
 }
 
 impl Voice {
-    fn new(sample_rate: f32) -> Self {
+    fn new(sample_rate: f32, slot: usize) -> Self {
         let (formant_filters, formant_amps) = make_formant_filters(sample_rate);
         Self {
             osc1: make_osc(sample_rate),
@@ -778,7 +799,7 @@ impl Voice {
             xmod2: 0.0,
             feedback: FeedbackDelay::new(),
             sub: make_osc(sample_rate),
-            noise: make_noises(sample_rate),
+            noise: make_noises(sample_rate, noise_base_seed(slot)),
             env: make_env(sample_rate),
             mod_env: make_env(sample_rate),
             fil_env: make_env(sample_rate),
@@ -789,10 +810,13 @@ impl Voice {
                 make_shelf_type(FilterType::Peak, sample_rate),
                 make_shelf_type(FilterType::HighShelf, sample_rate),
             ],
+            filter_cache: FilterCoeffCache::default(),
             stutter: StutterState::new(),
             formant_filters,
             formant_amps,
+            formant_cache: FormantCache::default(),
             poly_lfo: make_poly_lfo(sample_rate),
+            poly_lfo_cache: LfoCache::default(),
             note_random: 0.0,
             note_id: -1,
             key: 0,
@@ -824,15 +848,33 @@ fn make_osc(sample_rate: f32) -> Oscillator {
     Oscillator::from_host(Waveform::Saw, FALLBACK_HZ, sample_rate)
 }
 
-fn make_noises(sample_rate: f32) -> [Oscillator; 3] {
-    // shortcut: AURA Oscillator hardcodes noise seed 42 and keeps noise_gen private,
-    // so every voice's white/pink/brown streams stay phase-locked. Upgrade when
-    // from_host/new takes a seed (or exposes reseed).
+#[allow(clippy::cast_possible_truncation)]
+fn noise_base_seed(slot: usize) -> u32 {
+    0xA5A5u32
+        .wrapping_mul((slot as u32).wrapping_add(1))
+        .wrapping_add(1)
+}
+
+fn make_noises(sample_rate: f32, base: u32) -> [Oscillator; 3] {
     [
-        Oscillator::from_host(Waveform::WhiteNoise, FALLBACK_HZ, sample_rate),
-        Oscillator::from_host(Waveform::PinkNoise, FALLBACK_HZ, sample_rate),
-        Oscillator::from_host(Waveform::BrownNoise, FALLBACK_HZ, sample_rate),
+        Oscillator::from_host_with_seed(Waveform::WhiteNoise, FALLBACK_HZ, sample_rate, base),
+        Oscillator::from_host_with_seed(
+            Waveform::PinkNoise,
+            FALLBACK_HZ,
+            sample_rate,
+            base ^ 0x9E37_79B9,
+        ),
+        Oscillator::from_host_with_seed(
+            Waveform::BrownNoise,
+            FALLBACK_HZ,
+            sample_rate,
+            base.wrapping_add(0x85EB_CA6B),
+        ),
     ]
+}
+
+fn next_noise_sample(noise: &mut [Oscillator; 3], color: usize) -> f32 {
+    noise[color].next_sample()
 }
 
 fn noise_color_index(value: i64) -> usize {
@@ -857,6 +899,24 @@ fn next_xmod(lookup_phase: f32, amount: f32) -> f32 {
 fn osc_gain(stored: f32) -> f32 {
     let x = stored.clamp(0.0, 1.0);
     x * x
+}
+
+fn pitch_hz_muls(pitch: f32, pitch1: f32, pitch2: f32) -> (f32, f32, f32) {
+    if pitch.abs() < 1e-12 && pitch1.abs() < 1e-12 && pitch2.abs() < 1e-12 {
+        return (1.0, 1.0, 1.0);
+    }
+    let mul = 2.0_f32.powf(pitch / 12.0);
+    let mul1 = if pitch1.to_bits() == pitch.to_bits() {
+        mul
+    } else {
+        2.0_f32.powf(pitch1 / 12.0)
+    };
+    let mul2 = if pitch2.to_bits() == pitch.to_bits() {
+        mul
+    } else {
+        2.0_f32.powf(pitch2 / 12.0)
+    };
+    (mul, mul1, mul2)
 }
 
 fn velocity_amp_mul(velocity: f32, track: f32) -> f32 {
@@ -1103,14 +1163,215 @@ struct LfoSettings {
 }
 
 #[derive(Clone, Copy)]
+struct MonoLfoControls {
+    settings: LfoSettings,
+    retrigger: f32,
+    amplitude: f32,
+}
+
+#[derive(Clone, Copy)]
 struct TempoContext {
     bpm: f32,
     position_beats: Option<f64>,
 }
 
-fn apply_lfo(lfo: &mut Lfo, settings: LfoSettings, bpm: f32, sample_rate: f32) {
-    lfo.set_shape(poly_lfo_shape(settings.waveform));
-    let _ = lfo.set_frequency(bounded_lfo_hz(settings, bpm, sample_rate));
+#[derive(Default)]
+struct LfoCache {
+    shape: Option<LfoShape>,
+    hz: f32,
+}
+
+impl LfoCache {
+    fn update(&mut self, shape: LfoShape, hz: f32) -> bool {
+        let changed = self.shape != Some(shape) || self.hz.to_bits() != hz.to_bits();
+        self.shape = Some(shape);
+        self.hz = hz;
+        changed
+    }
+}
+
+#[derive(Default)]
+struct FilterCoeffCache {
+    cutoff: f32,
+    q: f32,
+    drive_db: f32,
+    style: usize,
+    shelf: usize,
+    tanh_on: bool,
+    blend: f32,
+    valid: bool,
+}
+
+#[derive(Clone, Copy)]
+struct FilterCoeffInput {
+    cutoff: f32,
+    q: f32,
+    drive_db: f32,
+    style: usize,
+    shelf: usize,
+    tanh_on: bool,
+    blend: f32,
+}
+
+impl FilterCoeffCache {
+    fn update(&mut self, input: FilterCoeffInput) -> bool {
+        let dirty = !self.valid
+            || (self.cutoff - input.cutoff).abs() > 1e-4
+            || (self.q - input.q).abs() > 1e-6
+            || (self.drive_db - input.drive_db).abs() > 1e-4
+            || self.style != input.style
+            || self.shelf != input.shelf
+            || self.tanh_on != input.tanh_on
+            || (self.blend - input.blend).abs() > 1e-6;
+        if dirty {
+            self.cutoff = input.cutoff;
+            self.q = input.q;
+            self.drive_db = input.drive_db;
+            self.style = input.style;
+            self.shelf = input.shelf;
+            self.tanh_on = input.tanh_on;
+            self.blend = input.blend;
+            self.valid = true;
+        }
+        dirty
+    }
+
+    fn invalidate(&mut self) {
+        self.valid = false;
+    }
+}
+
+#[derive(Default)]
+struct FormantCache {
+    x: f32,
+    y: f32,
+    valid: bool,
+}
+
+impl FormantCache {
+    fn update(&mut self, x: f32, y: f32) -> bool {
+        let dirty = !self.valid || (self.x - x).abs() > 1e-6 || (self.y - y).abs() > 1e-6;
+        if dirty {
+            self.x = x;
+            self.y = y;
+            self.valid = true;
+        }
+        dirty
+    }
+
+    fn invalidate(&mut self) {
+        self.valid = false;
+    }
+}
+
+#[derive(Clone, Copy)]
+struct BlockControls {
+    master: f32,
+    noise_color: i64,
+    filter_on: bool,
+    filter_style: f32,
+    filter_shelf: f32,
+    cutoff: f32,
+    resonance: f32,
+    filter_blend: f32,
+    filter_drive: f32,
+    filter_tanh: bool,
+    fil_env_depth: f32,
+    keytrack: f32,
+    stutter_on: bool,
+    stutter_hz: f32,
+    resample_hz: f32,
+    stutter_softness: f32,
+    formant_on: bool,
+    formant_x: f32,
+    formant_y: f32,
+    spread1: f32,
+    spread2: f32,
+    velocity_track: f32,
+    poly_lfo_settings: LfoSettings,
+    poly_lfo_amplitude: f32,
+    mono_lfo_1: MonoLfoControls,
+    mono_lfo_2: MonoLfoControls,
+    smooth_random_hz: f32,
+    smooth_random_smoothing: f32,
+    smooth_random_amplitude: f32,
+}
+
+impl BlockControls {
+    fn capture(params: &HelmiraParams, bpm: f32) -> Self {
+        Self {
+            master: params.master.value(),
+            noise_color: params.noise_color.value(),
+            filter_on: params.filter_on.value() >= 0.5,
+            filter_style: params.filter_style.value(),
+            filter_shelf: params.filter_shelf.value(),
+            cutoff: params.cutoff.value(),
+            resonance: params.resonance.value(),
+            filter_blend: params.filter_blend.value(),
+            filter_drive: params.filter_drive.value(),
+            filter_tanh: params.filter_tanh.value() >= 0.5,
+            fil_env_depth: params.fil_env_depth.value(),
+            keytrack: params.keytrack.value(),
+            stutter_on: params.stutter_on.value() >= 0.5,
+            stutter_hz: stutter_hz(
+                params.stutter_frequency.value(),
+                params.stutter_sync.value(),
+                params.stutter_tempo.value(),
+                bpm,
+            ),
+            resample_hz: resample_hz(
+                params.stutter_resample_frequency.value(),
+                params.stutter_resample_sync.value(),
+                params.stutter_resample_tempo.value(),
+                bpm,
+            ),
+            stutter_softness: params.stutter_softness.value(),
+            formant_on: params.formant_on.value() >= 0.5,
+            formant_x: params.formant_x.value(),
+            formant_y: params.formant_y.value(),
+            spread1: params.osc_1_unison_spread.value(),
+            spread2: params.osc_2_unison_spread.value(),
+            velocity_track: params.velocity_track.value(),
+            poly_lfo_settings: poly_lfo_settings(params),
+            poly_lfo_amplitude: params.poly_lfo_amplitude.value(),
+            mono_lfo_1: MonoLfoControls {
+                settings: mono_lfo_settings(params, true).0,
+                retrigger: params.mono_lfo_1_retrigger.value(),
+                amplitude: params.mono_lfo_1_amplitude.value(),
+            },
+            mono_lfo_2: MonoLfoControls {
+                settings: mono_lfo_settings(params, false).0,
+                retrigger: params.mono_lfo_2_retrigger.value(),
+                amplitude: params.mono_lfo_2_amplitude.value(),
+            },
+            smooth_random_hz: smooth_random_hz(
+                params.smooth_random_rate.value(),
+                params.smooth_random_sync.value(),
+                params.smooth_random_tempo.value(),
+                bpm,
+            ),
+            smooth_random_smoothing: params.smooth_random_smoothing.value(),
+            smooth_random_amplitude: params.smooth_random_amplitude.value(),
+        }
+    }
+}
+
+fn apply_lfo(
+    lfo: &mut Lfo,
+    cache: &mut LfoCache,
+    settings: LfoSettings,
+    bpm: f32,
+    sample_rate: f32,
+) {
+    let shape = poly_lfo_shape(settings.waveform);
+    let hz = bounded_lfo_hz(settings, bpm, sample_rate);
+    if cache.shape != Some(shape) {
+        lfo.set_shape(shape);
+    }
+    if cache.hz.to_bits() != hz.to_bits() || cache.shape.is_none() {
+        let _ = lfo.set_frequency(hz);
+    }
+    let _ = cache.update(shape, hz);
     lfo.depth = 1.0;
 }
 
@@ -1151,22 +1412,21 @@ fn mono_lfo_settings(params: &HelmiraParams, first: bool) -> (LfoSettings, f32, 
 
 fn tick_mono_lfo(
     lfo: &mut Lfo,
-    settings: LfoSettings,
-    retrigger: f32,
-    amplitude: f32,
+    cache: &mut LfoCache,
+    controls: MonoLfoControls,
     clock: TempoContext,
     sr: f32,
     sample_index: usize,
 ) -> f32 {
-    apply_lfo(lfo, settings, clock.bpm, sr);
-    if retrigger_mode(retrigger) == 2
+    apply_lfo(lfo, cache, controls.settings, clock.bpm, sr);
+    if retrigger_mode(controls.retrigger) == 2
         && let Some(position_beats) = clock.position_beats
     {
         #[allow(clippy::cast_precision_loss)]
-        if sync_mode(settings.sync) == 0 {
+        if sync_mode(controls.settings.sync) == 0 {
             // Freerun lock: phase from wall time × free Hz, not the tempo dial.
-            let free_hz = if settings.free_hz.is_finite() {
-                f64::from(settings.free_hz.clamp(0.01, 20.0))
+            let free_hz = if controls.settings.free_hz.is_finite() {
+                f64::from(controls.settings.free_hz.clamp(0.01, 20.0))
             } else {
                 1.0
             };
@@ -1176,11 +1436,14 @@ fn tick_mono_lfo(
         } else {
             let sample_position = position_beats
                 + sample_index as f64 * f64::from(clock.bpm) / (60.0 * f64::from(sr));
-            let beats_per_cycle = f64::from(helm_beats_per_cycle(settings.tempo, settings.sync));
+            let beats_per_cycle = f64::from(helm_beats_per_cycle(
+                controls.settings.tempo,
+                controls.settings.sync,
+            ));
             lfo.set_phase(phase_from_beats(sample_position, beats_per_cycle));
         }
     }
-    lfo.next_value() * finite_lfo_amp(amplitude)
+    lfo.next_value() * finite_lfo_amp(controls.amplitude)
 }
 
 fn finite_lfo_amp(raw: f32) -> f32 {
@@ -1615,6 +1878,15 @@ fn supersaw_pan_index(side_voice: usize) -> usize {
     }
 }
 
+fn unison_pan_table(voices: usize, spread: f32) -> [(f32, f32); MAX_UNISON] {
+    let mut table = [(0.0, 0.0); MAX_UNISON];
+    for (index, gains) in table.iter_mut().enumerate().take(voices.min(MAX_UNISON)) {
+        let pan = unison_voice_pan_gains(index, voices, spread, PanLaw::EqualPower);
+        *gains = (pan.left, pan.right);
+    }
+    table
+}
+
 fn supersaw_start_phase(note_random: f32, voice: usize) -> f32 {
     const PHASE_OFFSETS: [f32; 7] = [0.0, 0.17, 0.41, 0.68, 0.89, 0.29, 0.57];
     let note_phase = if note_random.is_finite() {
@@ -1716,6 +1988,8 @@ fn start_note(
     voice.feedback.clear();
     voice.filter.reset();
     voice.filter2.reset();
+    voice.filter_cache.invalidate();
+    voice.formant_cache.invalidate();
     voice.stutter.clear();
     for filter in &mut voice.formant_filters {
         filter.reset();
@@ -1735,6 +2009,7 @@ fn start_note(
     voice.fil_env.gate_on();
     apply_lfo(
         &mut voice.poly_lfo,
+        &mut voice.poly_lfo_cache,
         poly_lfo_settings(params),
         FALLBACK_BPM,
         sr,
@@ -1777,6 +2052,8 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                     voice.fil_env = make_env(state.sr);
                     voice.filter.reset();
                     voice.filter2.reset();
+                    voice.filter_cache.invalidate();
+                    voice.formant_cache.invalidate();
                     voice.stutter.clear();
                     for filter in &mut voice.formant_filters {
                         filter.reset();
@@ -1857,6 +2134,8 @@ struct VoiceRenderConfig {
     raw_noise: f32,
     unison_voices1: usize,
     unison_voices2: usize,
+    pan1: [(f32, f32); MAX_UNISON],
+    pan2: [(f32, f32); MAX_UNISON],
     base_hz1: f32,
     base_hz2: f32,
     base_hz_sub: f32,
@@ -1918,6 +2197,8 @@ pub struct DspState {
     voices: [Voice; MAX_VOICES],
     mono_lfo_1: Lfo,
     mono_lfo_2: Lfo,
+    mono_lfo_1_cache: LfoCache,
+    mono_lfo_2_cache: LfoCache,
     smooth_random: SmoothRandomClock,
     random_state: u32,
     /// Monotonic free-run / playhead step counter (Rule 2). Display index is mapped.
@@ -1928,6 +2209,9 @@ pub struct DspState {
     step_smooth_y: f32,
     // Rebuilt from automated CLAP route parameters once per render range.
     mod_routes: ModRouteTable<64>,
+    last_routes_fp: u64,
+    #[cfg(test)]
+    rebuild_count: u32,
     pending_ends: NoteBuffer,
     inbound: NoteBuffer,
     delay_l: DelayLine,
@@ -1969,11 +2253,13 @@ impl DspState {
         pending_ends.reserve(MAX_VOICES);
         let mut inbound = NoteBuffer::new();
         inbound.reserve(64);
-        let voices = std::array::from_fn(|_| Voice::new(sr));
+        let voices = std::array::from_fn(|slot| Voice::new(sr, slot));
         Self {
             voices,
             mono_lfo_1: make_poly_lfo(sr),
             mono_lfo_2: make_poly_lfo(sr),
+            mono_lfo_1_cache: LfoCache::default(),
+            mono_lfo_2_cache: LfoCache::default(),
             smooth_random: SmoothRandomClock::new(0x6d2b_79f5),
             random_state: 0x1a2b_3c4d,
             step_count: 0,
@@ -1981,6 +2267,9 @@ impl DspState {
             step_index: 0,
             step_smooth_y: 0.0,
             mod_routes: ModRouteTable::new(),
+            last_routes_fp: u64::MAX,
+            #[cfg(test)]
+            rebuild_count: 0,
             pending_ends,
             inbound,
             delay_l: DelayLine::new(MAX_DELAY_SAMPLES),
@@ -2022,6 +2311,8 @@ impl DspState {
         self.scope_phase = 0;
         self.mono_lfo_1 = make_poly_lfo(sr);
         self.mono_lfo_2 = make_poly_lfo(sr);
+        self.mono_lfo_1_cache = LfoCache::default();
+        self.mono_lfo_2_cache = LfoCache::default();
         self.smooth_random = SmoothRandomClock::new(0x6d2b_79f5);
         self.random_state = 0x1a2b_3c4d;
         self.step_count = 0;
@@ -2044,7 +2335,7 @@ impl DspState {
         self.arp_was_on = false;
         self.arp_active_note_id = -1;
         self.arp_active_key = 0;
-        for voice in &mut self.voices {
+        for (slot, voice) in self.voices.iter_mut().enumerate() {
             voice.osc1 = make_osc(sr);
             voice.osc2 = make_osc(sr);
             voice.osc1_extra = std::array::from_fn(|_| make_osc(sr));
@@ -2053,12 +2344,14 @@ impl DspState {
             voice.xmod2 = 0.0;
             voice.feedback.clear();
             voice.sub = make_osc(sr);
-            voice.noise = make_noises(sr);
+            voice.noise = make_noises(sr, noise_base_seed(slot));
             voice.env = make_env(sr);
             voice.mod_env = make_env(sr);
             voice.fil_env = make_env(sr);
             voice.filter = make_filter(sr);
             voice.filter2 = make_filter(sr);
+            voice.filter_cache.invalidate();
+            voice.formant_cache.invalidate();
             voice.shelves = [
                 make_shelf_type(FilterType::LowShelf, sr),
                 make_shelf_type(FilterType::Peak, sr),
@@ -2067,6 +2360,7 @@ impl DspState {
             voice.stutter.clear();
             (voice.formant_filters, voice.formant_amps) = make_formant_filters(sr);
             voice.poly_lfo = make_poly_lfo(sr);
+            voice.poly_lfo_cache = LfoCache::default();
             voice.note_random = 0.0;
             voice.note_id = -1;
             voice.key = 0;
@@ -2079,6 +2373,11 @@ impl DspState {
         self.pending_ends.clear();
         self.inbound.clear();
         self.mod_routes.clear();
+        self.last_routes_fp = u64::MAX;
+        #[cfg(test)]
+        {
+            self.rebuild_count = 0;
+        }
     }
 }
 
@@ -2114,9 +2413,18 @@ impl DspState {
         to: usize,
         clock: TempoContext,
     ) {
-        let master = params.master.value();
+        let controls = BlockControls::capture(params, clock.bpm);
+        let master = controls.master;
         let outs = buffer.num_outputs();
-        rebuild_user_routes(params, &mut self.mod_routes);
+        let routes_fp = routes_fingerprint(params);
+        if routes_fp != self.last_routes_fp {
+            rebuild_user_routes(params, &mut self.mod_routes);
+            self.last_routes_fp = routes_fp;
+            #[cfg(test)]
+            {
+                self.rebuild_count = self.rebuild_count.wrapping_add(1);
+            }
+        }
         let routes = &self.mod_routes;
 
         for channel in 0..outs {
@@ -2177,6 +2485,8 @@ impl DspState {
                 raw_noise,
                 unison_voices1,
                 unison_voices2,
+                pan1: unison_pan_table(unison_voices1, controls.spread1),
+                pan2: unison_pan_table(unison_voices2, controls.spread2),
                 base_hz1,
                 base_hz2,
                 base_hz_sub: voice.sub.frequency(),
@@ -2224,37 +2534,27 @@ impl DspState {
         }
 
         for sample_index in from..to {
-            let (settings_1, retrigger_1, amplitude_1) = mono_lfo_settings(params, true);
-            let (settings_2, retrigger_2, amplitude_2) = mono_lfo_settings(params, false);
             let mono_lfo_1 = tick_mono_lfo(
                 &mut self.mono_lfo_1,
-                settings_1,
-                retrigger_1,
-                amplitude_1,
+                &mut self.mono_lfo_1_cache,
+                controls.mono_lfo_1,
                 clock,
                 sr,
                 sample_index,
             );
             let mono_lfo_2 = tick_mono_lfo(
                 &mut self.mono_lfo_2,
-                settings_2,
-                retrigger_2,
-                amplitude_2,
+                &mut self.mono_lfo_2_cache,
+                controls.mono_lfo_2,
                 clock,
                 sr,
                 sample_index,
             );
-            let smooth_random_hz_value = smooth_random_hz(
-                params.smooth_random_rate.value(),
-                params.smooth_random_sync.value(),
-                params.smooth_random_tempo.value(),
-                clock.bpm,
-            );
             let smooth_random = self.smooth_random.tick(
-                smooth_random_hz_value,
+                controls.smooth_random_hz,
                 sr,
-                params.smooth_random_smoothing.value(),
-            ) * finite_lfo_amp(params.smooth_random_amplitude.value());
+                controls.smooth_random_smoothing,
+            ) * finite_lfo_amp(controls.smooth_random_amplitude);
             let step_seq = tick_step_seq(
                 &mut self.step_count,
                 &mut self.step_index,
@@ -2274,12 +2574,13 @@ impl DspState {
                 }
                 apply_lfo(
                     &mut voice.poly_lfo,
-                    poly_lfo_settings(params),
+                    &mut voice.poly_lfo_cache,
+                    controls.poly_lfo_settings,
                     clock.bpm,
                     sr,
                 );
                 let poly_lfo =
-                    voice.poly_lfo.next_value() * finite_lfo_amp(params.poly_lfo_amplitude.value());
+                    voice.poly_lfo.next_value() * finite_lfo_amp(controls.poly_lfo_amplitude);
                 let mut src = [0.0_f32; 10];
                 let mut dst = [0.0_f32; 13];
                 src[usize::from(SRC_AMP_ENV)] = voice.env.next_value();
@@ -2302,9 +2603,7 @@ impl DspState {
                 let pitch2 = pitch
                     + finite_mod(dst[usize::from(DST_OSC2_TRANSPOSE)])
                     + finite_mod(dst[usize::from(DST_OSC2_TUNE)]);
-                let hz_mul1 = 2.0_f32.powf(pitch1 / 12.0);
-                let hz_mul2 = 2.0_f32.powf(pitch2 / 12.0);
-                let hz_mul = 2.0_f32.powf(pitch / 12.0);
+                let (hz_mul, hz_mul1, hz_mul2) = pitch_hz_muls(pitch, pitch1, pitch2);
                 let valid1 = set_routed_frequency(&mut voice.osc1, config.base_hz1 * hz_mul1, sr);
                 let valid2 = set_routed_frequency(&mut voice.osc2, config.base_hz2 * hz_mul2, sr);
                 let valid_sub =
@@ -2368,29 +2667,17 @@ impl DspState {
                     };
                     (s1, s2)
                 };
-                let spread1 = params.osc_1_unison_spread.value();
-                let spread2 = params.osc_2_unison_spread.value();
                 // Equal-power center is 1/sqrt(2). Scale so spread 0 dual-mono L=R=sample
                 // matches the pre-spread mono path (full level on both channels).
                 let mono_center = std::f32::consts::SQRT_2;
                 let center_index1 = if config.supersaw1 { 3 } else { 0 };
                 let center_index2 = if config.supersaw2 { 3 } else { 0 };
-                let gains1 = unison_voice_pan_gains(
-                    center_index1,
-                    config.unison_voices1,
-                    spread1,
-                    PanLaw::EqualPower,
-                );
-                let gains2 = unison_voice_pan_gains(
-                    center_index2,
-                    config.unison_voices2,
-                    spread2,
-                    PanLaw::EqualPower,
-                );
-                let mut l1 = s1 * gains1.left * mono_center;
-                let mut r1 = s1 * gains1.right * mono_center;
-                let mut l2 = s2 * gains2.left * mono_center;
-                let mut r2 = s2 * gains2.right * mono_center;
+                let (gain1_l, gain1_r) = config.pan1[center_index1];
+                let (gain2_l, gain2_r) = config.pan2[center_index2];
+                let mut l1 = s1 * gain1_l * mono_center;
+                let mut r1 = s1 * gain1_r * mono_center;
+                let mut l2 = s2 * gain2_l * mono_center;
+                let mut r2 = s2 * gain2_r * mono_center;
                 let (center1, center_l1, center_r1) = (s1, l1, r1);
                 let (center2, center_l2, center_r2) = (s2, l2, r2);
                 for (index, (osc, &audible)) in voice
@@ -2415,14 +2702,9 @@ impl DspState {
                         } else {
                             index + 1
                         };
-                        let gains = unison_voice_pan_gains(
-                            pan_index,
-                            config.unison_voices1,
-                            spread1,
-                            PanLaw::EqualPower,
-                        );
-                        l1 += sample * gains.left * mono_center;
-                        r1 += sample * gains.right * mono_center;
+                        let (gain_l, gain_r) = config.pan1[pan_index];
+                        l1 += sample * gain_l * mono_center;
+                        r1 += sample * gain_r * mono_center;
                     }
                 }
                 for (index, (osc, &audible)) in voice
@@ -2447,14 +2729,9 @@ impl DspState {
                         } else {
                             index + 1
                         };
-                        let gains = unison_voice_pan_gains(
-                            pan_index,
-                            config.unison_voices2,
-                            spread2,
-                            PanLaw::EqualPower,
-                        );
-                        l2 += sample * gains.left * mono_center;
-                        r2 += sample * gains.right * mono_center;
+                        let (gain_l, gain_r) = config.pan2[pan_index];
+                        l2 += sample * gain_l * mono_center;
+                        r2 += sample * gain_r * mono_center;
                     }
                 }
                 if config.supersaw1 {
@@ -2487,14 +2764,9 @@ impl DspState {
                 } else {
                     0.0
                 };
-                // Keep all generator states aligned so host automation can switch color anytime.
-                let noise_samples = [
-                    voice.noise[0].next_sample(),
-                    voice.noise[1].next_sample(),
-                    voice.noise[2].next_sample(),
-                ];
                 let noise =
-                    noise_samples[noise_color_index(params.noise_color.value())] * gain_noise;
+                    next_noise_sample(&mut voice.noise, noise_color_index(controls.noise_color))
+                        * gain_noise;
                 let mix = s1 * gain1 + s2 * gain2 + sub + noise;
                 let mut left = l1 * gain1 + l2 * gain2 + sub + noise;
                 let mut right = r1 * gain1 + r2 * gain2 + sub + noise;
@@ -2514,85 +2786,86 @@ impl DspState {
                 }
                 let mono_before_fx = mix;
                 let mut mix = mix;
-                if params.filter_on.value() >= 0.5 {
+                if controls.filter_on {
                     let cutoff = filter_cutoff_hz(
-                        params.cutoff.value() + finite_mod(voice.pn_cutoff_mod),
-                        params.keytrack.value(),
+                        controls.cutoff + finite_mod(voice.pn_cutoff_mod),
+                        controls.keytrack,
                         voice.key,
                         voice.tuning,
                         src[usize::from(SRC_FIL_ENV)],
-                        params.fil_env_depth.value(),
+                        controls.fil_env_depth,
                         finite_mod(dst[usize::from(DST_FIL_CUTOFF)]),
                         sr,
                     );
-                    let q = resonance_to_q(params.resonance.value() + finite_mod(voice.pn_res_mod));
-                    let drive_db = if params.filter_drive.value().is_finite() {
-                        (params.filter_drive.value() + finite_mod(voice.pn_drive_mod))
-                            .clamp(-60.0, 24.0)
+                    let q = resonance_to_q(controls.resonance + finite_mod(voice.pn_res_mod));
+                    let drive_db = if controls.filter_drive.is_finite() {
+                        (controls.filter_drive + finite_mod(voice.pn_drive_mod)).clamp(-60.0, 24.0)
                     } else {
                         0.0
                     };
                     let drive = filter_drive_lin(drive_db);
+                    let style = usize::from(style_index(controls.filter_style));
+                    let shelf_index = usize::from(shelf_index(controls.filter_shelf));
+                    let filter_dirty = voice.filter_cache.update(FilterCoeffInput {
+                        cutoff,
+                        q,
+                        drive_db,
+                        style,
+                        shelf: shelf_index,
+                        tanh_on: controls.filter_tanh,
+                        blend: controls.filter_blend,
+                    });
                     let input = if mix.is_finite() { mix } else { 0.0 };
-                    let pre_filter_input = if params.filter_tanh.value() >= 0.5 {
+                    let pre_filter_input = if controls.filter_tanh {
                         soft_clip_tanh(input, drive)
                     } else {
                         input * drive
                     };
-                    match style_index(params.filter_style.value()) {
+                    match style {
                         0 => {
-                            let _ = voice.filter.set_params(cutoff, q);
+                            if filter_dirty {
+                                let _ = voice.filter.set_params(cutoff, q);
+                            }
                             let output = voice.filter.process_sample(pre_filter_input);
-                            mix = mix_svf_helm(
-                                &output,
-                                pre_filter_input,
-                                params.filter_blend.value(),
-                            );
+                            mix = mix_svf_helm(&output, pre_filter_input, controls.filter_blend);
                         }
                         1 => {
                             let q = cascade_q(q);
-                            let _ = voice.filter.set_params(cutoff, q);
-                            let _ = voice.filter2.set_params(cutoff, q);
+                            if filter_dirty {
+                                let _ = voice.filter.set_params(cutoff, q);
+                                let _ = voice.filter2.set_params(cutoff, q);
+                            }
                             let first = voice.filter.process_sample(pre_filter_input);
                             let middle = soft_clip_tanh(
-                                mix_svf_helm(&first, pre_filter_input, params.filter_blend.value()),
+                                mix_svf_helm(&first, pre_filter_input, controls.filter_blend),
                                 1.0,
                             );
                             let second = voice.filter2.process_sample(middle);
-                            mix = mix_svf_helm(&second, middle, params.filter_blend.value());
+                            mix = mix_svf_helm(&second, middle, controls.filter_blend);
                         }
                         _ => {
-                            let shelf_index = usize::from(shelf_index(params.filter_shelf.value()));
                             let shelf = &mut voice.shelves[shelf_index];
-                            let _ = shelf.set_params(cutoff, q, drive_db);
+                            if filter_dirty {
+                                let _ = shelf.set_params(cutoff, q, drive_db);
+                            }
                             mix = shelf.process_sample(pre_filter_input);
                         }
                     }
                 }
-                if params.stutter_on.value() >= 0.5 {
-                    let stutter_hz = stutter_hz(
-                        params.stutter_frequency.value(),
-                        params.stutter_sync.value(),
-                        params.stutter_tempo.value(),
-                        clock.bpm,
-                    );
-                    let resample_hz = resample_hz(
-                        params.stutter_resample_frequency.value(),
-                        params.stutter_resample_sync.value(),
-                        params.stutter_resample_tempo.value(),
-                        clock.bpm,
-                    );
+                if controls.stutter_on {
                     mix = voice.stutter.process_sample(
                         mix,
-                        stutter_hz,
-                        resample_hz,
-                        params.stutter_softness.value(),
+                        controls.stutter_hz,
+                        controls.resample_hz,
+                        controls.stutter_softness,
                         sr,
                     );
                 }
-                if params.formant_on.value() >= 0.5 {
-                    let formants =
-                        formant_corner_params(params.formant_x.value(), params.formant_y.value());
+                if controls.formant_on {
+                    let formants = formant_corner_params(controls.formant_x, controls.formant_y);
+                    let formant_dirty = voice
+                        .formant_cache
+                        .update(controls.formant_x, controls.formant_y);
                     let mut output = 0.0;
                     for ((filter, params), amplitude) in voice
                         .formant_filters
@@ -2602,7 +2875,9 @@ impl DspState {
                     {
                         let frequency = params.0.min(sr * 0.49).max(0.1);
                         let q = (frequency / params.1).clamp(0.1, 64.0);
-                        let _ = filter.set_params(frequency, q, 0.0);
+                        if formant_dirty {
+                            let _ = filter.set_params(frequency, q, 0.0);
+                        }
                         *amplitude = params.2;
                         output += filter.process_sample(mix) * *amplitude;
                     }
@@ -2612,7 +2887,7 @@ impl DspState {
                     * master
                     * voice.volume.clamp(0.0, 4.0)
                     * voice.pressure.clamp(0.0, 1.0)
-                    * velocity_amp_mul(voice.velocity, params.velocity_track.value())
+                    * velocity_amp_mul(voice.velocity, controls.velocity_track)
                     * (1.0 + finite_mod(voice.pn_amp_mod)).max(0.0)
                     * (1.0 + finite_mod(dst[usize::from(DST_AMP)])).max(0.0);
                 let mono = mix * amp;
@@ -2654,6 +2929,8 @@ impl DspState {
                     voice.arp_owned = false;
                     voice.filter.reset();
                     voice.filter2.reset();
+                    voice.filter_cache.invalidate();
+                    voice.formant_cache.invalidate();
                     voice.stutter.clear();
                     for filter in &mut voice.formant_filters {
                         filter.reset();
@@ -2696,18 +2973,72 @@ impl DspState {
             &mut self.reverb_pre_delay,
         );
         // Mono floor needs stereo sides. Bus is always stereo; guard anyway.
-        if buffer.num_outputs() < 2 {
-            return;
-        }
-        let frequency = params.mono_floor.value();
-        for i in from..to {
-            let (left, right) =
-                self.mono_floor
-                    .process(buffer.output(0)[i], buffer.output(1)[i], frequency);
-            buffer.output(0)[i] = left;
-            buffer.output(1)[i] = right;
+        if buffer.num_outputs() >= 2 {
+            let frequency = params.mono_floor.value();
+            let mut peak_l = 0.0f32;
+            let mut peak_r = 0.0f32;
+            for i in from..to {
+                let (left, right) =
+                    self.mono_floor
+                        .process(buffer.output(0)[i], buffer.output(1)[i], frequency);
+                buffer.output(0)[i] = left;
+                buffer.output(1)[i] = right;
+                let (sample_peak_l, sample_peak_r) =
+                    track_output_sample(params, self.scope_phase, left, right, true);
+                peak_l = peak_l.max(sample_peak_l);
+                peak_r = peak_r.max(sample_peak_r);
+                self.scope_phase = self.scope_phase.wrapping_add(1);
+            }
+            publish_output_peaks(params, peak_l, peak_r);
+        } else {
+            self.publish_output_metrics(params, buffer, from, to);
         }
     }
+
+    fn publish_output_metrics(
+        &mut self,
+        params: &HelmiraParams,
+        buffer: &mut AudioBuffer<'_, f32>,
+        from: usize,
+        to: usize,
+    ) {
+        let mut peak_l = 0.0f32;
+        let mut peak_r = 0.0f32;
+        let stereo = buffer.num_outputs() >= 2;
+        for i in from..to {
+            let left = buffer.output(0)[i];
+            let right = if stereo { buffer.output(1)[i] } else { left };
+            let (sample_peak_l, sample_peak_r) =
+                track_output_sample(params, self.scope_phase, left, right, stereo);
+            peak_l = peak_l.max(sample_peak_l);
+            peak_r = peak_r.max(sample_peak_r);
+            self.scope_phase = self.scope_phase.wrapping_add(1);
+        }
+        publish_output_peaks(params, peak_l, peak_r);
+    }
+}
+
+fn track_output_sample(
+    params: &HelmiraParams,
+    scope_phase: usize,
+    left: f32,
+    right: f32,
+    stereo: bool,
+) -> (f32, f32) {
+    if scope_phase & 15 == 0 {
+        let mid = if stereo { (left + right) * 0.5 } else { left };
+        params.output_tap.push(&[mid]);
+    }
+    (left.abs(), right.abs())
+}
+
+fn publish_output_peaks(params: &HelmiraParams, peak_l: f32, peak_r: f32) {
+    params
+        .output_peak_l
+        .fetch_max(peak_l.to_bits(), Ordering::Relaxed);
+    params
+        .output_peak_r
+        .fetch_max(peak_r.to_bits(), Ordering::Relaxed);
 }
 
 fn arp_hz(params: &HelmiraParams, bpm: f32) -> f32 {
@@ -2774,6 +3105,8 @@ fn choke_arp_voices(state: &mut DspState, sample_offset: u32) {
         voice.fil_env = make_env(state.sr);
         voice.filter.reset();
         voice.filter2.reset();
+        voice.filter_cache.invalidate();
+        voice.formant_cache.invalidate();
         voice.stutter.clear();
         for filter in &mut voice.formant_filters {
             filter.reset();
@@ -2964,25 +3297,6 @@ pub fn process(
     // Bus FX once per sample across the whole block. Segment-local bus would
     // double-process when combined with a final full-buffer pass.
     state.apply_bus_fx(params, buffer, 0, n, clock.bpm);
-    let mut peak_l = 0.0f32;
-    let mut peak_r = 0.0f32;
-    let outs = buffer.num_outputs();
-    for i in 0..n {
-        let left = buffer.output(0)[i];
-        let right = if outs >= 2 { buffer.output(1)[i] } else { left };
-        peak_l = peak_l.max(left.abs());
-        peak_r = peak_r.max(right.abs());
-        if state.scope_phase & 15 == 0 {
-            params.output_tap.push(&[(left + right) * 0.5]);
-        }
-        state.scope_phase = state.scope_phase.wrapping_add(1);
-    }
-    params
-        .output_peak_l
-        .fetch_max(peak_l.to_bits(), Ordering::Relaxed);
-    params
-        .output_peak_r
-        .fetch_max(peak_r.to_bits(), Ordering::Relaxed);
     for ev in state.pending_ends.iter() {
         context.notes_out.push(ev);
     }
@@ -3449,6 +3763,48 @@ mod fx_pimp_delay_tests {
             peak_l < peak_r,
             "spread>0 should shorten L vs R: L={peak_l} R={peak_r}"
         );
+    }
+
+    #[test]
+    fn maximum_tempo_and_spread_delay_keeps_long_right_echo() {
+        let params = HelmiraParams::default();
+        params.set_plain(165, 1.0);
+        params.set_plain(166, 0.0);
+        params.set_plain(167, 1.0);
+        params.set_plain(169, 1.0);
+        params.set_plain(170, 4.0);
+        params.set_plain(196, 1.0);
+        let frames = 288_002;
+        let mut left = vec![0.0; frames];
+        let mut right = vec![0.0; frames];
+        left[0] = 1.0;
+        right[0] = 1.0;
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, frames);
+        let mut delay_l = DelayLine::new(MAX_DELAY_SAMPLES);
+        let mut delay_r = DelayLine::new(MAX_DELAY_SAMPLES);
+        let mut damp_l = 0.0;
+        let mut damp_r = 0.0;
+
+        apply_delay(
+            &params,
+            &mut buffer,
+            0..frames,
+            48_000.0,
+            120.0,
+            &mut delay_l,
+            &mut delay_r,
+            &mut damp_l,
+            &mut damp_r,
+        );
+
+        assert!(
+            left[96_001] > 0.4,
+            "left target={}, peak={}",
+            left[96_001],
+            argmax_abs(&left)
+        );
+        assert!((right[288_001] - 1.0).abs() < 1e-6);
     }
 
     #[test]
@@ -4227,6 +4583,17 @@ mod stutter_tests {
             }
         }
     }
+
+    #[test]
+    fn max_stutter_capture_and_resample_period_are_capped_at_48k_samples() {
+        let mut stutter = StutterState::new();
+        for _ in 0..48_000 {
+            let _ = stutter.process_sample(0.5, 1.0, 0.5, 0.0, 96_000.0);
+        }
+        assert_eq!(stutter.memory_len, 48_000);
+        assert_eq!(stutter.resample_countdown, 0);
+        assert!(!stutter.resampling);
+    }
 }
 
 #[cfg(test)]
@@ -4417,5 +4784,378 @@ mod mono_floor_tests {
     fn zero_floor_is_exact_bypass() {
         let mut floor = MonoFloor::new(48_000.0);
         assert_eq!(floor.process(0.25, -0.5, 0.0), (0.25, -0.5));
+    }
+}
+
+#[cfg(test)]
+mod noise_tests {
+    use super::*;
+
+    #[test]
+    fn only_selected_noise_color_advances_rng() {
+        let sample_rate = 48_000.0;
+        let base = noise_base_seed(0);
+        let mut noises = make_noises(sample_rate, base);
+        let mut expected_pink = Oscillator::from_host_with_seed(
+            Waveform::PinkNoise,
+            FALLBACK_HZ,
+            sample_rate,
+            base ^ 0x9E37_79B9,
+        );
+        let mut expected_brown = Oscillator::from_host_with_seed(
+            Waveform::BrownNoise,
+            FALLBACK_HZ,
+            sample_rate,
+            base.wrapping_add(0x85EB_CA6B),
+        );
+
+        for _ in 0..32 {
+            let _ = next_noise_sample(&mut noises, 0);
+        }
+
+        assert_eq!(
+            noises[1].next_sample().to_bits(),
+            expected_pink.next_sample().to_bits()
+        );
+        assert_eq!(
+            noises[2].next_sample().to_bits(),
+            expected_brown.next_sample().to_bits()
+        );
+    }
+
+    #[test]
+    fn noise_color_switch_is_hard_and_changes_output() {
+        let sample_rate = 48_000.0;
+        let mut noises = make_noises(sample_rate, noise_base_seed(0));
+        let white = next_noise_sample(&mut noises, 0);
+        let pink = next_noise_sample(&mut noises, 1);
+        assert!(white.is_finite() && pink.is_finite());
+        assert_ne!(white.to_bits(), pink.to_bits());
+    }
+
+    #[test]
+    fn mid_note_color_switch_uses_first_inactive_stream_sample() {
+        let params = HelmiraParams::default();
+        params.set_plain(2, 0.0);
+        params.set_plain(3, 0.0);
+        params.set_plain(4, 1.0);
+        params.set_plain(6, 0.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(14, 0.0);
+        params.set_plain(17, 1.0);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 69, 1.0);
+        let mut left = [0.0; 9];
+        let mut right = [0.0; 9];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 9);
+        let clock = TempoContext {
+            bpm: FALLBACK_BPM,
+            position_beats: None,
+        };
+
+        state.render_range(&params, &mut buffer, 0, 8, clock);
+        let mut inactive_pink = state.voices[0].noise[1].clone();
+        let mut expected_pink = Oscillator::from_host_with_seed(
+            Waveform::PinkNoise,
+            FALLBACK_HZ,
+            48_000.0,
+            noise_base_seed(0) ^ 0x9E37_79B9,
+        );
+        assert_eq!(
+            inactive_pink.next_sample().to_bits(),
+            expected_pink.next_sample().to_bits()
+        );
+
+        params.set_plain(190, 1.0);
+        state.render_range(&params, &mut buffer, 8, 9, clock);
+        assert_ne!(left[0].to_bits(), left[8].to_bits());
+        let mut actual_next = state.voices[0].noise[1].clone();
+        let mut expected_next = Oscillator::from_host_with_seed(
+            Waveform::PinkNoise,
+            FALLBACK_HZ,
+            48_000.0,
+            noise_base_seed(0) ^ 0x9E37_79B9,
+        );
+        let _ = expected_next.next_sample();
+        assert_eq!(
+            actual_next.next_sample().to_bits(),
+            expected_next.next_sample().to_bits()
+        );
+    }
+}
+
+#[cfg(test)]
+mod block_controls_tests {
+    use super::*;
+
+    #[test]
+    fn captures_values_used_across_render_samples() {
+        let params = HelmiraParams::default();
+        let controls = BlockControls::capture(&params, FALLBACK_BPM);
+
+        assert_eq!(controls.master, params.master.value());
+        assert_eq!(controls.noise_color, params.noise_color.value());
+        assert_eq!(controls.cutoff, params.cutoff.value());
+        assert_eq!(controls.filter_on, params.filter_on.value() >= 0.5);
+        assert_eq!(controls.formant_x, params.formant_x.value());
+        assert_eq!(
+            controls.poly_lfo_amplitude,
+            params.poly_lfo_amplitude.value()
+        );
+    }
+
+    #[test]
+    fn lfo_cache_marks_only_changed_settings_dirty() {
+        let mut cache = LfoCache::default();
+        assert!(cache.update(LfoShape::Sine, 2.0));
+        assert!(!cache.update(LfoShape::Sine, 2.0));
+        assert!(cache.update(LfoShape::Triangle, 2.0));
+        assert!(cache.update(LfoShape::Triangle, 3.0));
+    }
+}
+
+#[cfg(test)]
+mod filter_cache_tests {
+    use super::*;
+
+    fn render_filter(params: &HelmiraParams, frames: usize) -> Vec<f32> {
+        params.set_plain(2, 0.0);
+        params.set_plain(3, 0.0);
+        params.set_plain(4, 1.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(142, 1.0);
+        params.set_plain(143, 64.0);
+        params.set_plain(144, 0.35);
+        params.set_plain(146, 0.5);
+        params.set_plain(147, 0.0);
+        params.set_plain(148, 0.0);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, params, 0, 1, 69, 1.0);
+        let mut left = vec![0.0; frames];
+        let mut outputs = [&mut left[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, frames);
+        state.render_range(
+            params,
+            &mut buffer,
+            0,
+            frames,
+            TempoContext {
+                bpm: FALLBACK_BPM,
+                position_beats: None,
+            },
+        );
+        left
+    }
+
+    #[test]
+    fn filter_coeff_cache_tracks_threshold_and_discrete_changes() {
+        let mut cache = FilterCoeffCache::default();
+        let input = |cutoff, style| FilterCoeffInput {
+            cutoff,
+            q: 0.7,
+            drive_db: 0.0,
+            style,
+            shelf: 0,
+            tanh_on: false,
+            blend: 0.5,
+        };
+        assert!(cache.update(input(1_000.0, 0)));
+        assert!(!cache.update(input(1_000.0, 0)));
+        assert!(!cache.update(input(1_000.000_05, 0)));
+        assert!(cache.update(input(1_000.000_1, 0)));
+        assert!(cache.update(input(1_000.000_1, 1)));
+    }
+
+    #[test]
+    fn formant_cache_refreshes_when_coordinates_move() {
+        let mut cache = FormantCache::default();
+        assert!(cache.update(0.25, 0.75));
+        assert!(!cache.update(0.25, 0.75));
+        assert!(!cache.update(0.250_000_5, 0.75));
+        assert!(cache.update(0.250_001_1, 0.75));
+    }
+
+    #[test]
+    fn static_filter_held_note_renders_finite_nonzero_audio() {
+        let samples = render_filter(&HelmiraParams::default(), 256);
+        assert!(samples.iter().all(|sample| sample.is_finite()));
+        assert!(samples.iter().any(|sample| sample.abs() > 1e-6));
+    }
+
+    #[test]
+    fn modulating_cutoff_still_changes_output() {
+        let static_params = HelmiraParams::default();
+        let moving_params = HelmiraParams::default();
+        moving_params.set_plain(38, 20.0);
+        moving_params.set_plain(40, 0.0);
+        moving_params.set_plain(54, f64::from(SRC_POLY_LFO));
+        moving_params.set_plain(55, f64::from(DST_FIL_CUTOFF));
+        moving_params.set_plain(56, 1.0);
+        let static_audio = render_filter(&static_params, 4_800);
+        let moving = render_filter(&moving_params, 4_800);
+        assert!(moving.iter().all(|sample| sample.is_finite()));
+        assert!(
+            static_audio
+                .iter()
+                .zip(moving)
+                .any(|(a, b)| (a - b).abs() > 1e-6)
+        );
+    }
+}
+
+#[cfg(test)]
+mod pan_table_tests {
+    use super::*;
+
+    #[test]
+    fn pan_table_matches_aura_gains_for_active_lanes() {
+        let voices = 5;
+        let spread = 0.75;
+        let table = unison_pan_table(voices, spread);
+        for (index, gains) in table.iter().take(voices).enumerate() {
+            let expected = unison_voice_pan_gains(index, voices, spread, PanLaw::EqualPower);
+            assert_eq!(gains.0.to_bits(), expected.left.to_bits());
+            assert_eq!(gains.1.to_bits(), expected.right.to_bits());
+        }
+        assert_eq!(table[voices], (0.0, 0.0));
+    }
+}
+
+#[cfg(test)]
+mod pitch_hz_tests {
+    use super::*;
+
+    #[test]
+    fn zero_pitch_mods_return_unity_multipliers() {
+        assert_eq!(pitch_hz_muls(0.0, 0.0, 0.0), (1.0, 1.0, 1.0));
+        assert_eq!(pitch_hz_muls(0.0, 1e-13, -1e-13), (1.0, 1.0, 1.0));
+    }
+
+    #[test]
+    fn nonzero_pitch_routes_keep_independent_oscillator_shifts() {
+        let (pitch, osc1, osc2) = pitch_hz_muls(0.0, 12.0, -12.0);
+        assert_eq!(pitch, 1.0);
+        assert_eq!(osc1, 2.0);
+        assert_eq!(osc2, 0.5);
+    }
+}
+
+#[cfg(test)]
+mod output_metrics_tests {
+    use super::*;
+    use std::sync::atomic::Ordering;
+
+    #[test]
+    fn stereo_metrics_track_peaks_and_scope_from_final_bus_samples() {
+        let params = HelmiraParams::default();
+        let mut state = DspState::new(48_000.0);
+        let mut left = [0.0; 17];
+        let mut right = [0.0; 17];
+        left[0] = 0.25;
+        right[0] = -0.5;
+        left[16] = -0.75;
+        right[16] = 0.25;
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 17);
+
+        state.publish_output_metrics(&params, &mut buffer, 0, 17);
+
+        assert_eq!(
+            f32::from_bits(params.output_peak_l.load(Ordering::Relaxed)),
+            0.75
+        );
+        assert_eq!(
+            f32::from_bits(params.output_peak_r.load(Ordering::Relaxed)),
+            0.5
+        );
+        let tap = params.output_tap.drain();
+        assert_eq!(tap.len(), 2);
+        assert_eq!(tap[0].to_bits(), (-0.125_f32).to_bits());
+        assert_eq!(tap[1].to_bits(), (-0.25_f32).to_bits());
+    }
+
+    #[test]
+    fn mono_metrics_duplicate_peak_and_scope_left() {
+        let params = HelmiraParams::default();
+        let mut state = DspState::new(48_000.0);
+        let mut left = [0.0; 1];
+        left[0] = -0.5;
+        let mut outputs = [&mut left[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 1);
+
+        state.publish_output_metrics(&params, &mut buffer, 0, 1);
+
+        assert_eq!(
+            f32::from_bits(params.output_peak_l.load(Ordering::Relaxed)),
+            0.5
+        );
+        assert_eq!(
+            f32::from_bits(params.output_peak_r.load(Ordering::Relaxed)),
+            0.5
+        );
+        assert_eq!(params.output_tap.drain()[0].to_bits(), (-0.5_f32).to_bits());
+    }
+}
+
+#[cfg(test)]
+mod ram_cap_tests {
+    use super::*;
+
+    #[test]
+    fn preallocation_caps_match_locked_limits() {
+        assert_eq!(STUTTER_MAX_SAMPLES, 48_000);
+        assert_eq!(STUTTER_MAX_SAMPLES_F, 48_000.0);
+        assert_eq!(MAX_DELAY_SAMPLES, 291_000);
+        assert_eq!(MAX_DELAY_SAMPLES_F, 290_999.0);
+        assert_eq!(StutterState::new().buf.len(), STUTTER_MAX_SAMPLES);
+    }
+}
+
+#[cfg(test)]
+mod route_fingerprint_tests {
+    use super::*;
+
+    #[test]
+    fn routes_rebuild_only_when_fingerprint_changes() {
+        let params = HelmiraParams::default();
+        let mut state = DspState::new(48_000.0);
+        let mut samples = [0.0; 1];
+        let mut outputs = [&mut samples[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 1);
+        let clock = TempoContext {
+            bpm: FALLBACK_BPM,
+            position_beats: None,
+        };
+
+        state.render_range(&params, &mut buffer, 0, 1, clock);
+        assert_eq!(state.rebuild_count, 1);
+        state.render_range(&params, &mut buffer, 0, 1, clock);
+        assert_eq!(state.rebuild_count, 1);
+
+        params.set_plain(54, 1.0);
+        state.render_range(&params, &mut buffer, 0, 1, clock);
+        assert_eq!(state.rebuild_count, 2);
+        params.set_plain(56, 0.5);
+        params.set_plain(59, 0.25);
+        state.render_range(&params, &mut buffer, 0, 1, clock);
+        assert_eq!(state.rebuild_count, 3);
+        params.set_plain(56, -0.5);
+        params.set_plain(59, -0.25);
+        state.render_range(&params, &mut buffer, 0, 1, clock);
+        assert_eq!(state.rebuild_count, 4);
+    }
+
+    #[test]
+    fn fingerprint_changes_when_two_route_amounts_flip_sign() {
+        let params = HelmiraParams::default();
+        params.set_plain(56, 0.5);
+        params.set_plain(59, 0.25);
+        let positive = routes_fingerprint(&params);
+
+        params.set_plain(56, -0.5);
+        params.set_plain(59, -0.25);
+
+        assert_ne!(routes_fingerprint(&params), positive);
     }
 }
