@@ -1045,13 +1045,15 @@ fn show_preset_error(ui: &AppWindow, action: &str, error: &str) {
 }
 
 fn apply_preset(ctx: &LxPluginContext<HelmiraParams>, preset: &preset::Preset) {
-    ctx.params.restore_values(
-        &preset
-            .values
-            .iter()
-            .map(|(&id, &value)| (id, value))
-            .collect::<Vec<_>>(),
-    );
+    // Host bridge gets begin/set/end per id so automation + UI see the load.
+    // No bulk gesture API yet; per-id is the honest CLAP path.
+    let infos = ctx.params.param_infos();
+    for (&id, &plain) in &preset.values {
+        let Some(info) = infos.iter().find(|info| info.id == id) else {
+            continue;
+        };
+        ctx.automate(id, info.range.normalize(plain));
+    }
     ctx.params.snap_smoothers();
 }
 

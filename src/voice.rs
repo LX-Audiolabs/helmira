@@ -825,7 +825,9 @@ fn make_osc(sample_rate: f32) -> Oscillator {
 }
 
 fn make_noises(sample_rate: f32) -> [Oscillator; 3] {
-    // shortcut: AURA fixes noise seeds at 42, so voices correlate; upgrade when from_host accepts a seed.
+    // shortcut: AURA Oscillator hardcodes noise seed 42 and keeps noise_gen private,
+    // so every voice's white/pink/brown streams stay phase-locked. Upgrade when
+    // from_host/new takes a seed (or exposes reseed).
     [
         Oscillator::from_host(Waveform::WhiteNoise, FALLBACK_HZ, sample_rate),
         Oscillator::from_host(Waveform::PinkNoise, FALLBACK_HZ, sample_rate),

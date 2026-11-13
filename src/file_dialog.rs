@@ -1,4 +1,8 @@
 //! UI-thread-only native file chooser for preset import/export.
+//!
+//! shortcut: Windows only via `GetOpen/SaveFileNameW`. Non-Windows returns
+//! `None` (cancel and unsupported look the same); add zenity/kdialog or `rfd`
+//! when Linux/macOS preset I/O ships.
 
 use std::path::PathBuf;
 
