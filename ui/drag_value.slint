@@ -16,8 +16,12 @@ export component DragValue inherits VerticalLayout {
     in property <length> field-height: 18px;
     // drag sensitivity: pixels for full range when step==0; when step>0 pixels per step
     in property <float> drag-scale: 120.0;
+    in property <int> mod-armed-source: -1;
+    in property <int> mod-dest-id: -1;
+    in property <float> mod-current-amount: 0.0;
 
     callback changed(float);
+    callback mod-amount-changed(int, int, float);
     property <string> hover-display: root.hover-label + ": " + root.fmt(root.value) + (root.hover-unit == "" ? "" : " " + root.hover-unit);
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
@@ -68,7 +72,7 @@ export component DragValue inherits VerticalLayout {
         height: root.field-height;
         border-radius: Lx.radius-sm;
         border-width: 1px;
-        border-color: Lx.edge-dark;
+        border-color: root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? Lx.amber : Lx.edge-dark;
         background: @linear-gradient(180deg, Lx.raise-hi 0%, Lx.control 50%, Lx.raise-lo 100%);
         horizontal-stretch: 0;
         vertical-stretch: 0;
@@ -88,20 +92,33 @@ export component DragValue inherits VerticalLayout {
             changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
             property <float> start-val: 0.0;
             property <float> start-y: 0.0;
+            property <float> amount-start: 0.0;
+            property <bool> amount-drag-active: false;
 
             pointer-event(e) => {
                 if e.kind == PointerEventKind.down {
                     if e.button == PointerEventButton.right {
-                        root.value = root.default-value;
-                        root.changed(root.value);
+                        self.amount-drag-active = false;
+                        if root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                            root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, 0.0);
+                        } else {
+                            root.value = root.default-value;
+                            root.changed(root.value);
+                        }
                     } else if e.button == PointerEventButton.left {
+                        self.amount-drag-active = root.mod-armed-source >= 0 && root.mod-dest-id >= 0;
                         self.start-val = root.value;
                         self.start-y = self.mouse-y / 1px;
+                        self.amount-start = root.mod-current-amount;
                     }
+                } else if e.kind == PointerEventKind.up && self.amount-drag-active && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                    self.amount-drag-active = false;
+                    root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, clamp(self.amount-start + (self.start-y - self.mouse-y / 1px) / root.drag-scale * 2.0, -1, 1));
                 }
             }
             moved => {
                 if !self.pressed { return; }
+                if root.mod-armed-source >= 0 && root.mod-dest-id >= 0 { return; }
                 root.value = root.apply_delta(self.start-val, self.mouse-y - self.start-y * 1px);
                 root.changed(root.value);
             }

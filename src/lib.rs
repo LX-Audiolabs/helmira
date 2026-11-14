@@ -432,9 +432,9 @@ pub struct HelmiraParams {
         default = 2.0
     )]
     pub mono_lfo_2_retrigger: FloatParam,
-    #[param(id = 54, name = "Route 1 Src", range = "linear(0, 9)", default = 0.0)]
+    #[param(id = 54, name = "Route 1 Src", range = "linear(0, 13)", default = 0.0)]
     pub route_1_src: FloatParam,
-    #[param(id = 55, name = "Route 1 Dst", range = "linear(0, 12)", default = 0.0)]
+    #[param(id = 55, name = "Route 1 Dst", range = "linear(0, 85)", default = 0.0)]
     pub route_1_dst: FloatParam,
     #[param(
         id = 56,
@@ -443,9 +443,9 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_1_amount: FloatParam,
-    #[param(id = 57, name = "Route 2 Src", range = "linear(0, 9)", default = 0.0)]
+    #[param(id = 57, name = "Route 2 Src", range = "linear(0, 13)", default = 0.0)]
     pub route_2_src: FloatParam,
-    #[param(id = 58, name = "Route 2 Dst", range = "linear(0, 12)", default = 0.0)]
+    #[param(id = 58, name = "Route 2 Dst", range = "linear(0, 85)", default = 0.0)]
     pub route_2_dst: FloatParam,
     #[param(
         id = 59,
@@ -454,9 +454,9 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_2_amount: FloatParam,
-    #[param(id = 60, name = "Route 3 Src", range = "linear(0, 9)", default = 0.0)]
+    #[param(id = 60, name = "Route 3 Src", range = "linear(0, 13)", default = 0.0)]
     pub route_3_src: FloatParam,
-    #[param(id = 61, name = "Route 3 Dst", range = "linear(0, 12)", default = 0.0)]
+    #[param(id = 61, name = "Route 3 Dst", range = "linear(0, 85)", default = 0.0)]
     pub route_3_dst: FloatParam,
     #[param(
         id = 62,
@@ -465,9 +465,9 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_3_amount: FloatParam,
-    #[param(id = 63, name = "Route 4 Src", range = "linear(0, 9)", default = 0.0)]
+    #[param(id = 63, name = "Route 4 Src", range = "linear(0, 13)", default = 0.0)]
     pub route_4_src: FloatParam,
-    #[param(id = 64, name = "Route 4 Dst", range = "linear(0, 12)", default = 0.0)]
+    #[param(id = 64, name = "Route 4 Dst", range = "linear(0, 85)", default = 0.0)]
     pub route_4_dst: FloatParam,
     #[param(
         id = 65,
@@ -476,9 +476,9 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_4_amount: FloatParam,
-    #[param(id = 66, name = "Route 5 Src", range = "linear(0, 9)", default = 0.0)]
+    #[param(id = 66, name = "Route 5 Src", range = "linear(0, 13)", default = 0.0)]
     pub route_5_src: FloatParam,
-    #[param(id = 67, name = "Route 5 Dst", range = "linear(0, 12)", default = 0.0)]
+    #[param(id = 67, name = "Route 5 Dst", range = "linear(0, 85)", default = 0.0)]
     pub route_5_dst: FloatParam,
     #[param(
         id = 68,
@@ -487,9 +487,9 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_5_amount: FloatParam,
-    #[param(id = 69, name = "Route 6 Src", range = "linear(0, 9)", default = 0.0)]
+    #[param(id = 69, name = "Route 6 Src", range = "linear(0, 13)", default = 0.0)]
     pub route_6_src: FloatParam,
-    #[param(id = 70, name = "Route 6 Dst", range = "linear(0, 12)", default = 0.0)]
+    #[param(id = 70, name = "Route 6 Dst", range = "linear(0, 85)", default = 0.0)]
     pub route_6_dst: FloatParam,
     #[param(
         id = 71,
@@ -498,9 +498,9 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_6_amount: FloatParam,
-    #[param(id = 72, name = "Route 7 Src", range = "linear(0, 9)", default = 0.0)]
+    #[param(id = 72, name = "Route 7 Src", range = "linear(0, 13)", default = 0.0)]
     pub route_7_src: FloatParam,
-    #[param(id = 73, name = "Route 7 Dst", range = "linear(0, 12)", default = 0.0)]
+    #[param(id = 73, name = "Route 7 Dst", range = "linear(0, 85)", default = 0.0)]
     pub route_7_dst: FloatParam,
     #[param(
         id = 74,
@@ -509,9 +509,9 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_7_amount: FloatParam,
-    #[param(id = 75, name = "Route 8 Src", range = "linear(0, 9)", default = 0.0)]
+    #[param(id = 75, name = "Route 8 Src", range = "linear(0, 13)", default = 0.0)]
     pub route_8_src: FloatParam,
-    #[param(id = 76, name = "Route 8 Dst", range = "linear(0, 12)", default = 0.0)]
+    #[param(id = 76, name = "Route 8 Dst", range = "linear(0, 85)", default = 0.0)]
     pub route_8_dst: FloatParam,
     #[param(
         id = 77,
@@ -520,9 +520,9 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_8_amount: FloatParam,
-    #[param(id = 78, name = "Route 9 Src", range = "linear(0, 9)", default = 0.0)]
+    #[param(id = 78, name = "Route 9 Src", range = "linear(0, 13)", default = 0.0)]
     pub route_9_src: FloatParam,
-    #[param(id = 79, name = "Route 9 Dst", range = "linear(0, 12)", default = 0.0)]
+    #[param(id = 79, name = "Route 9 Dst", range = "linear(0, 85)", default = 0.0)]
     pub route_9_dst: FloatParam,
     #[param(
         id = 80,
@@ -531,9 +531,9 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_9_amount: FloatParam,
-    #[param(id = 81, name = "Route 10 Src", range = "linear(0, 9)", default = 0.0)]
+    #[param(id = 81, name = "Route 10 Src", range = "linear(0, 13)", default = 0.0)]
     pub route_10_src: FloatParam,
-    #[param(id = 82, name = "Route 10 Dst", range = "linear(0, 12)", default = 0.0)]
+    #[param(id = 82, name = "Route 10 Dst", range = "linear(0, 85)", default = 0.0)]
     pub route_10_dst: FloatParam,
     #[param(
         id = 83,
@@ -542,9 +542,9 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_10_amount: FloatParam,
-    #[param(id = 84, name = "Route 11 Src", range = "linear(0, 9)", default = 0.0)]
+    #[param(id = 84, name = "Route 11 Src", range = "linear(0, 13)", default = 0.0)]
     pub route_11_src: FloatParam,
-    #[param(id = 85, name = "Route 11 Dst", range = "linear(0, 12)", default = 0.0)]
+    #[param(id = 85, name = "Route 11 Dst", range = "linear(0, 85)", default = 0.0)]
     pub route_11_dst: FloatParam,
     #[param(
         id = 86,
@@ -553,9 +553,9 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_11_amount: FloatParam,
-    #[param(id = 87, name = "Route 12 Src", range = "linear(0, 9)", default = 0.0)]
+    #[param(id = 87, name = "Route 12 Src", range = "linear(0, 13)", default = 0.0)]
     pub route_12_src: FloatParam,
-    #[param(id = 88, name = "Route 12 Dst", range = "linear(0, 12)", default = 0.0)]
+    #[param(id = 88, name = "Route 12 Dst", range = "linear(0, 85)", default = 0.0)]
     pub route_12_dst: FloatParam,
     #[param(
         id = 89,
@@ -564,9 +564,9 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_12_amount: FloatParam,
-    #[param(id = 90, name = "Route 13 Src", range = "linear(0, 9)", default = 0.0)]
+    #[param(id = 90, name = "Route 13 Src", range = "linear(0, 13)", default = 0.0)]
     pub route_13_src: FloatParam,
-    #[param(id = 91, name = "Route 13 Dst", range = "linear(0, 12)", default = 0.0)]
+    #[param(id = 91, name = "Route 13 Dst", range = "linear(0, 85)", default = 0.0)]
     pub route_13_dst: FloatParam,
     #[param(
         id = 92,
@@ -575,9 +575,9 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_13_amount: FloatParam,
-    #[param(id = 93, name = "Route 14 Src", range = "linear(0, 9)", default = 0.0)]
+    #[param(id = 93, name = "Route 14 Src", range = "linear(0, 13)", default = 0.0)]
     pub route_14_src: FloatParam,
-    #[param(id = 94, name = "Route 14 Dst", range = "linear(0, 12)", default = 0.0)]
+    #[param(id = 94, name = "Route 14 Dst", range = "linear(0, 85)", default = 0.0)]
     pub route_14_dst: FloatParam,
     #[param(
         id = 95,
@@ -586,9 +586,9 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_14_amount: FloatParam,
-    #[param(id = 96, name = "Route 15 Src", range = "linear(0, 9)", default = 0.0)]
+    #[param(id = 96, name = "Route 15 Src", range = "linear(0, 13)", default = 0.0)]
     pub route_15_src: FloatParam,
-    #[param(id = 97, name = "Route 15 Dst", range = "linear(0, 12)", default = 0.0)]
+    #[param(id = 97, name = "Route 15 Dst", range = "linear(0, 85)", default = 0.0)]
     pub route_15_dst: FloatParam,
     #[param(
         id = 98,
@@ -597,12 +597,12 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub route_15_amount: FloatParam,
-    #[param(id = 99, name = "Route 16 Src", range = "linear(0, 9)", default = 0.0)]
+    #[param(id = 99, name = "Route 16 Src", range = "linear(0, 13)", default = 0.0)]
     pub route_16_src: FloatParam,
     #[param(
         id = 100,
         name = "Route 16 Dst",
-        range = "linear(0, 12)",
+        range = "linear(0, 85)",
         default = 0.0
     )]
     pub route_16_dst: FloatParam,
@@ -933,6 +933,27 @@ pub struct HelmiraParams {
     #[param(id = 200, name = "Reverb Size", range = "linear(0, 1)", default = 0.5)]
     pub reverb_size: FloatParam,
 
+    #[param(id = 201, name = "Polyphony", range = "linear(1, 32)", default = 4.0)]
+    pub polyphony: FloatParam,
+    #[param(
+        id = 202,
+        name = "Pitch Bend Range",
+        range = "linear(0, 48)",
+        default = 2.0
+    )]
+    pub pitch_bend_range: FloatParam,
+    #[param(id = 203, name = "Portamento", range = "linear(-9, -1)", default = -7.0)]
+    pub portamento: FloatParam,
+    #[param(
+        id = 204,
+        name = "Portamento Type",
+        range = "linear(0, 2)",
+        default = 0.0
+    )]
+    pub portamento_type: FloatParam,
+    #[param(id = 205, name = "Legato", range = "linear(0, 1)", default = 0.0)]
+    pub legato: FloatParam,
+
     #[param(
         id = 175,
         name = "Osc 1 Uni Spread",
@@ -1114,6 +1135,30 @@ impl PluginLogic for Helmira {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn performance_params_match_helm_ranges() {
+        let params = HelmiraParams::default();
+        let infos = params.param_infos();
+        let info = |id: u32| {
+            *infos
+                .iter()
+                .find(|info| info.id == id)
+                .unwrap_or_else(|| panic!("missing param id {id}"))
+        };
+        for (id, name, min, max, default) in [
+            (201, "Polyphony", 1.0, 32.0, 4.0),
+            (202, "Pitch Bend Range", 0.0, 48.0, 2.0),
+            (203, "Portamento", -9.0, -1.0, -7.0),
+            (204, "Portamento Type", 0.0, 2.0, 0.0),
+            (205, "Legato", 0.0, 1.0, 0.0),
+        ] {
+            assert_eq!(info(id).name, name);
+            assert_eq!(info(id).range.min(), min);
+            assert_eq!(info(id).range.max(), max);
+            assert_eq!(params.get_plain(id), Some(default));
+        }
+    }
 
     #[test]
     fn per_note_modulatable_flags_on_core_targets() {
@@ -1606,9 +1651,9 @@ mod tests {
             assert_eq!(params.get_plain(dst), Some(0.0));
             assert_eq!(params.get_plain(amount), Some(0.0));
             assert_eq!(info(src).range.min(), 0.0);
-            assert_eq!(info(src).range.max(), 9.0);
+            assert_eq!(info(src).range.max(), 13.0);
             assert_eq!(info(dst).range.min(), 0.0);
-            assert_eq!(info(dst).range.max(), 12.0);
+            assert_eq!(info(dst).range.max(), 85.0);
             assert_eq!(info(amount).range.min(), -1.0);
             assert_eq!(info(amount).range.max(), 1.0);
         }
@@ -1644,8 +1689,10 @@ mod tests {
         let info = |id: u32| *infos.iter().find(|info| info.id == id).unwrap();
         for slot in 0..16 {
             let src = 54 + slot * 3;
-            assert_eq!(info(src).range.max(), 9.0);
-            assert_eq!(info(src + 1).range.max(), 12.0);
+            assert_eq!(info(src).range.min(), 0.0);
+            assert_eq!(info(src).range.max(), 13.0);
+            assert_eq!(info(src + 1).range.min(), 0.0);
+            assert_eq!(info(src + 1).range.max(), 85.0);
         }
     }
 
@@ -3466,6 +3513,87 @@ mod tests {
     }
 
     #[test]
+    fn pitch_bend_up_shifts_frequency() {
+        let render = |bend: Option<u16>| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(202, 12.0);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 60, 1.0));
+            let mut midi = MidiBuffer::new();
+            if let Some(value) = bend {
+                midi.push(0, MidiMessage::pitch_bend(0, value));
+            }
+            render_with_midi(&mut state, &params, notes, midi, 4096, 48_000.0).0
+        };
+        let count_crossings = |samples: &[f32]| {
+            samples
+                .windows(2)
+                .filter(|pair| pair[0] <= 0.0 && pair[1] > 0.0)
+                .count()
+        };
+        assert!(count_crossings(&render(Some(16_383))) > count_crossings(&render(None)));
+    }
+
+    #[test]
+    fn pitch_bend_event_takes_effect_at_its_sample_offset() {
+        let render = |bend_offset: Option<u32>| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(202, 12.0);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 60, 1.0));
+            let mut midi = MidiBuffer::new();
+            if let Some(offset) = bend_offset {
+                midi.push(offset, MidiMessage::pitch_bend(0, 16_383));
+            }
+            render_with_midi(&mut state, &params, notes, midi, 1024, 48_000.0).0
+        };
+        let dry = render(None);
+        let bent = render(Some(512));
+        assert_eq!(&bent[..512], &dry[..512]);
+        assert!(bent[512..].iter().zip(&dry[512..]).any(|(a, b)| a != b));
+    }
+
+    #[test]
+    fn pitch_bend_range_zero_ignores_wheel_for_hard_bend() {
+        let render = |bend: Option<u16>| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(202, 0.0);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 60, 1.0));
+            let mut midi = MidiBuffer::new();
+            if let Some(value) = bend {
+                midi.push(0, MidiMessage::pitch_bend(0, value));
+            }
+            render_with_midi(&mut state, &params, notes, midi, 128, 48_000.0).0
+        };
+        assert_eq!(render(Some(16_383)), render(None));
+    }
+
+    #[test]
+    fn pitch_bend_center_is_unity() {
+        let render = |bend: Option<u16>| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(202, 12.0);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 60, 1.0));
+            let mut midi = MidiBuffer::new();
+            if let Some(value) = bend {
+                midi.push(0, MidiMessage::pitch_bend(0, value));
+            }
+            render_with_midi(&mut state, &params, notes, midi, 128, 48_000.0).0
+        };
+        assert_eq!(render(Some(8192)), render(None));
+    }
+
+    #[test]
     fn clap_notes_take_precedence_over_midi() {
         let params = HelmiraParams::default();
         instant_amp(&params);
@@ -3585,6 +3713,7 @@ mod tests {
     #[test]
     fn thirty_third_note_steals_slot_zero_and_emits_note_end() {
         let params = HelmiraParams::default();
+        params.set_plain(201, 32.0);
         instant_amp(&params);
         let mut state = Helmira::init(&params, 48_000.0);
         let mut notes = NoteBuffer::new();
@@ -3609,6 +3738,7 @@ mod tests {
     #[test]
     fn steal_prefers_ungated_over_gated() {
         let params = HelmiraParams::default();
+        params.set_plain(201, 32.0);
         params.set_plain(2, 0.0);
         params.set_plain(3, 0.0);
         params.set_plain(4, 1.0);
@@ -3634,6 +3764,7 @@ mod tests {
     #[test]
     fn idle_slot_reused_without_note_end() {
         let params = HelmiraParams::default();
+        params.set_plain(201, 32.0);
         instant_amp(&params);
         let mut state = Helmira::init(&params, 48_000.0);
         let mut notes1 = NoteBuffer::new();

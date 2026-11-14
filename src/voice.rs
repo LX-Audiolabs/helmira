@@ -16,6 +16,7 @@ use aura::dsp::panning::{PanLaw, unison_voice_pan_gains};
 use aura::dsp::reverb::Reverb;
 use aura::dsp::synth::formant::Vowel;
 use aura::dsp::tempo::{hz_from_tempo, phase_from_beats};
+use aura::midi::MidiStatus;
 use aura::midi::midi_note_to_freq;
 use aura::prelude::*;
 
@@ -61,6 +62,10 @@ const SRC_RANDOM: u16 = 6;
 const SRC_SMOOTH_RANDOM: u16 = 7;
 const SRC_STEP_SEQ: u16 = 8;
 const SRC_VELOCITY: u16 = 9;
+const SRC_AFTERTOUCH: u16 = 10;
+const SRC_NOTE: u16 = 11;
+const SRC_MOD_WHEEL: u16 = 12;
+const SRC_PITCH_WHEEL: u16 = 13;
 const DST_PITCH: u16 = 0;
 const DST_AMP: u16 = 1;
 const DST_FIL_CUTOFF: u16 = 2;
@@ -74,6 +79,8 @@ const DST_OSC1_TRANSPOSE: u16 = 9;
 const DST_OSC2_TRANSPOSE: u16 = 10;
 const DST_OSC1_TUNE: u16 = 11;
 const DST_OSC2_TUNE: u16 = 12;
+const D_MAX: u16 = 85;
+const MAX_POLY_ROUTE_DELTAS: usize = 16;
 const USER_ROUTE_COUNT: u32 = 16;
 
 fn make_filter(sample_rate: f32) -> StateVariableFilter {
@@ -148,6 +155,7 @@ fn formant_corner_params(x: f32, y: f32) -> [(f32, f32, f32); 3] {
 
 fn apply_distortion(
     params: &HelmiraParams,
+    routes: &SparseModAccum,
     buffer: &mut AudioBuffer<'_, f32>,
     from: usize,
     to: usize,
@@ -161,12 +169,12 @@ fn apply_distortion(
         0.0
     };
     let drive_db = if params.distortion_drive.value().is_finite() {
-        params.distortion_drive.value().clamp(-30.0, 30.0)
+        (params.distortion_drive.value() + routes.amount(68)).clamp(-30.0, 30.0)
     } else {
         0.0
     };
     let mix = if params.distortion_mix.value().is_finite() {
-        params.distortion_mix.value().clamp(0.0, 1.0)
+        (params.distortion_mix.value() + routes.amount(69)).clamp(0.0, 1.0)
     } else {
         1.0
     };
@@ -203,6 +211,7 @@ fn apply_distortion(
 #[allow(clippy::too_many_arguments)]
 fn apply_delay(
     params: &HelmiraParams,
+    routes: &SparseModAccum,
     buffer: &mut AudioBuffer<'_, f32>,
     range: Range<usize>,
     sample_rate: f32,
@@ -215,29 +224,30 @@ fn apply_delay(
     if params.delay_on.value() < 0.5 {
         return;
     }
+    let delay_frequency = params.delay_frequency.value() + routes.amount(72);
     let frequency = if sync_mode(params.delay_sync.value()) == 0 {
-        helm_exp_hz(params.delay_frequency.value())
+        helm_exp_hz(delay_frequency)
     } else {
         helm_tempo_hz(bpm, params.delay_tempo.value(), params.delay_sync.value())
     };
     let base_delay = (sample_rate / frequency).clamp(1.0, MAX_DELAY_SAMPLES_F);
     let spread = if params.delay_spread.value().is_finite() {
-        params.delay_spread.value().clamp(-1.0, 1.0)
+        (params.delay_spread.value() + routes.amount(73)).clamp(-1.0, 1.0)
     } else {
         0.0
     };
     let feedback = if params.delay_feedback.value().is_finite() {
-        params.delay_feedback.value().clamp(-1.0, 1.0)
+        (params.delay_feedback.value() + routes.amount(70)).clamp(-1.0, 1.0)
     } else {
         0.0
     };
     let mix = if params.delay_dry_wet.value().is_finite() {
-        params.delay_dry_wet.value().clamp(0.0, 1.0)
+        (params.delay_dry_wet.value() + routes.amount(71)).clamp(0.0, 1.0)
     } else {
         0.5
     };
     let damp = if params.delay_damp.value().is_finite() {
-        params.delay_damp.value().clamp(0.0, 1.0)
+        (params.delay_damp.value() + routes.amount(74)).clamp(0.0, 1.0)
     } else {
         0.0
     };
@@ -384,6 +394,7 @@ fn apply_dc(
 
 fn apply_reverb(
     params: &HelmiraParams,
+    routes: &SparseModAccum,
     buffer: &mut AudioBuffer<'_, f32>,
     range: Range<usize>,
     sample_rate: f32,
@@ -393,12 +404,21 @@ fn apply_reverb(
     if params.reverb_on.value() < 0.5 {
         return;
     }
-    reverb.set_damping(map_reverb_damping(params.reverb_damping.value()));
-    reverb.set_decay(map_reverb_feedback(params.reverb_feedback.value()));
-    reverb.set_size(map_reverb_size(params.reverb_size.value()));
-    let pre_delay_samples = map_pre_delay_samples(params.reverb_pre_delay.value(), sample_rate);
+    reverb.set_damping(map_reverb_damping(
+        params.reverb_damping.value() + routes.amount(75),
+    ));
+    reverb.set_decay(map_reverb_feedback(
+        params.reverb_feedback.value() + routes.amount(77),
+    ));
+    reverb.set_size(map_reverb_size(
+        params.reverb_size.value() + routes.amount(79),
+    ));
+    let pre_delay_samples = map_pre_delay_samples(
+        params.reverb_pre_delay.value() + routes.amount(78),
+        sample_rate,
+    );
     let mix = if params.reverb_dry_wet.value().is_finite() {
-        params.reverb_dry_wet.value().clamp(0.0, 1.0)
+        (params.reverb_dry_wet.value() + routes.amount(76)).clamp(0.0, 1.0)
     } else {
         0.5
     };
@@ -521,53 +541,140 @@ fn rebuild_user_routes(params: &HelmiraParams, routes: &mut ModRouteTable<64>) {
         }
         let src = src.round();
         let dst = dst.round();
-        if !src.is_finite() || !(0.0..=9.0).contains(&src) {
+        if !src.is_finite() || !(0.0..=13.0).contains(&src) {
             continue;
         }
-        if !dst.is_finite() || !(0.0..=12.0).contains(&dst) {
+        if !dst.is_finite() || !(0.0..=f64::from(D_MAX)).contains(&dst) {
             continue;
         }
-        let src = match src {
-            0.0 => 0,
-            1.0 => 1,
-            2.0 => 2,
-            3.0 => 3,
-            4.0 => 4,
-            5.0 => 5,
-            6.0 => 6,
-            7.0 => 7,
-            8.0 => 8,
-            9.0 => 9,
-            _ => continue,
-        };
-        let dst = match dst {
-            0.0 => 0,
-            1.0 => 1,
-            2.0 => 2,
-            3.0 => 3,
-            4.0 => 4,
-            5.0 => 5,
-            6.0 => 6,
-            7.0 => 7,
-            8.0 => 8,
-            9.0 => 9,
-            10.0 => 10,
-            11.0 => 11,
-            12.0 => 12,
-            _ => continue,
-        };
-        let scale = match dst {
-            DST_PITCH => 12.0,
-            // shortcut: scale 64 until preset-import measures Helm mod amount on cutoff.
-            DST_FIL_CUTOFF => 64.0,
-            DST_CROSS_MOD => 0.5,
-            DST_OSC1_TRANSPOSE | DST_OSC2_TRANSPOSE => 48.0,
-            _ => 1.0,
-        };
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let (src, dst) = (src as u16, dst as u16);
+        let scale = route_scale(dst);
         #[allow(clippy::cast_possible_truncation)]
         let amount = amount.clamp(-1.0, 1.0) as f32;
         let _ = routes.add(ModRoute::new_scaled(src, dst, amount, scale));
     }
+}
+
+fn route_scale(dst: u16) -> f32 {
+    match dst {
+        DST_PITCH => 12.0,
+        // shortcut: scale 64 until preset-import measures Helm mod amount on cutoff.
+        DST_FIL_CUTOFF => 64.0,
+        DST_CROSS_MOD => 0.5,
+        DST_OSC1_TRANSPOSE | DST_OSC2_TRANSPOSE => 48.0,
+        13 => 1.0,  // resonance 0..1
+        14 => 2.0,  // filter blend 0..2
+        15 => 32.0, // filter drive -12..20 dB
+        16 => 1.0,  // keytrack uses the Helm half-span
+        17 => 128.0,
+        18..=19 | 21..=23 | 25..=27 | 29 => 4.0,
+        20 | 24 | 28 => 1.0,
+        30..=31 => 12.0,
+        32 => 10.0,
+        33 => 1.0,
+        34 | 36 => 14.0,
+        35 | 37 => 100.0,
+        38..=41 => 1.0,
+        42 => 24.0,
+        43 => 1.0,
+        44 => 1.0,
+        45 => 20.0,
+        46 => 12.0,
+        47..=48 => 1.0,
+        49 => 7.0,
+        50 => 11.0,
+        51..=52 => 1.0,
+        53 => 48.0,
+        54 => 8.0,
+        55 => 1.0,
+        56 => 1.0,
+        57 => 20.0,
+        58 => 12.0,
+        59 => 1.0,
+        60 => 20.0,
+        61 => 12.0,
+        62..=64 => 1.0,
+        65 => 20.0,
+        66 => 1.0,
+        67 => 31.0,
+        68 => 60.0,
+        69..=71 => 1.0,
+        72 => 7.0,
+        73..=76 => 1.0,
+        77 => 0.2,
+        78 => 100.0,
+        79..=81 => 1.0,
+        82 => 3.0,
+        83 => 4.0,
+        84 => 2.0,
+        85 => 300.0,
+        _ => 1.0,
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct RouteDelta {
+    dst: u16,
+    amount: f32,
+}
+
+#[derive(Default)]
+struct SparseModAccum {
+    routes: [RouteDelta; MAX_POLY_ROUTE_DELTAS],
+    len: usize,
+}
+
+impl SparseModAccum {
+    fn amount(&self, dst: u16) -> f32 {
+        self.routes[..self.len]
+            .iter()
+            .filter(|route| route.dst == dst)
+            .map(|route| route.amount)
+            .sum()
+    }
+}
+
+fn accumulate_poly_routes(routes: &ModRouteTable<64>, src_values: &[f32; 14]) -> SparseModAccum {
+    accumulate_routes_in_range(routes, src_values, 0, 54)
+}
+
+fn accumulate_mono_routes(routes: &ModRouteTable<64>, src_values: &[f32; 14]) -> SparseModAccum {
+    accumulate_routes_in_range(routes, src_values, 55, D_MAX)
+}
+
+fn accumulate_routes_in_range(
+    routes: &ModRouteTable<64>,
+    src_values: &[f32; 14],
+    first_dst: u16,
+    last_dst: u16,
+) -> SparseModAccum {
+    let mut out = SparseModAccum {
+        routes: [RouteDelta::default(); MAX_POLY_ROUTE_DELTAS],
+        len: 0,
+    };
+    for route in routes.routes() {
+        if !route.enabled || !route.depth.is_finite() || !route.scale.is_finite() {
+            continue;
+        }
+        let src = usize::from(route.src);
+        if src >= src_values.len() || !(first_dst..=last_dst).contains(&route.dst) {
+            continue;
+        }
+        let source = src_values[src];
+        if !source.is_finite() {
+            continue;
+        }
+        let contribution = source * route.depth * route.scale;
+        if contribution.is_finite() && out.len < MAX_POLY_ROUTE_DELTAS {
+            out.routes[out.len] = RouteDelta {
+                dst: route.dst,
+                amount: contribution,
+            };
+            out.len += 1;
+        }
+    }
+    out
 }
 
 fn routes_fingerprint(params: &HelmiraParams) -> u64 {
@@ -769,11 +876,17 @@ struct Voice {
     formant_cache: FormantCache,
     poly_lfo: Lfo,
     poly_lfo_cache: LfoCache,
+    poly_lfo_amp_mod: f32,
+    poly_lfo_freq_mod: f32,
+    poly_lfo_wave_mod: f32,
     note_random: f32,
     note_id: i32,
     key: i16,
+    glide_note: f32,
     assigned: bool,
     gated: bool,
+    age: u64,
+    sustained: bool,
     volume: f32,
     pan: f32,
     tuning: f32,
@@ -817,11 +930,17 @@ impl Voice {
             formant_cache: FormantCache::default(),
             poly_lfo: make_poly_lfo(sample_rate),
             poly_lfo_cache: LfoCache::default(),
+            poly_lfo_amp_mod: 0.0,
+            poly_lfo_freq_mod: 0.0,
+            poly_lfo_wave_mod: 0.0,
             note_random: 0.0,
             note_id: -1,
             key: 0,
+            glide_note: 0.0,
             assigned: false,
             gated: false,
+            age: 0,
+            sustained: false,
             volume: 1.0,
             pan: 0.0,
             tuning: 0.0,
@@ -1267,7 +1386,6 @@ impl FormantCache {
 #[derive(Clone, Copy)]
 struct BlockControls {
     master: f32,
-    noise_color: i64,
     filter_on: bool,
     filter_style: f32,
     filter_shelf: f32,
@@ -1279,8 +1397,6 @@ struct BlockControls {
     fil_env_depth: f32,
     keytrack: f32,
     stutter_on: bool,
-    stutter_hz: f32,
-    resample_hz: f32,
     stutter_softness: f32,
     formant_on: bool,
     formant_x: f32,
@@ -1292,16 +1408,14 @@ struct BlockControls {
     poly_lfo_amplitude: f32,
     mono_lfo_1: MonoLfoControls,
     mono_lfo_2: MonoLfoControls,
-    smooth_random_hz: f32,
     smooth_random_smoothing: f32,
     smooth_random_amplitude: f32,
 }
 
 impl BlockControls {
-    fn capture(params: &HelmiraParams, bpm: f32) -> Self {
+    fn capture(params: &HelmiraParams) -> Self {
         Self {
             master: params.master.value(),
-            noise_color: params.noise_color.value(),
             filter_on: params.filter_on.value() >= 0.5,
             filter_style: params.filter_style.value(),
             filter_shelf: params.filter_shelf.value(),
@@ -1313,18 +1427,6 @@ impl BlockControls {
             fil_env_depth: params.fil_env_depth.value(),
             keytrack: params.keytrack.value(),
             stutter_on: params.stutter_on.value() >= 0.5,
-            stutter_hz: stutter_hz(
-                params.stutter_frequency.value(),
-                params.stutter_sync.value(),
-                params.stutter_tempo.value(),
-                bpm,
-            ),
-            resample_hz: resample_hz(
-                params.stutter_resample_frequency.value(),
-                params.stutter_resample_sync.value(),
-                params.stutter_resample_tempo.value(),
-                bpm,
-            ),
             stutter_softness: params.stutter_softness.value(),
             formant_on: params.formant_on.value() >= 0.5,
             formant_x: params.formant_x.value(),
@@ -1344,12 +1446,6 @@ impl BlockControls {
                 retrigger: params.mono_lfo_2_retrigger.value(),
                 amplitude: params.mono_lfo_2_amplitude.value(),
             },
-            smooth_random_hz: smooth_random_hz(
-                params.smooth_random_rate.value(),
-                params.smooth_random_sync.value(),
-                params.smooth_random_tempo.value(),
-                bpm,
-            ),
             smooth_random_smoothing: params.smooth_random_smoothing.value(),
             smooth_random_amplitude: params.smooth_random_amplitude.value(),
         }
@@ -1578,8 +1674,11 @@ fn tick_step_seq(
     clock: TempoContext,
     sr: f32,
     sample_index: usize,
+    frequency_mod: f32,
+    smoothing_mod: f32,
+    num_steps_mod: f32,
 ) -> f32 {
-    let steps = params.step_seq_num_steps.value();
+    let steps = params.step_seq_num_steps.value() + num_steps_mod;
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let num_steps = if steps.is_finite() {
         steps.round().clamp(1.0, 32.0) as u32
@@ -1592,7 +1691,7 @@ fn tick_step_seq(
     let rate = bounded_lfo_hz(
         LfoSettings {
             waveform: 0.0,
-            free_hz: params.step_seq_rate.value(),
+            free_hz: params.step_seq_rate.value() + frequency_mod,
             sync,
             tempo,
         },
@@ -1626,7 +1725,7 @@ fn tick_step_seq(
 
     *step_index = index_from_step_count(*step_count, mode, num_steps);
     let target = step_value(params, *step_index as usize);
-    let smooth = params.step_seq_smooth.value();
+    let smooth = params.step_seq_smooth.value() + smoothing_mod;
     if !smooth.is_finite() || smooth <= 0.0 {
         *step_smooth_y = target;
     } else {
@@ -1667,6 +1766,23 @@ fn apply_fil_env(params: &HelmiraParams, env: &mut Adsr) {
     env.release_time = finite_time(params.fil_release.value());
 }
 
+fn apply_routed_envelopes(params: &HelmiraParams, voice: &mut Voice, routes: &SparseModAccum) {
+    voice.env.attack_time = (params.amp_attack.value() + routes.amount(18)).max(0.0);
+    voice.env.decay_time = (params.amp_decay.value() + routes.amount(19)).max(0.0);
+    voice.env.sustain_level = (params.amp_sustain.value() + routes.amount(20)).clamp(0.0, 1.0);
+    voice.env.release_time = (params.amp_release.value() + routes.amount(21)).max(0.0);
+
+    voice.mod_env.attack_time = finite_time(params.mod_attack.value() + routes.amount(22));
+    voice.mod_env.decay_time = finite_time(params.mod_decay.value() + routes.amount(23));
+    voice.mod_env.sustain_level = finite_sustain(params.mod_sustain.value() + routes.amount(24));
+    voice.mod_env.release_time = finite_time(params.mod_release.value() + routes.amount(25));
+
+    voice.fil_env.attack_time = finite_time(params.fil_attack.value() + routes.amount(26));
+    voice.fil_env.decay_time = finite_time(params.fil_decay.value() + routes.amount(27));
+    voice.fil_env.sustain_level = finite_sustain(params.fil_sustain.value() + routes.amount(28));
+    voice.fil_env.release_time = finite_time(params.fil_release.value() + routes.amount(29));
+}
+
 fn finite_time(value: f32) -> f32 {
     if value.is_finite() {
         value.max(0.0)
@@ -1683,14 +1799,27 @@ fn finite_sustain(value: f32) -> f32 {
     }
 }
 
-/// Allocate a slot: same note_id retriggers, then first free, then first ungated, then slot 0.
-fn alloc_slot(state: &mut DspState, ev: &NoteEvent) -> usize {
+fn polyphony_limit(params: &HelmiraParams) -> usize {
+    let value = params.polyphony.value();
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    if value.is_finite() {
+        value.round().clamp(1.0, MAX_VOICES as f32) as usize
+    } else {
+        4
+    }
+}
+
+/// Allocate a slot: retrigger a matching note, then steal oldest released/assigned at cap.
+fn alloc_slot(state: &mut DspState, ev: &NoteEvent, limit: usize) -> usize {
     if ev.note_id >= 0 {
         for (idx, voice) in state.voices.iter().enumerate() {
             if voice.assigned && voice.note_id == ev.note_id {
                 return idx;
             }
         }
+    }
+    if state.voices.iter().filter(|voice| voice.assigned).count() >= limit {
+        return oldest_voice_to_steal(&state.voices).unwrap_or(0);
     }
     for (idx, voice) in state.voices.iter().enumerate() {
         if !voice.assigned {
@@ -1703,6 +1832,88 @@ fn alloc_slot(state: &mut DspState, ev: &NoteEvent) -> usize {
         }
     }
     0
+}
+
+fn trim_polyphony(state: &mut DspState, limit: usize, sample_offset: u32) {
+    while state.voices.iter().filter(|voice| voice.assigned).count() > limit {
+        let Some(victim) = oldest_voice_to_steal(&state.voices) else {
+            break;
+        };
+        let voice = &mut state.voices[victim];
+        state
+            .pending_ends
+            .push(NoteEvent::end(sample_offset, voice.note_id, voice.key));
+        voice.assigned = false;
+        voice.gated = false;
+        voice.sustained = false;
+    }
+}
+
+fn oldest_voice_to_steal(voices: &[Voice; MAX_VOICES]) -> Option<usize> {
+    voices
+        .iter()
+        .enumerate()
+        .filter(|(_, voice)| voice.assigned && !voice.gated && !voice.sustained)
+        .min_by_key(|(_, voice)| voice.age)
+        .or_else(|| {
+            voices
+                .iter()
+                .enumerate()
+                .filter(|(_, voice)| voice.assigned && voice.sustained)
+                .min_by_key(|(_, voice)| voice.age)
+        })
+        .or_else(|| {
+            voices
+                .iter()
+                .enumerate()
+                .filter(|(_, voice)| voice.assigned)
+                .min_by_key(|(_, voice)| voice.age)
+        })
+        .map(|(idx, _)| idx)
+}
+
+fn retarget_legato(
+    state: &mut DspState,
+    ev: &NoteEvent,
+    velocity: f32,
+    params: &HelmiraParams,
+) -> bool {
+    let Some((slot, _)) = state
+        .voices
+        .iter()
+        .enumerate()
+        .filter(|(_, voice)| voice.assigned && voice.gated)
+        .max_by_key(|(_, voice)| voice.age)
+    else {
+        return false;
+    };
+    let note_random = next_trigger_random(&mut state.random_state);
+    state.voice_age = state.voice_age.wrapping_add(1);
+    let age = state.voice_age;
+    let voice = &mut state.voices[slot];
+    if voice.note_id != ev.note_id {
+        state
+            .pending_ends
+            .push(NoteEvent::end(ev.sample_offset, voice.note_id, voice.key));
+    }
+    voice.note_id = ev.note_id;
+    voice.key = ev.key;
+    voice.velocity = sanitize_velocity(velocity);
+    voice.sustained = false;
+    voice.reset_expressions();
+    voice.pn_amp_mod = 0.0;
+    voice.pn_pitch_mod = 0.0;
+    voice.pn_cutoff_mod = 0.0;
+    voice.pn_res_mod = 0.0;
+    voice.pn_drive_mod = 0.0;
+    voice.note_random = note_random;
+    voice.arp_owned = false;
+    if params.portamento_type.value() < 0.5 {
+        voice.glide_note = f32::from(ev.key);
+    }
+    voice.age = age;
+    state.last_note_for_porta = f32::from(ev.key);
+    true
 }
 
 fn helm_waveform(raw: f32) -> Waveform {
@@ -1743,6 +1954,32 @@ fn apply_osc_hz(osc: &mut Oscillator, key: i16, expr_tuning: f32, transpose: f32
     let key_u8 = u8::try_from(key.clamp(0, 127)).unwrap_or(69);
     let hz = midi_note_to_freq(key_u8) * 2f32.powf((expr_tuning + transpose.round() + tune) / 12.0);
     let _ = osc.set_frequency(hz);
+}
+
+fn portamento_run_seconds(raw: f32) -> f32 {
+    // Helm stores an exponential portamento control; display scale is 12 s/octave.
+    let raw = if raw.is_finite() {
+        raw.clamp(-9.0, -1.0)
+    } else {
+        -7.0
+    };
+    12.0 * 2.0_f32.powf(raw)
+}
+
+fn portamento_tick(current: f32, target: f32, sample_rate: f32, run_seconds: f32) -> f32 {
+    if current == target || !current.is_finite() || !target.is_finite() {
+        return target;
+    }
+    // Helm mopo PortamentoSlope homage: linear step plus squared-residual decay.
+    let increment = 0.4 / (sample_rate * run_seconds);
+    let decay = 0.07 / (sample_rate * run_seconds);
+    let stepped = if target <= current {
+        (current - increment).clamp(target, current)
+    } else {
+        (current + increment).clamp(current, target)
+    };
+    let movement = target - stepped;
+    stepped + movement * movement.abs() * decay
 }
 
 fn apply_voice_hz(voice: &mut Voice, params: &HelmiraParams) {
@@ -1931,6 +2168,22 @@ fn start_note(
     key: i16,
     velocity: f32,
 ) {
+    let held_count = state
+        .voices
+        .iter()
+        .filter(|voice| voice.assigned && voice.gated)
+        .count();
+    let previous_note = state.last_note_for_porta;
+    let porta_type = params.portamento_type.value();
+    let should_glide =
+        previous_note >= 0.0 && (porta_type >= 1.5 || (porta_type >= 0.5 && held_count > 0));
+    let key_note = f32::from(key);
+    let glide_note = if should_glide {
+        previous_note
+    } else {
+        key_note
+    };
+    state.last_note_for_porta = key_note;
     if retrigger_mode(params.mono_lfo_1_retrigger.value()) == 1 {
         state.mono_lfo_1.reset_phase();
     }
@@ -1954,6 +2207,8 @@ fn start_note(
         state.step_smooth_y = step_value(params, state.step_index as usize);
     }
     let note_random = next_trigger_random(&mut state.random_state);
+    state.voice_age = state.voice_age.wrapping_add(1);
+    let age = state.voice_age;
     let sr = state.sr;
     let voice = &mut state.voices[slot];
     voice.note_random = note_random;
@@ -1965,10 +2220,13 @@ fn start_note(
     voice.pn_drive_mod = 0.0;
     voice.note_id = note_id;
     voice.key = key;
+    voice.glide_note = glide_note;
     voice.velocity = sanitize_velocity(velocity);
     voice.arp_owned = false;
     voice.assigned = true;
     voice.gated = true;
+    voice.age = age;
+    voice.sustained = false;
     apply_voice_wave(voice, params, state.sr);
     apply_voice_hz(voice, params);
     voice.osc1.reset_phase();
@@ -2015,36 +2273,70 @@ fn start_note(
         sr,
     );
     voice.poly_lfo.reset_phase();
+    voice.poly_lfo_amp_mod = 0.0;
+    voice.poly_lfo_freq_mod = 0.0;
+    voice.poly_lfo_wave_mod = 0.0;
+}
+
+fn release_voice(params: &HelmiraParams, voice: &mut Voice) {
+    apply_amp(params, &mut voice.env);
+    voice.env.gate_off();
+    apply_mod_env(params, &mut voice.mod_env);
+    voice.mod_env.gate_off();
+    apply_fil_env(params, &mut voice.fil_env);
+    voice.fil_env.gate_off();
+    voice.gated = false;
+    voice.sustained = false;
+}
+
+fn clear_sustain(state: &mut DspState, params: &HelmiraParams) {
+    state.sustain_pedal = false;
+    for voice in &mut state.voices {
+        if voice.sustained {
+            release_voice(params, voice);
+        }
+    }
 }
 
 fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
     match ev.kind {
         NoteEventKind::On { velocity } => {
-            let slot = alloc_slot(state, &ev);
+            let limit = polyphony_limit(params);
+            trim_polyphony(state, limit, ev.sample_offset);
+            #[allow(clippy::cast_possible_truncation)]
+            let velocity = velocity as f32;
+            if params.legato.value() >= 0.5
+                && state
+                    .voices
+                    .iter()
+                    .any(|voice| voice.assigned && voice.gated)
+                && retarget_legato(state, &ev, velocity, params)
+            {
+                return;
+            }
+            let slot = alloc_slot(state, &ev, limit);
             let old = &state.voices[slot];
             if old.assigned && old.note_id != ev.note_id {
                 state
                     .pending_ends
                     .push(NoteEvent::end(ev.sample_offset, old.note_id, old.key));
             }
-            #[allow(clippy::cast_possible_truncation)]
-            let velocity = velocity as f32;
             start_note(state, params, slot, ev.note_id, ev.key, velocity);
         }
         NoteEventKind::Off { .. } => {
             for voice in &mut state.voices {
                 if voice.assigned && ev.matches_voice(voice.note_id, voice.key) {
-                    apply_amp(params, &mut voice.env);
-                    voice.env.gate_off();
-                    apply_mod_env(params, &mut voice.mod_env);
-                    voice.mod_env.gate_off();
-                    apply_fil_env(params, &mut voice.fil_env);
-                    voice.fil_env.gate_off();
-                    voice.gated = false;
+                    if state.sustain_pedal {
+                        voice.gated = false;
+                        voice.sustained = true;
+                    } else {
+                        release_voice(params, voice);
+                    }
                 }
             }
         }
         NoteEventKind::Choke => {
+            clear_sustain(state, params);
             for voice in &mut state.voices {
                 if voice.assigned && ev.matches_voice(voice.note_id, voice.key) {
                     voice.env = make_env(state.sr);
@@ -2065,6 +2357,7 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                     voice.note_random = 0.0;
                     voice.assigned = false;
                     voice.gated = false;
+                    voice.sustained = false;
                     voice.arp_owned = false;
                     state.pending_ends.push(NoteEvent::end(
                         ev.sample_offset,
@@ -2149,7 +2442,6 @@ struct VoiceRenderConfig {
     supersaw_mix2: f32,
     cross_mod: f32,
     feedback_amount: f32,
-    feedback_period: f32,
 }
 
 struct MonoFloor {
@@ -2209,6 +2501,7 @@ pub struct DspState {
     step_smooth_y: f32,
     // Rebuilt from automated CLAP route parameters once per render range.
     mod_routes: ModRouteTable<64>,
+    mono_routes: SparseModAccum,
     last_routes_fp: u64,
     #[cfg(test)]
     rebuild_count: u32,
@@ -2228,6 +2521,12 @@ pub struct DspState {
     arp_was_on: bool,
     arp_active_note_id: i32,
     arp_active_key: i16,
+    voice_age: u64,
+    last_note_for_porta: f32,
+    pub(crate) pitch_wheel: f32,
+    pub(crate) mod_wheel: f32,
+    pub(crate) aftertouch: f32,
+    sustain_pedal: bool,
     pub(crate) delay_on_cached: bool,
     pub(crate) reverb_on_cached: bool,
     sr: f32,
@@ -2267,6 +2566,7 @@ impl DspState {
             step_index: 0,
             step_smooth_y: 0.0,
             mod_routes: ModRouteTable::new(),
+            mono_routes: SparseModAccum::default(),
             last_routes_fp: u64::MAX,
             #[cfg(test)]
             rebuild_count: 0,
@@ -2286,6 +2586,12 @@ impl DspState {
             arp_was_on: false,
             arp_active_note_id: -1,
             arp_active_key: 0,
+            voice_age: 0,
+            last_note_for_porta: -1.0,
+            pitch_wheel: 0.0,
+            mod_wheel: 0.0,
+            aftertouch: 0.0,
+            sustain_pedal: false,
             delay_on_cached: false,
             reverb_on_cached: false,
             sr,
@@ -2335,6 +2641,12 @@ impl DspState {
         self.arp_was_on = false;
         self.arp_active_note_id = -1;
         self.arp_active_key = 0;
+        self.voice_age = 0;
+        self.last_note_for_porta = -1.0;
+        self.pitch_wheel = 0.0;
+        self.mod_wheel = 0.0;
+        self.aftertouch = 0.0;
+        self.sustain_pedal = false;
         for (slot, voice) in self.voices.iter_mut().enumerate() {
             voice.osc1 = make_osc(sr);
             voice.osc2 = make_osc(sr);
@@ -2361,11 +2673,16 @@ impl DspState {
             (voice.formant_filters, voice.formant_amps) = make_formant_filters(sr);
             voice.poly_lfo = make_poly_lfo(sr);
             voice.poly_lfo_cache = LfoCache::default();
+            voice.poly_lfo_amp_mod = 0.0;
+            voice.poly_lfo_freq_mod = 0.0;
+            voice.poly_lfo_wave_mod = 0.0;
             voice.note_random = 0.0;
             voice.note_id = -1;
             voice.key = 0;
+            voice.glide_note = 0.0;
             voice.assigned = false;
             voice.gated = false;
+            voice.sustained = false;
             voice.velocity = 0.0;
             voice.arp_owned = false;
             voice.reset_expressions();
@@ -2373,6 +2690,7 @@ impl DspState {
         self.pending_ends.clear();
         self.inbound.clear();
         self.mod_routes.clear();
+        self.mono_routes = SparseModAccum::default();
         self.last_routes_fp = u64::MAX;
         #[cfg(test)]
         {
@@ -2413,7 +2731,7 @@ impl DspState {
         to: usize,
         clock: TempoContext,
     ) {
-        let controls = BlockControls::capture(params, clock.bpm);
+        let controls = BlockControls::capture(params);
         let master = controls.master;
         let outs = buffer.num_outputs();
         let routes_fp = routes_fingerprint(params);
@@ -2434,6 +2752,7 @@ impl DspState {
         }
 
         let sr = self.sr;
+        let porta_enabled = params.portamento_type.value() >= 0.5;
         let mut voice_configs = [None; MAX_VOICES];
         for (index, voice) in self.voices.iter_mut().enumerate() {
             if !voice.assigned {
@@ -2522,22 +2841,35 @@ impl DspState {
                 supersaw_mix2: params.osc_2_supersaw_mix.value().clamp(0.0, 1.0),
                 cross_mod: params.cross_modulation.value(),
                 feedback_amount: params.osc_feedback_amount.value(),
-                feedback_period: feedback_period(
-                    sr,
-                    voice.key,
-                    voice.tuning,
-                    params.osc_feedback_transpose.value(),
-                    params.osc_feedback_tune.value(),
-                ),
             };
             voice_configs[index] = Some(config);
         }
 
         for sample_index in from..to {
+            let mono_lfo_1_amp = self.mono_routes.amount(56);
+            let mono_lfo_1_freq = self.mono_routes.amount(57);
+            let mono_lfo_1_wave = self.mono_routes.amount(58);
+            let mono_lfo_2_amp = self.mono_routes.amount(59);
+            let mono_lfo_2_freq = self.mono_routes.amount(60);
+            let mono_lfo_2_wave = self.mono_routes.amount(61);
+            let mut mono_lfo_1_controls = controls.mono_lfo_1;
+            mono_lfo_1_controls.amplitude =
+                (mono_lfo_1_controls.amplitude + mono_lfo_1_amp).clamp(-1.0, 1.0);
+            mono_lfo_1_controls.settings.free_hz =
+                (mono_lfo_1_controls.settings.free_hz + mono_lfo_1_freq).clamp(0.0, 20.0);
+            mono_lfo_1_controls.settings.waveform =
+                (mono_lfo_1_controls.settings.waveform + mono_lfo_1_wave).clamp(0.0, 12.0);
+            let mut mono_lfo_2_controls = controls.mono_lfo_2;
+            mono_lfo_2_controls.amplitude =
+                (mono_lfo_2_controls.amplitude + mono_lfo_2_amp).clamp(-1.0, 1.0);
+            mono_lfo_2_controls.settings.free_hz =
+                (mono_lfo_2_controls.settings.free_hz + mono_lfo_2_freq).clamp(0.0, 20.0);
+            mono_lfo_2_controls.settings.waveform =
+                (mono_lfo_2_controls.settings.waveform + mono_lfo_2_wave).clamp(0.0, 12.0);
             let mono_lfo_1 = tick_mono_lfo(
                 &mut self.mono_lfo_1,
                 &mut self.mono_lfo_1_cache,
-                controls.mono_lfo_1,
+                mono_lfo_1_controls,
                 clock,
                 sr,
                 sample_index,
@@ -2545,16 +2877,23 @@ impl DspState {
             let mono_lfo_2 = tick_mono_lfo(
                 &mut self.mono_lfo_2,
                 &mut self.mono_lfo_2_cache,
-                controls.mono_lfo_2,
+                mono_lfo_2_controls,
                 clock,
                 sr,
                 sample_index,
             );
             let smooth_random = self.smooth_random.tick(
-                controls.smooth_random_hz,
+                smooth_random_hz(
+                    params.smooth_random_rate.value() + self.mono_routes.amount(64),
+                    params.smooth_random_sync.value(),
+                    params.smooth_random_tempo.value(),
+                    clock.bpm,
+                ),
                 sr,
-                controls.smooth_random_smoothing,
-            ) * finite_lfo_amp(controls.smooth_random_amplitude);
+                (controls.smooth_random_smoothing + self.mono_routes.amount(63)).clamp(0.0, 1.0),
+            ) * finite_lfo_amp(
+                (controls.smooth_random_amplitude + self.mono_routes.amount(62)).clamp(-1.0, 1.0),
+            );
             let step_seq = tick_step_seq(
                 &mut self.step_count,
                 &mut self.step_index,
@@ -2564,25 +2903,44 @@ impl DspState {
                 clock,
                 sr,
                 sample_index,
+                self.mono_routes.amount(65),
+                self.mono_routes.amount(66),
+                self.mono_routes.amount(67),
             );
+            let mut mono_src = [0.0_f32; 14];
+            mono_src[usize::from(SRC_MONO_LFO_1)] = mono_lfo_1;
+            mono_src[usize::from(SRC_MONO_LFO_2)] = mono_lfo_2;
+            mono_src[usize::from(SRC_SMOOTH_RANDOM)] = smooth_random;
+            mono_src[usize::from(SRC_STEP_SEQ)] = step_seq;
+            mono_src[usize::from(SRC_AFTERTOUCH)] = self.aftertouch;
+            mono_src[usize::from(SRC_MOD_WHEEL)] = self.mod_wheel;
+            mono_src[usize::from(SRC_PITCH_WHEEL)] = self.pitch_wheel;
+            let mut mono_route_sources = mono_src;
+            let mut mono_route_age = 0;
             for (voice, config) in self.voices.iter_mut().zip(voice_configs.iter().copied()) {
-                let Some(config) = config else {
+                let Some(mut config) = config else {
                     continue;
                 };
                 if !voice.assigned {
                     continue;
                 }
+                let mut lfo_settings = controls.poly_lfo_settings;
+                lfo_settings.free_hz =
+                    (lfo_settings.free_hz + voice.poly_lfo_freq_mod).clamp(0.0, 20.0);
+                lfo_settings.waveform =
+                    (lfo_settings.waveform + voice.poly_lfo_wave_mod).clamp(0.0, 12.0);
                 apply_lfo(
                     &mut voice.poly_lfo,
                     &mut voice.poly_lfo_cache,
-                    controls.poly_lfo_settings,
+                    lfo_settings,
                     clock.bpm,
                     sr,
                 );
-                let poly_lfo =
-                    voice.poly_lfo.next_value() * finite_lfo_amp(controls.poly_lfo_amplitude);
-                let mut src = [0.0_f32; 10];
-                let mut dst = [0.0_f32; 13];
+                let poly_lfo = voice.poly_lfo.next_value()
+                    * finite_lfo_amp(
+                        (controls.poly_lfo_amplitude + voice.poly_lfo_amp_mod).clamp(-1.0, 1.0),
+                    );
+                let mut src = [0.0_f32; 14];
                 src[usize::from(SRC_AMP_ENV)] = voice.env.next_value();
                 src[usize::from(SRC_MOD_ENV)] = voice.mod_env.next_value();
                 src[usize::from(SRC_FIL_ENV)] = voice.fil_env.next_value();
@@ -2593,16 +2951,155 @@ impl DspState {
                 src[usize::from(SRC_SMOOTH_RANDOM)] = smooth_random;
                 src[usize::from(SRC_STEP_SEQ)] = step_seq;
                 src[usize::from(SRC_VELOCITY)] = voice.velocity;
-                routes.accumulate(&src, &mut dst);
+                src[usize::from(SRC_AFTERTOUCH)] = self.aftertouch;
+                src[usize::from(SRC_NOTE)] = (f32::from(voice.key) / 127.0).clamp(0.0, 1.0);
+                src[usize::from(SRC_MOD_WHEEL)] = self.mod_wheel;
+                src[usize::from(SRC_PITCH_WHEEL)] = self.pitch_wheel;
+                let dst = accumulate_poly_routes(routes, &src);
+                if voice.age > mono_route_age {
+                    mono_route_sources = src;
+                    mono_route_age = voice.age;
+                }
+                apply_routed_envelopes(params, voice, &dst);
+                voice.poly_lfo_amp_mod = dst.amount(44);
+                voice.poly_lfo_freq_mod = dst.amount(45);
+                voice.poly_lfo_wave_mod = dst.amount(46);
+                if dst.routes[..dst.len]
+                    .iter()
+                    .any(|route| (30..=41).contains(&route.dst) && route.amount != 0.0)
+                {
+                    let wave1_mod = dst.amount(30);
+                    let wave2_mod = dst.amount(31);
+                    let sub_wave_mod = dst.amount(32);
+                    if wave1_mod != 0.0 {
+                        apply_osc_wave(
+                            &mut voice.osc1,
+                            sr,
+                            (params.osc_1_waveform.value() + wave1_mod).clamp(0.0, 12.0),
+                        );
+                        config.supersaw1 = supersaw_selected(
+                            (params.osc_1_waveform.value() + wave1_mod).clamp(0.0, 12.0),
+                        );
+                    }
+                    if wave2_mod != 0.0 {
+                        apply_osc_wave(
+                            &mut voice.osc2,
+                            sr,
+                            (params.osc_2_waveform.value() + wave2_mod).clamp(0.0, 12.0),
+                        );
+                        config.supersaw2 = supersaw_selected(
+                            (params.osc_2_waveform.value() + wave2_mod).clamp(0.0, 12.0),
+                        );
+                    }
+                    if sub_wave_mod != 0.0 {
+                        apply_osc_wave(
+                            &mut voice.sub,
+                            sr,
+                            (params.sub_waveform.value() + sub_wave_mod).clamp(0.0, 10.0),
+                        );
+                    }
+                    let sub_shuffle = (params.sub_shuffle.value() + dst.amount(33)).clamp(0.0, 1.0);
+                    apply_sub_shuffle(&mut voice.sub, sub_shuffle);
+                    config.unison_voices1 = if config.supersaw1 {
+                        7
+                    } else {
+                        unison_voice_count(params.osc_1_unison_voices.value() + dst.amount(34))
+                    };
+                    config.unison_voices2 = if config.supersaw2 {
+                        7
+                    } else {
+                        unison_voice_count(params.osc_2_unison_voices.value() + dst.amount(36))
+                    };
+                    let detune1 =
+                        unison_detune_cents(params.osc_1_unison_detune.value() + dst.amount(35));
+                    let detune2 =
+                        unison_detune_cents(params.osc_2_unison_detune.value() + dst.amount(37));
+                    let base_hz1 = voice.osc1.frequency();
+                    let base_hz2 = voice.osc2.frequency();
+                    config.base_hz1_extra = std::array::from_fn(|i| {
+                        base_hz1
+                            * if config.supersaw1 {
+                                supersaw_ratio(i, detune1)
+                            } else {
+                                unison_ratio(
+                                    i + 1,
+                                    config.unison_voices1,
+                                    detune1,
+                                    unison_harmonize(params.unison_1_harmonize.value()),
+                                )
+                            }
+                    });
+                    config.base_hz2_extra = std::array::from_fn(|i| {
+                        base_hz2
+                            * if config.supersaw2 {
+                                supersaw_ratio(i, detune2)
+                            } else {
+                                unison_ratio(
+                                    i + 1,
+                                    config.unison_voices2,
+                                    detune2,
+                                    unison_harmonize(params.unison_2_harmonize.value()),
+                                )
+                            }
+                    });
+                    apply_unison_extras(
+                        &mut voice.osc1_extra,
+                        sr,
+                        (params.osc_1_waveform.value() + wave1_mod).clamp(0.0, 12.0),
+                        config.unison_voices1,
+                    );
+                    apply_unison_extras(
+                        &mut voice.osc2_extra,
+                        sr,
+                        (params.osc_2_waveform.value() + wave2_mod).clamp(0.0, 12.0),
+                        config.unison_voices2,
+                    );
+                    config.unison_scale1 = if config.supersaw1 {
+                        1.0
+                    } else {
+                        unison_scale(config.unison_voices1)
+                    };
+                    config.unison_scale2 = if config.supersaw2 {
+                        1.0
+                    } else {
+                        unison_scale(config.unison_voices2)
+                    };
+                    config.pan1 = unison_pan_table(
+                        config.unison_voices1,
+                        (controls.spread1 + dst.amount(38)).clamp(0.0, 1.0),
+                    );
+                    config.pan2 = unison_pan_table(
+                        config.unison_voices2,
+                        (controls.spread2 + dst.amount(39)).clamp(0.0, 1.0),
+                    );
+                    config.supersaw_mix1 =
+                        (params.osc_1_supersaw_mix.value() + dst.amount(40)).clamp(0.0, 1.0);
+                    config.supersaw_mix2 =
+                        (params.osc_2_supersaw_mix.value() + dst.amount(41)).clamp(0.0, 1.0);
+                }
+                let pitch_bend = self.pitch_wheel
+                    * (params.pitch_bend_range.value() + dst.amount(53)).clamp(0.0, 48.0);
+                let porta_run_seconds = portamento_run_seconds(
+                    (params.portamento.value() + dst.amount(54)).clamp(-9.0, -1.0),
+                );
 
-                let pitch =
-                    finite_mod(dst[usize::from(DST_PITCH)]) + finite_mod(voice.pn_pitch_mod);
+                let target_note = f32::from(voice.key);
+                voice.glide_note = if porta_enabled {
+                    portamento_tick(voice.glide_note, target_note, sr, porta_run_seconds)
+                } else {
+                    target_note
+                };
+                let glide_delta = voice.glide_note - target_note;
+                let pitch = finite_mod(dst.amount(DST_PITCH))
+                    + finite_mod(voice.pn_pitch_mod)
+                    + pitch_bend
+                    + glide_delta;
                 let pitch1 = pitch
-                    + finite_mod(dst[usize::from(DST_OSC1_TRANSPOSE)])
-                    + finite_mod(dst[usize::from(DST_OSC1_TUNE)]);
+                    + finite_mod(dst.amount(DST_OSC1_TRANSPOSE))
+                    + finite_mod(dst.amount(DST_OSC1_TUNE));
                 let pitch2 = pitch
-                    + finite_mod(dst[usize::from(DST_OSC2_TRANSPOSE)])
-                    + finite_mod(dst[usize::from(DST_OSC2_TUNE)]);
+                    + finite_mod(dst.amount(DST_OSC2_TRANSPOSE))
+                    + finite_mod(dst.amount(DST_OSC2_TUNE));
                 let (hz_mul, hz_mul1, hz_mul2) = pitch_hz_muls(pitch, pitch1, pitch2);
                 let valid1 = set_routed_frequency(&mut voice.osc1, config.base_hz1 * hz_mul1, sr);
                 let valid2 = set_routed_frequency(&mut voice.osc2, config.base_hz2 * hz_mul2, sr);
@@ -2631,8 +3128,8 @@ impl DspState {
 
                 let x1 = voice.xmod1;
                 let x2 = voice.xmod2;
-                let amount = (config.cross_mod + finite_mod(dst[usize::from(DST_CROSS_MOD)]))
-                    .clamp(0.0, 0.5);
+                let amount =
+                    (config.cross_mod + finite_mod(dst.amount(DST_CROSS_MOD))).clamp(0.0, 0.5);
                 let mod_active = amount > 0.0;
                 let (mut s1, mut s2) = if !mod_active {
                     voice.xmod1 = 0.0;
@@ -2752,31 +3249,43 @@ impl DspState {
                 r1 *= config.unison_scale1;
                 l2 *= config.unison_scale2;
                 r2 *= config.unison_scale2;
-                let gain1 = osc_gain(config.raw1 + finite_mod(dst[usize::from(DST_OSC1_VOLUME)]));
-                let gain2 = osc_gain(config.raw2 + finite_mod(dst[usize::from(DST_OSC2_VOLUME)]));
-                let gain_sub =
-                    osc_gain(config.raw_sub + finite_mod(dst[usize::from(DST_SUB_VOLUME)]));
+                let gain1 = osc_gain(config.raw1 + finite_mod(dst.amount(DST_OSC1_VOLUME)));
+                let gain2 = osc_gain(config.raw2 + finite_mod(dst.amount(DST_OSC2_VOLUME)));
+                let gain_sub = osc_gain(config.raw_sub + finite_mod(dst.amount(DST_SUB_VOLUME)));
                 let gain_noise =
-                    osc_gain(config.raw_noise + finite_mod(dst[usize::from(DST_NOISE_VOLUME)]));
+                    osc_gain(config.raw_noise + finite_mod(dst.amount(DST_NOISE_VOLUME)));
                 let sub_sample = voice.sub.next_sample();
                 let sub = if valid_sub {
                     sub_sample * gain_sub
                 } else {
                     0.0
                 };
-                let noise =
-                    next_noise_sample(&mut voice.noise, noise_color_index(controls.noise_color))
-                        * gain_noise;
+                #[allow(clippy::cast_precision_loss)]
+                let noise_color_base = params.noise_color.value() as f32;
+                let noise_color_raw = (noise_color_base + self.mono_routes.amount(84))
+                    .round()
+                    .clamp(0.0, 2.0);
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let noise_color = noise_color_raw as i64;
+                let noise = next_noise_sample(&mut voice.noise, noise_color_index(noise_color))
+                    * gain_noise;
                 let mix = s1 * gain1 + s2 * gain2 + sub + noise;
                 let mut left = l1 * gain1 + l2 * gain2 + sub + noise;
                 let mut right = r1 * gain1 + r2 * gain2 + sub + noise;
                 let feedback_amount = (config.feedback_amount
-                    + finite_mod(dst[usize::from(DST_FEEDBACK)]))
+                    + finite_mod(dst.amount(DST_FEEDBACK)))
                 .clamp(-1.0, 1.0);
                 let mono_before_feedback = mix;
+                let feedback_period = feedback_period(
+                    sr,
+                    voice.key,
+                    voice.tuning + pitch_bend,
+                    params.osc_feedback_transpose.value() + dst.amount(42),
+                    params.osc_feedback_tune.value() + dst.amount(43),
+                );
                 let mix = voice.feedback.tick(
                     mono_before_feedback,
-                    config.feedback_period,
+                    feedback_period * 2.0_f32.powf(glide_delta / 12.0),
                     feedback_amount,
                 );
                 if mono_before_feedback.abs() > 1e-20 {
@@ -2787,19 +3296,25 @@ impl DspState {
                 let mono_before_fx = mix;
                 let mut mix = mix;
                 if controls.filter_on {
+                    let keytrack = (controls.keytrack + dst.amount(16)).clamp(-1.0, 1.0);
+                    let fil_env_depth =
+                        (controls.fil_env_depth + dst.amount(17)).clamp(-64.0, 64.0);
+                    let blend = (controls.filter_blend + dst.amount(14)).clamp(0.0, 2.0);
                     let cutoff = filter_cutoff_hz(
                         controls.cutoff + finite_mod(voice.pn_cutoff_mod),
-                        controls.keytrack,
+                        keytrack,
                         voice.key,
                         voice.tuning,
                         src[usize::from(SRC_FIL_ENV)],
-                        controls.fil_env_depth,
-                        finite_mod(dst[usize::from(DST_FIL_CUTOFF)]),
+                        fil_env_depth,
+                        finite_mod(dst.amount(DST_FIL_CUTOFF)),
                         sr,
                     );
-                    let q = resonance_to_q(controls.resonance + finite_mod(voice.pn_res_mod));
+                    let resonance = (controls.resonance + dst.amount(13)).clamp(0.0, 1.0);
+                    let q = resonance_to_q(resonance + finite_mod(voice.pn_res_mod));
                     let drive_db = if controls.filter_drive.is_finite() {
-                        (controls.filter_drive + finite_mod(voice.pn_drive_mod)).clamp(-60.0, 24.0)
+                        (controls.filter_drive + dst.amount(15) + finite_mod(voice.pn_drive_mod))
+                            .clamp(-60.0, 24.0)
                     } else {
                         0.0
                     };
@@ -2813,7 +3328,7 @@ impl DspState {
                         style,
                         shelf: shelf_index,
                         tanh_on: controls.filter_tanh,
-                        blend: controls.filter_blend,
+                        blend,
                     });
                     let input = if mix.is_finite() { mix } else { 0.0 };
                     let pre_filter_input = if controls.filter_tanh {
@@ -2827,7 +3342,7 @@ impl DspState {
                                 let _ = voice.filter.set_params(cutoff, q);
                             }
                             let output = voice.filter.process_sample(pre_filter_input);
-                            mix = mix_svf_helm(&output, pre_filter_input, controls.filter_blend);
+                            mix = mix_svf_helm(&output, pre_filter_input, blend);
                         }
                         1 => {
                             let q = cascade_q(q);
@@ -2836,12 +3351,10 @@ impl DspState {
                                 let _ = voice.filter2.set_params(cutoff, q);
                             }
                             let first = voice.filter.process_sample(pre_filter_input);
-                            let middle = soft_clip_tanh(
-                                mix_svf_helm(&first, pre_filter_input, controls.filter_blend),
-                                1.0,
-                            );
+                            let middle =
+                                soft_clip_tanh(mix_svf_helm(&first, pre_filter_input, blend), 1.0);
                             let second = voice.filter2.process_sample(middle);
-                            mix = mix_svf_helm(&second, middle, controls.filter_blend);
+                            mix = mix_svf_helm(&second, middle, blend);
                         }
                         _ => {
                             let shelf = &mut voice.shelves[shelf_index];
@@ -2855,17 +3368,27 @@ impl DspState {
                 if controls.stutter_on {
                     mix = voice.stutter.process_sample(
                         mix,
-                        controls.stutter_hz,
-                        controls.resample_hz,
-                        controls.stutter_softness,
+                        stutter_hz(
+                            params.stutter_frequency.value() + dst.amount(49),
+                            params.stutter_sync.value(),
+                            params.stutter_tempo.value(),
+                            clock.bpm,
+                        ),
+                        resample_hz(
+                            params.stutter_resample_frequency.value() + dst.amount(50),
+                            params.stutter_resample_sync.value(),
+                            params.stutter_resample_tempo.value(),
+                            clock.bpm,
+                        ),
+                        (controls.stutter_softness + dst.amount(51)).clamp(0.0, 1.0),
                         sr,
                     );
                 }
                 if controls.formant_on {
-                    let formants = formant_corner_params(controls.formant_x, controls.formant_y);
-                    let formant_dirty = voice
-                        .formant_cache
-                        .update(controls.formant_x, controls.formant_y);
+                    let formant_x = (controls.formant_x + dst.amount(47)).clamp(0.0, 1.0);
+                    let formant_y = (controls.formant_y + dst.amount(48)).clamp(0.0, 1.0);
+                    let formants = formant_corner_params(formant_x, formant_y);
+                    let formant_dirty = voice.formant_cache.update(formant_x, formant_y);
                     let mut output = 0.0;
                     for ((filter, params), amplitude) in voice
                         .formant_filters
@@ -2887,9 +3410,12 @@ impl DspState {
                     * master
                     * voice.volume.clamp(0.0, 4.0)
                     * voice.pressure.clamp(0.0, 1.0)
-                    * velocity_amp_mul(voice.velocity, controls.velocity_track)
+                    * velocity_amp_mul(
+                        voice.velocity,
+                        (controls.velocity_track + dst.amount(52)).clamp(-1.0, 1.0),
+                    )
                     * (1.0 + finite_mod(voice.pn_amp_mod)).max(0.0)
-                    * (1.0 + finite_mod(dst[usize::from(DST_AMP)])).max(0.0);
+                    * (1.0 + finite_mod(dst.amount(DST_AMP))).max(0.0);
                 let mono = mix * amp;
                 if mono_before_fx.abs() > 1e-20 {
                     let fx_ratio = mix / mono_before_fx;
@@ -2940,6 +3466,7 @@ impl DspState {
                     }
                 }
             }
+            self.mono_routes = accumulate_mono_routes(routes, &mono_route_sources);
         }
     }
 
@@ -2951,9 +3478,11 @@ impl DspState {
         to: usize,
         bpm: f32,
     ) {
-        apply_distortion(params, buffer, from, to);
+        let routes = &self.mono_routes;
+        apply_distortion(params, routes, buffer, from, to);
         apply_delay(
             params,
+            routes,
             buffer,
             from..to,
             self.sr,
@@ -2966,15 +3495,22 @@ impl DspState {
         apply_dc(buffer, from..to, &mut self.dc_l, &mut self.dc_r);
         apply_reverb(
             params,
+            routes,
             buffer,
             from..to,
             self.sr,
             &mut self.reverb,
             &mut self.reverb_pre_delay,
         );
+        let master_gain = (1.0 + routes.amount(55)).max(0.0);
+        for channel in 0..buffer.num_outputs() {
+            for sample in &mut buffer.output(channel)[from..to] {
+                *sample *= master_gain;
+            }
+        }
         // Mono floor needs stereo sides. Bus is always stereo; guard anyway.
         if buffer.num_outputs() >= 2 {
-            let frequency = params.mono_floor.value();
+            let frequency = (params.mono_floor.value() + routes.amount(85)).clamp(0.0, 300.0);
             let mut peak_l = 0.0f32;
             let mut peak_r = 0.0f32;
             for i in from..to {
@@ -3041,9 +3577,9 @@ fn publish_output_peaks(params: &HelmiraParams, peak_l: f32, peak_r: f32) {
         .fetch_max(peak_r.to_bits(), Ordering::Relaxed);
 }
 
-fn arp_hz(params: &HelmiraParams, bpm: f32) -> f32 {
+fn arp_hz(params: &HelmiraParams, bpm: f32, frequency_mod: f32) -> f32 {
     if sync_mode(params.arp_sync.value()) == 0 {
-        helm_exp_hz(params.arp_frequency.value())
+        helm_exp_hz((params.arp_frequency.value() + frequency_mod).clamp(-1.0, 4.0))
     } else {
         helm_tempo_hz(bpm, params.arp_tempo.value(), params.arp_sync.value())
     }
@@ -3166,10 +3702,10 @@ fn render_arp_range(
     state.arp.process_block(
         to - from,
         state.sr,
-        arp_hz(params, clock.bpm),
-        params.arp_gate.value(),
-        arp_octaves(params.arp_octaves.value()),
-        arp_pattern(params.arp_pattern.value()),
+        arp_hz(params, clock.bpm, state.mono_routes.amount(80)),
+        (params.arp_gate.value() + state.mono_routes.amount(81)).clamp(0.0, 1.0),
+        arp_octaves(params.arp_octaves.value() + state.mono_routes.amount(82)),
+        arp_pattern(params.arp_pattern.value() + state.mono_routes.amount(83)),
         &mut state.arp_rng,
         &mut out,
     );
@@ -3190,21 +3726,80 @@ fn render_arp_range(
     }
 }
 
+fn is_midi_control(event: &aura::MidiEvent) -> bool {
+    matches!(
+        event.message.status,
+        MidiStatus::PitchBend | MidiStatus::ChannelPressure
+    ) || (matches!(event.message.status, MidiStatus::ControlChange)
+        && matches!(event.message.data1, 1 | 64))
+}
+
+fn apply_midi_control(state: &mut DspState, params: &HelmiraParams, message: MidiMessage) {
+    match message.status {
+        MidiStatus::PitchBend => {
+            if let Some(value) = message.pitch_bend_value() {
+                state.pitch_wheel = (f32::from(value) - 8192.0) / 8192.0;
+            }
+        }
+        MidiStatus::ControlChange if message.data1 == 1 => {
+            state.mod_wheel = f32::from(message.data2) / 127.0;
+        }
+        MidiStatus::ControlChange if message.data1 == 64 => {
+            if message.data2 >= 64 {
+                state.sustain_pedal = true;
+            } else {
+                clear_sustain(state, params);
+            }
+        }
+        MidiStatus::ChannelPressure => {
+            state.aftertouch = f32::from(message.data1) / 127.0;
+        }
+        _ => {}
+    }
+}
+
 fn process_arp_notes(
     state: &mut DspState,
     params: &HelmiraParams,
     buffer: &mut AudioBuffer<'_, f32>,
     events: impl Iterator<Item = NoteEvent>,
+    midi: &MidiBuffer,
     n: usize,
     clock: TempoContext,
 ) {
     let mut t0 = 0;
-    for event in events {
-        let offset = (event.sample_offset as usize).min(n);
+    let mut events = events.peekable();
+    let mut controls = midi.iter().filter(is_midi_control).peekable();
+    loop {
+        let note_offset = events
+            .peek()
+            .map(|event| (event.sample_offset as usize).min(n));
+        let midi_offset = controls
+            .peek()
+            .map(|event| (event.sample_offset as usize).min(n));
+        let Some(offset) = note_offset.into_iter().chain(midi_offset).min() else {
+            break;
+        };
+        let offset = offset.min(n);
         if offset > t0 {
             render_arp_range(state, params, buffer, t0, offset, clock);
             t0 = offset;
         }
+        while controls
+            .peek()
+            .is_some_and(|event| (event.sample_offset as usize).min(n) == offset)
+        {
+            if let Some(event) = controls.next() {
+                apply_midi_control(state, params, event.message);
+            }
+        }
+        if !events
+            .peek()
+            .is_some_and(|event| (event.sample_offset as usize).min(n) == offset)
+        {
+            continue;
+        }
+        let Some(event) = events.next() else { continue };
         match event.kind {
             NoteEventKind::On { velocity } => {
                 let velocity = if velocity.is_finite() {
@@ -3268,10 +3863,26 @@ pub fn process(
             state.inbound.clear();
             append_midi_as_notes(&mut state.inbound, &context.midi);
             let incoming = std::mem::take(&mut state.inbound);
-            process_arp_notes(state, params, buffer, incoming.iter(), n, clock);
+            process_arp_notes(
+                state,
+                params,
+                buffer,
+                incoming.iter(),
+                &context.midi,
+                n,
+                clock,
+            );
             state.inbound = incoming;
         } else {
-            process_arp_notes(state, params, buffer, context.notes.iter(), n, clock);
+            process_arp_notes(
+                state,
+                params,
+                buffer,
+                context.notes.iter(),
+                &context.midi,
+                n,
+                clock,
+            );
         }
         t0 = n;
     } else {
@@ -3285,10 +3896,26 @@ pub fn process(
             state.inbound.clear();
             append_midi_as_notes(&mut state.inbound, &context.midi);
             let incoming = std::mem::take(&mut state.inbound);
-            t0 = apply_notes(state, params, buffer, incoming.iter(), t0, n, clock);
+            t0 = apply_notes(
+                state,
+                params,
+                buffer,
+                incoming.iter(),
+                &context.midi,
+                t0,
+                clock,
+            );
             state.inbound = incoming;
         } else {
-            t0 = apply_notes(state, params, buffer, context.notes.iter(), t0, n, clock);
+            t0 = apply_notes(
+                state,
+                params,
+                buffer,
+                context.notes.iter(),
+                &context.midi,
+                t0,
+                clock,
+            );
         }
     }
     if t0 < n {
@@ -3308,19 +3935,305 @@ fn apply_notes(
     params: &HelmiraParams,
     buffer: &mut AudioBuffer<'_, f32>,
     events: impl Iterator<Item = NoteEvent>,
+    midi: &MidiBuffer,
     mut t0: usize,
-    n: usize,
     clock: TempoContext,
 ) -> usize {
-    for ev in events {
-        let offset = (ev.sample_offset as usize).min(n);
+    let n = buffer.num_samples();
+    let mut events = events.peekable();
+    let mut controls = midi.iter().filter(is_midi_control).peekable();
+    loop {
+        let note_offset = events
+            .peek()
+            .map(|event| (event.sample_offset as usize).min(n));
+        let midi_offset = controls
+            .peek()
+            .map(|event| (event.sample_offset as usize).min(n));
+        let Some(offset) = note_offset.into_iter().chain(midi_offset).min() else {
+            break;
+        };
+        let offset = offset.min(n);
         if offset > t0 {
             state.render_range(params, buffer, t0, offset, clock);
             t0 = offset;
         }
-        apply_event(state, params, ev);
+        while controls
+            .peek()
+            .is_some_and(|event| (event.sample_offset as usize).min(n) == offset)
+        {
+            if let Some(event) = controls.next() {
+                apply_midi_control(state, params, event.message);
+            }
+        }
+        if !events
+            .peek()
+            .is_some_and(|event| (event.sample_offset as usize).min(n) == offset)
+        {
+            continue;
+        }
+        if let Some(event) = events.next() {
+            apply_event(state, params, event);
+        }
     }
     t0
+}
+
+#[cfg(test)]
+mod performance_voice_tests {
+    use super::*;
+    use aura::dsp::envelope::EnvelopeState;
+
+    fn assigned_count(state: &DspState) -> usize {
+        state.voices.iter().filter(|voice| voice.assigned).count()
+    }
+
+    fn process_test_events(
+        state: &mut DspState,
+        params: &HelmiraParams,
+        notes: NoteBuffer,
+        midi: MidiBuffer,
+    ) {
+        let mut left = [0.0; 8];
+        let mut right = [0.0; 8];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 8);
+        let mut context = ProcessContext::new(48_000.0, 8)
+            .with_notes(notes)
+            .with_midi(midi);
+        process(state, params, &mut buffer, &mut context);
+    }
+
+    #[test]
+    fn polyphony_one_allows_only_one_active_voice() {
+        let params = HelmiraParams::default();
+        params.set_plain(201, 1.0);
+        let mut state = DspState::new(48_000.0);
+        apply_event(&mut state, &params, NoteEvent::on(0, 1, 60, 1.0));
+        apply_event(&mut state, &params, NoteEvent::on(0, 2, 64, 1.0));
+        assert!(assigned_count(&state) <= 1);
+    }
+
+    #[test]
+    fn polyphony_default_four_caps_fifth_note() {
+        let params = HelmiraParams::default();
+        let mut state = DspState::new(48_000.0);
+        for note_id in 0..5 {
+            apply_event(
+                &mut state,
+                &params,
+                NoteEvent::on(0, note_id, 60 + i16::try_from(note_id).unwrap(), 1.0),
+            );
+        }
+        assert!(assigned_count(&state) <= 4);
+    }
+
+    #[test]
+    fn midi_wheels_and_channel_pressure_update_normalized_state() {
+        let params = HelmiraParams::default();
+        let mut state = DspState::new(48_000.0);
+        let mut left = [0.0; 8];
+        let mut right = [0.0; 8];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 8);
+        let mut context = ProcessContext::new(48_000.0, 8);
+        context.midi.push(1, MidiMessage::control_change(0, 1, 127));
+        context.midi.push(2, MidiMessage::channel_pressure(0, 64));
+        context.midi.push(3, MidiMessage::pitch_bend(0, 16_383));
+        process(&mut state, &params, &mut buffer, &mut context);
+        assert_eq!(state.mod_wheel, 1.0);
+        assert_eq!(state.aftertouch, 64.0 / 127.0);
+        assert_eq!(state.pitch_wheel, (16_383.0 - 8192.0) / 8192.0);
+    }
+
+    #[test]
+    fn portamento_off_is_instant() {
+        let params = HelmiraParams::default();
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        start_note(&mut state, &params, 1, 2, 72, 1.0);
+        assert_eq!(state.voices[1].glide_note, 72.0);
+        assert_eq!(state.voices[1].osc1.frequency(), midi_note_to_freq(72));
+    }
+
+    #[test]
+    fn portamento_on_delays_pitch_approach() {
+        let params = HelmiraParams::default();
+        params.set_plain(203, -1.0);
+        params.set_plain(204, 2.0);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        start_note(&mut state, &params, 1, 2, 72, 1.0);
+        assert_eq!(state.voices[1].glide_note, 60.0);
+        let mut left = [0.0; 64];
+        let mut right = [0.0; 64];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 64);
+        state.render_range(
+            &params,
+            &mut buffer,
+            0,
+            64,
+            TempoContext {
+                bpm: FALLBACK_BPM,
+                position_beats: None,
+            },
+        );
+        assert!(state.voices[1].glide_note > 60.0 && state.voices[1].glide_note < 66.0);
+        let frequency = state.voices[1].osc1.frequency();
+        assert!(
+            (frequency - midi_note_to_freq(60)).abs() < (frequency - midi_note_to_freq(72)).abs()
+        );
+    }
+
+    #[test]
+    fn portamento_auto_skips_glide_without_another_held_note() {
+        let params = HelmiraParams::default();
+        params.set_plain(204, 1.0);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        state.voices[0].gated = false;
+        start_note(&mut state, &params, 1, 2, 72, 1.0);
+        assert_eq!(state.voices[1].glide_note, 72.0);
+        assert_eq!(state.voices[1].osc1.frequency(), midi_note_to_freq(72));
+    }
+
+    #[test]
+    fn portamento_auto_glides_when_another_note_is_held() {
+        let params = HelmiraParams::default();
+        params.set_plain(204, 1.0);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        start_note(&mut state, &params, 1, 2, 72, 1.0);
+        assert_eq!(state.voices[1].glide_note, 60.0);
+    }
+
+    #[test]
+    fn legato_second_note_keeps_amp_env_phase() {
+        let params = HelmiraParams::default();
+        params.set_plain(2, 1.0);
+        params.set_plain(205, 1.0);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        for _ in 0..128 {
+            let _ = state.voices[0].env.next_value();
+        }
+        let mut expected_env = state.voices[0].env.clone();
+        let expected_next = expected_env.next_value();
+
+        apply_event(&mut state, &params, NoteEvent::on(0, 2, 64, 0.8));
+
+        assert_eq!(state.voices[0].note_id, 2);
+        assert_eq!(state.voices[0].env.next_value(), expected_next);
+        assert!(
+            state
+                .pending_ends
+                .iter()
+                .any(|event| matches!(event.kind, NoteEventKind::End) && event.note_id == 1)
+        );
+    }
+
+    #[test]
+    fn legato_retarget_resets_note_local_state_without_retriggering_envelope() {
+        let params = HelmiraParams::default();
+        params.set_plain(205, 1.0);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        let voice = &mut state.voices[0];
+        voice.volume = 0.25;
+        voice.pan = -0.75;
+        voice.tuning = 2.0;
+        voice.pressure = 0.2;
+        voice.pn_amp_mod = 0.3;
+        voice.pn_pitch_mod = 4.0;
+        voice.pn_cutoff_mod = 12.0;
+        voice.pn_res_mod = 0.4;
+        voice.pn_drive_mod = 5.0;
+        voice.note_random = 0.123;
+        let mut expected_random_state = state.random_state;
+        let expected_random = next_trigger_random(&mut expected_random_state);
+
+        let mut expected_env = state.voices[0].env.clone();
+        let expected_next = expected_env.next_value();
+        apply_event(&mut state, &params, NoteEvent::on(0, 2, 64, 0.8));
+
+        let voice = &state.voices[0];
+        let mut actual_env = voice.env.clone();
+        assert_eq!(actual_env.next_value(), expected_next);
+        assert_eq!(voice.volume, 1.0);
+        assert_eq!(voice.pan, 0.0);
+        assert_eq!(voice.tuning, 0.0);
+        assert_eq!(voice.pressure, 1.0);
+        assert_eq!(voice.pn_amp_mod, 0.0);
+        assert_eq!(voice.pn_pitch_mod, 0.0);
+        assert_eq!(voice.pn_cutoff_mod, 0.0);
+        assert_eq!(voice.pn_res_mod, 0.0);
+        assert_eq!(voice.pn_drive_mod, 0.0);
+        assert_eq!(voice.note_random, expected_random);
+    }
+
+    #[test]
+    fn sustain_holds_through_note_off() {
+        let params = HelmiraParams::default();
+        params.set_plain(2, 0.0);
+        let mut state = DspState::new(48_000.0);
+        let mut pedal_and_on = NoteBuffer::new();
+        pedal_and_on.push(NoteEvent::on(0, 1, 60, 1.0));
+        let mut pedal_on = MidiBuffer::new();
+        pedal_on.push(0, MidiMessage::control_change(0, 64, 127));
+        process_test_events(&mut state, &params, pedal_and_on, pedal_on);
+        let mut off = NoteBuffer::new();
+        off.push(NoteEvent::off(1, 1, 60, 0.0));
+        process_test_events(&mut state, &params, off, MidiBuffer::new());
+        assert_ne!(state.voices[0].env.state(), EnvelopeState::Release);
+    }
+
+    #[test]
+    fn sustain_off_releases_held_voices() {
+        let params = HelmiraParams::default();
+        params.set_plain(2, 0.0);
+        let mut state = DspState::new(48_000.0);
+        let mut on = NoteBuffer::new();
+        on.push(NoteEvent::on(0, 1, 60, 1.0));
+        let mut pedal_on = MidiBuffer::new();
+        pedal_on.push(0, MidiMessage::control_change(0, 64, 127));
+        process_test_events(&mut state, &params, on, pedal_on);
+        let mut off = NoteBuffer::new();
+        off.push(NoteEvent::off(1, 1, 60, 0.0));
+        process_test_events(&mut state, &params, off, MidiBuffer::new());
+        assert_ne!(state.voices[0].env.state(), EnvelopeState::Release);
+        let mut pedal_off = MidiBuffer::new();
+        pedal_off.push(0, MidiMessage::control_change(0, 64, 0));
+        process_test_events(&mut state, &params, NoteBuffer::new(), pedal_off);
+        assert_eq!(state.voices[0].env.state(), EnvelopeState::Release);
+    }
+
+    #[test]
+    fn choke_clears_sustain_state() {
+        let params = HelmiraParams::default();
+        params.set_plain(2, 0.0);
+        let mut state = DspState::new(48_000.0);
+        let mut on = NoteBuffer::new();
+        on.push(NoteEvent::on(0, 1, 60, 1.0));
+        on.push(NoteEvent::off(1, 1, 60, 0.0));
+        let mut pedal_on = MidiBuffer::new();
+        pedal_on.push(0, MidiMessage::control_change(0, 64, 127));
+        process_test_events(&mut state, &params, on, pedal_on);
+        let mut choke = NoteBuffer::new();
+        choke.push(NoteEvent {
+            sample_offset: 0,
+            note_id: -1,
+            port_index: -1,
+            channel: -1,
+            key: -1,
+            kind: NoteEventKind::Choke,
+        });
+        process_test_events(&mut state, &params, choke, MidiBuffer::new());
+        let mut on_off = NoteBuffer::new();
+        on_off.push(NoteEvent::on(0, 2, 64, 1.0));
+        on_off.push(NoteEvent::off(1, 2, 64, 0.0));
+        process_test_events(&mut state, &params, on_off, MidiBuffer::new());
+        assert_eq!(state.voices[0].env.state(), EnvelopeState::Release);
+    }
 }
 
 #[cfg(test)]
@@ -3360,17 +4273,16 @@ mod envelope_tests {
     #[test]
     fn user_routes_accept_extended_destination_and_scale() {
         let params = HelmiraParams::default();
-        params.set_plain(54, 0.0);
-        params.set_plain(55, 3.0);
+        params.set_plain(54, 13.0);
+        params.set_plain(55, f64::from(D_MAX));
         params.set_plain(56, 1.0);
         let mut routes = ModRouteTable::<64>::new();
 
         rebuild_user_routes(&params, &mut routes);
 
         assert_eq!(routes.len(), 1);
-        let mut dst = [0.0; 13];
-        routes.accumulate(&[1.0; 8], &mut dst);
-        assert_eq!(dst[3], 1.0);
+        assert_eq!(routes.routes()[0].src, 13);
+        assert_eq!(routes.routes()[0].dst, D_MAX);
     }
 
     #[test]
@@ -3724,6 +4636,7 @@ mod fx_pimp_delay_tests {
         let mut damp_r = 0.0f32;
         apply_delay(
             &params,
+            &SparseModAccum::default(),
             &mut buffer,
             0..frames,
             48_000.0,
@@ -3788,6 +4701,7 @@ mod fx_pimp_delay_tests {
 
         apply_delay(
             &params,
+            &SparseModAccum::default(),
             &mut buffer,
             0..frames,
             48_000.0,
@@ -3856,6 +4770,7 @@ mod fx_pimp_reverb_tests {
         let mut pre = DelayLine::new(MAX_PRE_DELAY_SAMPLES);
         apply_reverb(
             &params,
+            &SparseModAccum::default(),
             &mut buffer,
             0..frames,
             48_000.0,
@@ -3956,6 +4871,48 @@ mod destination_tests {
         let dry = render(&dry_params, 64).0;
         let wet = render(&routed_params, 64).0;
         assert!(wet.iter().zip(dry).any(|(a, b)| (a - b).abs() > 1e-6));
+    }
+
+    #[test]
+    fn resonance_route_changes_filter_response() {
+        let dry_params = route_params(13);
+        dry_params.set_plain(142, 1.0);
+        dry_params.set_plain(56, 0.0);
+        let routed_params = route_params(13);
+        routed_params.set_plain(142, 1.0);
+        let dry = render(&dry_params, 128).0;
+        let wet = render(&routed_params, 128).0;
+        assert!(wet.iter().zip(dry).any(|(a, b)| (a - b).abs() > 1.0e-6));
+    }
+
+    #[test]
+    fn formant_y_route_changes_formant_path() {
+        let dry_params = route_params(48);
+        dry_params.set_plain(158, 1.0);
+        dry_params.set_plain(56, 0.0);
+        let routed_params = route_params(48);
+        routed_params.set_plain(158, 1.0);
+        let dry = render(&dry_params, 128).0;
+        let wet = render(&routed_params, 128).0;
+        assert!(wet.iter().zip(dry).any(|(a, b)| (a - b).abs() > 1.0e-6));
+    }
+
+    #[test]
+    fn fil_env_depth_route_changes_cutoff_motion() {
+        let dry_params = route_params(17);
+        dry_params.set_plain(142, 1.0);
+        dry_params.set_plain(32, 0.0);
+        dry_params.set_plain(33, 4.0);
+        dry_params.set_plain(34, 0.0);
+        dry_params.set_plain(56, 0.0);
+        let routed_params = route_params(17);
+        routed_params.set_plain(142, 1.0);
+        routed_params.set_plain(32, 0.0);
+        routed_params.set_plain(33, 4.0);
+        routed_params.set_plain(34, 0.0);
+        let dry = render(&dry_params, 128).0;
+        let wet = render(&routed_params, 128).0;
+        assert!(wet.iter().zip(dry).any(|(a, b)| (a - b).abs() > 1.0e-6));
     }
 
     #[test]
@@ -4892,10 +5849,9 @@ mod block_controls_tests {
     #[test]
     fn captures_values_used_across_render_samples() {
         let params = HelmiraParams::default();
-        let controls = BlockControls::capture(&params, FALLBACK_BPM);
+        let controls = BlockControls::capture(&params);
 
         assert_eq!(controls.master, params.master.value());
-        assert_eq!(controls.noise_color, params.noise_color.value());
         assert_eq!(controls.cutoff, params.cutoff.value());
         assert_eq!(controls.filter_on, params.filter_on.value() >= 0.5);
         assert_eq!(controls.formant_x, params.formant_x.value());
@@ -5157,5 +6113,153 @@ mod route_fingerprint_tests {
         params.set_plain(59, -0.25);
 
         assert_ne!(routes_fingerprint(&params), positive);
+    }
+}
+
+#[cfg(test)]
+mod keyboard_route_tests {
+    use super::*;
+
+    #[test]
+    fn route_aftertouch_to_amp_changes_level() {
+        let mut routes = ModRouteTable::<64>::new();
+        assert!(routes.add(ModRoute::new(10, DST_AMP, 0.5)));
+        let mut src = [0.0; 14];
+        src[10] = 1.0;
+
+        let dst = accumulate_poly_routes(&routes, &src);
+
+        assert_eq!(dst.amount(DST_AMP), 0.5);
+    }
+
+    #[test]
+    fn route_pitch_wheel_source_raw_not_scaled_by_range() {
+        let mut routes = ModRouteTable::<64>::new();
+        assert!(routes.add(ModRoute::new(13, DST_AMP, 1.0)));
+        let mut src = [0.0; 14];
+        src[13] = 1.0;
+        let params = HelmiraParams::default();
+        params.set_plain(202, 12.0);
+
+        let dst = accumulate_poly_routes(&routes, &src);
+
+        assert_eq!(dst.amount(DST_AMP), 1.0);
+    }
+
+    #[test]
+    fn route_note_source_scales_with_key() {
+        let mut routes = ModRouteTable::<64>::new();
+        assert!(routes.add(ModRoute::new(11, DST_AMP, 1.0)));
+        let mut src = [0.0; 14];
+        src[11] = 60.0 / 127.0;
+
+        let dst = accumulate_poly_routes(&routes, &src);
+
+        assert!((dst.amount(DST_AMP) - (60.0 / 127.0)).abs() < 1.0e-6);
+    }
+
+    #[test]
+    fn poly_route_scales_match_locked_destination_ranges() {
+        for (dst, expected) in [(13, 1.0), (14, 2.0), (15, 32.0), (17, 128.0), (48, 1.0)] {
+            assert_eq!(route_scale(dst), expected, "destination {dst}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod mono_destination_tests {
+    use super::*;
+
+    fn render_bus(params: &HelmiraParams, samples: usize) -> Vec<f32> {
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, params, 0, 1, 69, 1.0);
+        let mut left = vec![0.0; samples];
+        let mut right = vec![0.0; samples];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, samples);
+        let clock = TempoContext {
+            bpm: FALLBACK_BPM,
+            position_beats: None,
+        };
+        state.render_range(params, &mut buffer, 0, samples, clock);
+        state.apply_bus_fx(params, &mut buffer, 0, samples, clock.bpm);
+        left
+    }
+
+    fn route_params(dst: u16) -> HelmiraParams {
+        let params = HelmiraParams::default();
+        params.set_plain(54, f64::from(SRC_AMP_ENV));
+        params.set_plain(55, f64::from(dst));
+        params.set_plain(56, 1.0);
+        params
+    }
+
+    #[test]
+    fn distortion_drive_route_changes_bus() {
+        let dry = route_params(68);
+        dry.set_plain(161, 1.0);
+        dry.set_plain(164, 1.0);
+        dry.set_plain(56, 0.0);
+        let routed = route_params(68);
+        routed.set_plain(161, 1.0);
+        routed.set_plain(164, 1.0);
+        let dry = render_bus(&dry, 128);
+        let wet = render_bus(&routed, 128);
+        assert!(wet.iter().zip(dry).any(|(a, b)| (a - b).abs() > 1.0e-5));
+    }
+
+    #[test]
+    fn delay_mix_route_changes_bus() {
+        let dry = route_params(71);
+        dry.set_plain(165, 1.0);
+        dry.set_plain(167, 0.0);
+        dry.set_plain(56, 0.0);
+        let routed = route_params(71);
+        routed.set_plain(165, 1.0);
+        routed.set_plain(167, 0.0);
+        let dry = render_bus(&dry, 128);
+        let wet = render_bus(&routed, 128);
+        assert!(wet.iter().zip(dry).any(|(a, b)| (a - b).abs() > 1.0e-5));
+    }
+
+    #[test]
+    fn master_route_changes_output_level() {
+        let dry = route_params(55);
+        dry.set_plain(56, 0.0);
+        let routed = route_params(55);
+        let dry = render_bus(&dry, 64);
+        let wet = render_bus(&routed, 64);
+        assert!(wet.iter().zip(dry).any(|(a, b)| (a - b).abs() > 1.0e-5));
+    }
+
+    #[test]
+    fn mono_routes_use_global_sources_and_newest_voice_sources_once() {
+        let params = HelmiraParams::default();
+        params.set_plain(54, f64::from(SRC_NOTE));
+        params.set_plain(55, 55.0);
+        params.set_plain(56, 0.5);
+        params.set_plain(57, f64::from(SRC_MOD_WHEEL));
+        params.set_plain(58, 55.0);
+        params.set_plain(59, 0.5);
+        let mut state = DspState::new(48_000.0);
+        state.mod_wheel = 0.5;
+        // Newest note occupies slot 0, while slot 1 is visited last by render.
+        start_note(&mut state, &params, 1, 1, 64, 1.0);
+        start_note(&mut state, &params, 0, 2, 127, 1.0);
+        let mut left = [0.0; 1];
+        let mut right = [0.0; 1];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 1);
+        state.render_range(
+            &params,
+            &mut buffer,
+            0,
+            1,
+            TempoContext {
+                bpm: FALLBACK_BPM,
+                position_beats: None,
+            },
+        );
+        assert_eq!(state.mono_routes.amount(55), 0.75);
     }
 }

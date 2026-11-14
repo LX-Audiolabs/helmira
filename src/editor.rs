@@ -1,6 +1,10 @@
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
-use std::{cell::RefCell, path::PathBuf, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    path::PathBuf,
+    rc::Rc,
+};
 
 use aura::prelude::*;
 use aura_editor::typed::{LxPluginContext, LxSlintEditor};
@@ -8,6 +12,96 @@ use aura_editor::ui_zoom::{UiZoom, apply_ui_zoom};
 
 use crate::HelmiraParams;
 use crate::{file_dialog, preset};
+
+#[cfg(test)]
+mod mod_route_editor_tests {
+    use super::*;
+
+    #[test]
+    fn route_slot_picker_prefers_matching_route_then_free_slot() {
+        let mut plains = [(0.0, 0.0, 0.0); 16];
+        plains[0] = (2.0, 7.0, 0.5);
+        plains[1] = (1.0, 3.0, 0.0);
+        let mut cursor = 0;
+        assert_eq!(pick_route_slot(&plains, 2, 7, &mut cursor), 0);
+        assert_eq!(pick_route_slot(&plains, 4, 8, &mut cursor), 1);
+    }
+
+    #[test]
+    fn full_route_table_overwrites_in_ring_order() {
+        let plains = [(0.0, 0.0, 0.5); 16];
+        let mut cursor = 0;
+        assert_eq!(pick_route_slot(&plains, 4, 8, &mut cursor), 0);
+        assert_eq!(pick_route_slot(&plains, 4, 8, &mut cursor), 1);
+    }
+
+    #[test]
+    fn zero_amount_clears_all_route_plains() {
+        assert_eq!(
+            write_route_plains(3, 4, 8, 0.0),
+            [(63, 0.0), (64, 0.0), (65, 0.0)]
+        );
+    }
+
+    #[test]
+    fn route_plain_updates_write_all_three_params() {
+        let params = HelmiraParams::default();
+        for (id, plain) in write_route_plains(2, 3, 8, -0.25) {
+            params.set_plain(id, plain);
+        }
+        assert_eq!(params.get_plain(60), Some(3.0));
+        assert_eq!(params.get_plain(61), Some(8.0));
+        assert_eq!(params.get_plain(62), Some(-0.25));
+    }
+}
+
+const EDITABLE_ROUTE_COUNT: usize = 16;
+type RoutePlains = [(f64, f64, f64); EDITABLE_ROUTE_COUNT];
+
+fn pick_route_slot(plains: &RoutePlains, src: u16, dst: u16, overwrite_cursor: &mut u8) -> usize {
+    if let Some((slot, _)) =
+        plains
+            .iter()
+            .enumerate()
+            .find(|(_, (route_src, route_dst, amount))| {
+                amount.abs() >= 1.0e-6
+                    && route_src.is_finite()
+                    && route_dst.is_finite()
+                    && route_src.round() == f64::from(src)
+                    && route_dst.round() == f64::from(dst)
+            })
+    {
+        return slot;
+    }
+    if let Some((slot, _)) = plains
+        .iter()
+        .enumerate()
+        .find(|(_, (_, _, amount))| !amount.is_finite() || amount.abs() < 1.0e-6)
+    {
+        return slot;
+    }
+    let slot = usize::from(*overwrite_cursor % EDITABLE_ROUTE_COUNT as u8);
+    *overwrite_cursor = (*overwrite_cursor + 1) % EDITABLE_ROUTE_COUNT as u8;
+    slot
+}
+
+fn write_route_plains(slot: usize, src: u16, dst: u16, amount: f32) -> [(u32, f64); 3] {
+    let first_id = 54 + u32::try_from(slot).unwrap_or(0) * 3;
+    let amount = if amount.is_finite() {
+        f64::from(amount.clamp(-1.0, 1.0))
+    } else {
+        0.0
+    };
+    if amount.abs() < 1.0e-6 {
+        [(first_id, 0.0), (first_id + 1, 0.0), (first_id + 2, 0.0)]
+    } else {
+        [
+            (first_id, f64::from(src)),
+            (first_id + 1, f64::from(dst)),
+            (first_id + 2, amount),
+        ]
+    }
+}
 
 slint::include_modules!();
 
@@ -393,6 +487,11 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             bind!(on_reverb_pre_delay_changed, 199);
             bind!(on_reverb_size_changed, 200);
             bind!(on_velocity_track_changed, 177);
+            bind!(on_polyphony_changed, 201);
+            bind!(on_pitch_bend_range_changed, 202);
+            bind!(on_portamento_changed, 203);
+            bind!(on_portamento_type_changed, 204);
+            bind!(on_legato_changed, 205);
             bind!(on_arp_on_changed, 178);
             bind!(on_arp_freq_changed, 179);
             bind!(on_arp_sync_changed, 180);
@@ -475,6 +574,13 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             bind!(on_route_16_src_changed, 99);
             bind!(on_route_16_dst_changed, 100);
             bind!(on_route_16_amt_changed, 101);
+            let overwrite_cursor = Rc::new(Cell::new(0u8));
+            let route_ctx = ctx.clone();
+            let route_cursor = overwrite_cursor.clone();
+            ui.on_mod_amount_changed(move |src, dst, amount| {
+                apply_mod_amount(&route_ctx, &route_cursor, src, dst, amount);
+            });
+            ui.on_mod_source_clicked(|_| {});
             ui
         },
         move |ui, ctx| {
@@ -740,6 +846,11 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             sync!(get_reverb_pre_delay, set_reverb_pre_delay, 199);
             sync!(get_reverb_size, set_reverb_size, 200);
             sync!(get_velocity_track, set_velocity_track, 177);
+            sync!(get_polyphony, set_polyphony, 201);
+            sync!(get_pitch_bend_range, set_pitch_bend_range, 202);
+            sync!(get_portamento, set_portamento, 203);
+            sync!(get_portamento_type, set_portamento_type, 204);
+            sync!(get_legato, set_legato, 205);
             sync!(get_arp_on, set_arp_on, 178);
             {
                 #[allow(clippy::cast_possible_truncation)]
@@ -929,6 +1040,37 @@ fn automation_handler(
         .expect("editor parameter ID exists")
         .range;
     move |value| ctx.automate(id, range.normalize(f64::from(value)))
+}
+
+fn apply_mod_amount(
+    ctx: &LxPluginContext<HelmiraParams>,
+    overwrite_cursor: &Cell<u8>,
+    src: i32,
+    dst: i32,
+    amount: f32,
+) {
+    if !(0..=13).contains(&src) || !(0..=85).contains(&dst) {
+        return;
+    }
+    let plains = std::array::from_fn(|slot| {
+        let first_id = 54 + u32::try_from(slot).unwrap_or(0) * 3;
+        (
+            ctx.get_param_plain(first_id),
+            ctx.get_param_plain(first_id + 1),
+            ctx.get_param_plain(first_id + 2),
+        )
+    });
+    let mut next_overwrite = overwrite_cursor.get();
+    let slot = pick_route_slot(&plains, src as u16, dst as u16, &mut next_overwrite);
+    overwrite_cursor.set(next_overwrite);
+    let updates = write_route_plains(slot, src as u16, dst as u16, amount);
+    let infos = ctx.params.param_infos();
+    for &(id, plain) in &updates {
+        if let Some(info) = infos.iter().find(|info| info.id == id) {
+            ctx.automate(id, info.range.normalize(plain));
+        }
+    }
+    ctx.params.snap_smoothers();
 }
 
 fn sync_plain(current: f32, ctx: &LxPluginContext<HelmiraParams>, id: u32, set: impl FnOnce(f32)) {

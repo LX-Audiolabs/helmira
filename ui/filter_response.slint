@@ -10,13 +10,17 @@ export component FilterVBar inherits Rectangle {
     in property <float> minimum: 0.0;
     in property <float> maximum: 1.0;
     in property <float> default-value: 0.5;
+    in property <int> mod-armed-source: -1;
+    in property <int> mod-dest-id: -1;
+    in property <float> mod-current-amount: 0.0;
     callback changed(float);
+    callback mod-amount-changed(int, int, float);
 
     width: 12px;
     horizontal-stretch: 0;
     background: Lx.well-hi;
     border-width: 1px;
-    border-color: Lx.stage-rim;
+    border-color: root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? Lx.amber : Lx.stage-rim;
     border-radius: 2px;
     clip: true;
 
@@ -39,22 +43,37 @@ export component FilterVBar inherits Rectangle {
     }
 
     ta := TouchArea {
+        property <float> amount-start: 0.0;
+        property <float> start-y: 0.0;
+        property <bool> amount-drag-active: false;
         changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
         clicked => {
+            if root.mod-armed-source >= 0 && root.mod-dest-id >= 0 { return; }
             let n = 1.0 - clamp((self.mouse-y / 1px) / max(parent.height / 1px, 1.0), 0, 1);
             root.value = root.minimum + n * (root.maximum - root.minimum);
             root.changed(root.value);
         }
         moved => {
             if !self.pressed { return; }
+            if root.mod-armed-source >= 0 && root.mod-dest-id >= 0 { return; }
             let n = 1.0 - clamp((self.mouse-y / 1px) / max(parent.height / 1px, 1.0), 0, 1);
             root.value = root.minimum + n * (root.maximum - root.minimum);
             root.changed(root.value);
         }
         pointer-event(e) => {
-            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                self.amount-drag-active = false;
+                root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, 0.0);
+            } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
                 root.value = root.default-value;
                 root.changed(root.value);
+            } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.left && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                self.amount-drag-active = true;
+                self.amount-start = root.mod-current-amount;
+                self.start-y = self.mouse-y / 1px;
+            } else if e.kind == PointerEventKind.up && self.amount-drag-active && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                self.amount-drag-active = false;
+                root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, clamp(self.amount-start + (self.start-y - self.mouse-y / 1px) * 0.006, -1, 1));
             }
         }
     }
@@ -72,14 +91,18 @@ export component FilterHBar inherits Rectangle {
     in property <bool> bipolar: false;
     // true: snap to integer stops (shelf LOW/BAND/HIGH). Blend stays continuous.
     in property <bool> discrete: false;
+    in property <int> mod-armed-source: -1;
+    in property <int> mod-dest-id: -1;
+    in property <float> mod-current-amount: 0.0;
     callback changed(float);
+    callback mod-amount-changed(int, int, float);
 
     preferred-height: 12px;
     vertical-stretch: 0;
     horizontal-stretch: 1;
     background: Lx.well-hi;
     border-width: 1px;
-    border-color: Lx.stage-rim;
+    border-color: root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? Lx.amber : Lx.stage-rim;
     border-radius: 2px;
     clip: true;
 
@@ -135,6 +158,9 @@ export component FilterHBar inherits Rectangle {
     }
 
     ta := TouchArea {
+        property <float> amount-start: 0.0;
+        property <float> start-y: 0.0;
+        property <bool> amount-drag-active: false;
         changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
         function apply_x(mx: length) {
             let n = clamp((mx / 1px) / max(parent.width / 1px, 1.0), 0, 1);
@@ -144,15 +170,26 @@ export component FilterHBar inherits Rectangle {
                 : raw;
             root.changed(root.value);
         }
-        clicked => { self.apply_x(self.mouse-x); }
+        clicked => { if root.mod-armed-source < 0 || root.mod-dest-id < 0 { self.apply_x(self.mouse-x); } }
         moved => {
             if !self.pressed { return; }
+            if root.mod-armed-source >= 0 && root.mod-dest-id >= 0 { return; }
             self.apply_x(self.mouse-x);
         }
         pointer-event(e) => {
-            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                self.amount-drag-active = false;
+                root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, 0.0);
+            } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
                 root.value = root.default-value;
                 root.changed(root.value);
+            } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.left && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                self.amount-drag-active = true;
+                self.amount-start = root.mod-current-amount;
+                self.start-y = self.mouse-y / 1px;
+            } else if e.kind == PointerEventKind.up && self.amount-drag-active && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                self.amount-drag-active = false;
+                root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, clamp(self.amount-start + (self.start-y - self.mouse-y / 1px) * 0.006, -1, 1));
             }
         }
     }
@@ -169,6 +206,7 @@ export component FilterResponse inherits Rectangle {
     // soft-clip arm before SVF/shelf (UI: Drive Soft-Clip)
     in property <bool> soft-clip: true;
     in property <bool> active: true;
+    in property <bool> mod-armed: false;
 
     callback cutoff_changed(float);
     callback resonance_changed(float);
@@ -300,6 +338,7 @@ export component FilterResponse inherits Rectangle {
     ta := TouchArea {
         changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
         clicked => {
+            if root.mod-armed { return; }
             let w = max(parent.width / 1px, 1.0);
             let h = max(parent.height / 1px, 1.0);
             root.cutoff = 28 + clamp((self.mouse-x / 1px) / w, 0, 1) * 99;
@@ -315,6 +354,7 @@ export component FilterResponse inherits Rectangle {
         }
         moved => {
             if !self.pressed { return; }
+            if root.mod-armed { return; }
             let w = max(parent.width / 1px, 1.0);
             let h = max(parent.height / 1px, 1.0);
             root.cutoff = 28 + clamp((self.mouse-x / 1px) / w, 0, 1) * 99;

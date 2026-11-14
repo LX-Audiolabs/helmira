@@ -6,6 +6,7 @@ component XyPad inherits Rectangle {
     in-out property <float> x-val: 0.5;
     in-out property <float> y-val: 0.5;
     in property <bool> active: true;
+    in property <bool> mod-armed: false;
     callback x_changed(float);
     callback y_changed(float);
     property <string> hover-display: "Formant X: " + root.x-val + " · Y: " + root.y-val;
@@ -63,6 +64,7 @@ component XyPad inherits Rectangle {
     ta := TouchArea {
         changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
         clicked => {
+            if root.mod-armed { return; }
             root.x-val = clamp((self.mouse-x / 1px) / max(parent.width / 1px, 1), 0, 1);
             root.y-val = 1.0 - clamp((self.mouse-y / 1px) / max(parent.height / 1px, 1), 0, 1);
             root.x_changed(root.x-val);
@@ -70,6 +72,7 @@ component XyPad inherits Rectangle {
         }
         moved => {
             if !self.pressed { return; }
+            if root.mod-armed { return; }
             root.x-val = clamp((self.mouse-x / 1px) / max(parent.width / 1px, 1), 0, 1);
             root.y-val = 1.0 - clamp((self.mouse-y / 1px) / max(parent.height / 1px, 1), 0, 1);
             root.x_changed(root.x-val);
@@ -82,8 +85,12 @@ export component FormantXy inherits VerticalLayout {
     in-out property <float> formant-x: 0.5;
     in-out property <float> formant-y: 0.5;
     in property <bool> active: true;
+    in property <int> mod-armed-source: -1;
+    in property <float> mod-x-amount: 0.0;
+    in property <float> mod-y-amount: 0.0;
     callback x_changed(float);
     callback y_changed(float);
+    callback mod_amount_changed(int, int, float);
 
     spacing: 2px;
 
@@ -97,12 +104,17 @@ export component FormantXy inherits VerticalLayout {
             x-val <=> root.formant-x;
             y-val <=> root.formant-y;
             active: root.active;
+            mod-armed: root.mod-armed-source >= 0;
             // pad already wrote via <=>; notify host only
             x_changed(v) => { root.x_changed(v); }
             y_changed(v) => { root.y_changed(v); }
         }
         FilterVBar {
             hover-label: "Formant Y";
+            mod-armed-source: root.mod-armed-source;
+            mod-dest-id: 48;
+            mod-current-amount: root.mod-y-amount;
+            mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }
             // one-way display + write so we don't double two-way with pad
             value: root.formant-y;
             minimum: 0; maximum: 1; default-value: 0.5;
@@ -114,6 +126,10 @@ export component FormantXy inherits VerticalLayout {
     }
     FilterHBar {
         hover-label: "Formant X";
+        mod-armed-source: root.mod-armed-source;
+        mod-dest-id: 47;
+        mod-current-amount: root.mod-x-amount;
+        mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }
         value: root.formant-x;
         minimum: 0; maximum: 1; default-value: 0.5;
         changed(v) => {

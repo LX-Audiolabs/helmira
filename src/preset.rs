@@ -14,8 +14,13 @@ mod tests {
         assert_eq!(imported.name, "CM Subsine");
         assert_eq!(imported.author, "Mikolis");
         assert_eq!(imported.values.get(&9), Some(&0.0));
+        assert_eq!(imported.values.get(&202), Some(&2.0));
+        assert_eq!(imported.values.get(&201), Some(&1.0));
+        assert!(imported.values.contains_key(&203));
+        assert!(imported.values.contains_key(&204));
+        assert!(imported.values.contains_key(&205));
         assert!(imported.source_helm.is_some());
-        assert!(imported.warnings.iter().any(|w| w.contains("portamento")));
+        assert!(!imported.warnings.iter().any(|w| w.contains("portamento")));
     }
 
     #[test]
@@ -108,6 +113,26 @@ mod tests {
         assert_eq!(imported.values.get(&57), Some(&4.0));
         assert_eq!(imported.values.get(&58), Some(&4.0));
         assert_eq!(imported.values.get(&59), Some(&0.2));
+    }
+
+    #[test]
+    fn helm_import_maps_keyboard_sources_and_new_destinations() {
+        let params = HelmiraParams::default();
+        let patch = r#"{"patch_name":"Routing","author":"A","modulations":[{"source":"aftertouch","destination":"formant_y","amount":0.5},{"source":"pitch_wheel","destination":"filter_drive","amount":-0.25}]}"#;
+        let imported = parse_helm(patch, &params).expect("valid routing patch");
+
+        assert_eq!(imported.values.get(&54), Some(&10.0));
+        assert_eq!(imported.values.get(&55), Some(&48.0));
+        assert_eq!(imported.values.get(&56), Some(&0.5));
+        assert_eq!(imported.values.get(&57), Some(&13.0));
+        assert_eq!(imported.values.get(&58), Some(&15.0));
+        assert_eq!(imported.values.get(&59), Some(&-0.25));
+        assert!(
+            !imported
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("Modulation"))
+        );
     }
 }
 // Helmira preset files and explicit Helm JSON import. File I/O stays in the editor.
@@ -426,22 +451,103 @@ pub(crate) fn parse_helm(text: &str, params: &dyn Params) -> Result<Preset, Stri
             "poly_lfo" => Some(3),
             "mono_lfo_1" => Some(4),
             "mono_lfo_2" => Some(5),
+            "random" => Some(6),
+            "smooth_random" => Some(7),
             "step_sequencer" => Some(8),
             "velocity" => Some(9),
+            "aftertouch" => Some(10),
+            "note" => Some(11),
+            "mod_wheel" => Some(12),
+            "pitch_wheel" => Some(13),
             _ => None,
         };
         let destination = match dst {
-            "cutoff" => Some(2),
-            "osc_1_volume" => Some(3),
-            "osc_2_volume" => Some(4),
+            "pitch" => Some(0),
+            "amp" => Some(1),
+            "cutoff" | "fil_cutoff" => Some(2),
+            "osc_1_volume" | "osc1_volume" => Some(3),
+            "osc_2_volume" | "osc2_volume" => Some(4),
             "sub_volume" => Some(5),
             "noise_volume" => Some(6),
-            "cross_modulation" => Some(7),
-            "osc_feedback_amount" => Some(8),
-            "osc_1_transpose" => Some(9),
-            "osc_2_transpose" => Some(10),
-            "osc_1_tune" => Some(11),
-            "osc_2_tune" => Some(12),
+            "cross_modulation" | "cross_mod" => Some(7),
+            "osc_feedback_amount" | "feedback" => Some(8),
+            "osc_1_transpose" | "osc1_transpose" => Some(9),
+            "osc_2_transpose" | "osc2_transpose" => Some(10),
+            "osc_1_tune" | "osc1_tune" => Some(11),
+            "osc_2_tune" | "osc2_tune" => Some(12),
+            "resonance" => Some(13),
+            "filter_blend" => Some(14),
+            "filter_drive" => Some(15),
+            "keytrack" => Some(16),
+            "fil_env_depth" => Some(17),
+            "amp_attack" => Some(18),
+            "amp_decay" => Some(19),
+            "amp_sustain" => Some(20),
+            "amp_release" => Some(21),
+            "mod_attack" => Some(22),
+            "mod_decay" => Some(23),
+            "mod_sustain" => Some(24),
+            "mod_release" => Some(25),
+            "fil_attack" => Some(26),
+            "fil_decay" => Some(27),
+            "fil_sustain" => Some(28),
+            "fil_release" => Some(29),
+            "osc_1_waveform" | "osc1_waveform" => Some(30),
+            "osc_2_waveform" | "osc2_waveform" => Some(31),
+            "sub_waveform" => Some(32),
+            "sub_shuffle" => Some(33),
+            "osc_1_unison_voices" | "osc1_uni_voices" => Some(34),
+            "osc_1_unison_detune" | "osc1_uni_detune" => Some(35),
+            "osc_2_unison_voices" | "osc2_uni_voices" => Some(36),
+            "osc_2_unison_detune" | "osc2_uni_detune" => Some(37),
+            "osc_1_unison_spread" | "osc1_spread" => Some(38),
+            "osc_2_unison_spread" | "osc2_spread" => Some(39),
+            "osc_1_supersaw_mix" | "osc1_supersaw_mix" => Some(40),
+            "osc_2_supersaw_mix" | "osc2_supersaw_mix" => Some(41),
+            "osc_feedback_transpose" | "feedback_transpose" => Some(42),
+            "osc_feedback_tune" | "feedback_tune" => Some(43),
+            "poly_lfo_amp" => Some(44),
+            "poly_lfo_freq" => Some(45),
+            "poly_lfo_wave" => Some(46),
+            "formant_x" => Some(47),
+            "formant_y" => Some(48),
+            "stutter_frequency" => Some(49),
+            "stutter_resample_frequency" => Some(50),
+            "stutter_softness" => Some(51),
+            "velocity_track" => Some(52),
+            "pitch_bend_range" => Some(53),
+            "portamento" => Some(54),
+            "master" | "volume" => Some(55),
+            "mono_lfo_1_amp" | "mono_lfo1_amp" => Some(56),
+            "mono_lfo_1_freq" | "mono_lfo1_freq" => Some(57),
+            "mono_lfo_1_wave" | "mono_lfo1_wave" => Some(58),
+            "mono_lfo_2_amp" | "mono_lfo2_amp" => Some(59),
+            "mono_lfo_2_freq" | "mono_lfo2_freq" => Some(60),
+            "mono_lfo_2_wave" | "mono_lfo2_wave" => Some(61),
+            "smooth_random_amp" | "smooth_rnd_amp" => Some(62),
+            "smooth_random_smooth" | "smooth_rnd_smooth" => Some(63),
+            "smooth_random_rate" | "smooth_rnd_rate" => Some(64),
+            "step_frequency" => Some(65),
+            "step_smoothing" => Some(66),
+            "num_steps" | "step_num_steps" => Some(67),
+            "distortion_drive" => Some(68),
+            "distortion_mix" => Some(69),
+            "delay_feedback" => Some(70),
+            "delay_mix" => Some(71),
+            "delay_frequency" => Some(72),
+            "delay_spread" => Some(73),
+            "delay_damp" => Some(74),
+            "reverb_damping" => Some(75),
+            "reverb_mix" => Some(76),
+            "reverb_time" | "reverb_feedback" => Some(77),
+            "reverb_pre_delay" => Some(78),
+            "reverb_size" => Some(79),
+            "arp_frequency" => Some(80),
+            "arp_gate" => Some(81),
+            "arp_octaves" => Some(82),
+            "arp_pattern" => Some(83),
+            "noise_color" => Some(84),
+            "mono_floor" => Some(85),
             _ => None,
         };
         if let (Some(source), Some(destination)) = (source, destination)

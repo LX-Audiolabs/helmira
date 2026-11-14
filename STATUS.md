@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-13** (Arp Latch 192 + Smooth Random rate/sync/tempo 193–195)
+Last update: **2026-11-14** (voice performance 201–205 + modulation routing UX; next free ID 206)
 
 ## Mission (short)
 
@@ -54,20 +54,18 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | **Step Play Mode** | **ID 191: Forward/Backward/Pendulum bounce; Rule 2 `index_from_step_count` + monotonic `step_count`. No Random index (Smooth Random covers motion).** | local |
 | **Arp Latch + Smooth Random clock** | **ID 192 Arp Latch (held persists past note-off; 1→0 clears+releases); IDs 193–195 Smooth Random Rate/Sync/Tempo(+Freeze) — product-local clocked mono DSP replaces AURA `SmoothRandom` (target draw at hz + glide).** | local |
 | **FX pimp v1** | **Dist type 3 = real SinFold (product-local; type 2 stays WaveFold); Reverb 174 renamed Time; IDs 196–198 Delay Spread/Damp/Ping-pong; IDs 199–200 Reverb Pre-Delay (product-local 100ms line) + Size (AURA `Reverb::set_size` RT-safe, combs preallocated 2×). R3 chorus deferred.** | local |
+| **Voice performance strip** | **CLAP IDs 201–205: Polyphony, Pitch Bend Range, Portamento, Portamento Type, Legato; MIDI bend/CC1/aftertouch/sustain; Helm-style glide + legato envelope continuity.** | local branch |
+| **Mod matrix expand + routing UX** | **Sources 0–13, destinations 0–85, sparse 16 routes; source badges arm, destination drag writes bipolar route amount only.** | local branch |
 
-**Milestones 2–4 + M4.5 + M5a + M5b + M5b.1 + M5c.1 complete on `main`.** UI B′ + Step Play Mode on local tree.
+**Milestones 2–4 + M4.5 + M5a + M5b + M5b.1 + M5c.1 complete on `main`. Voice performance + expanded modulation routing complete on this feature branch; no push.**
 
-**CLAP IDs:** **1–200** claimed (gaps none intentional beyond assigned). Next free = **201**.
-ID 1 = master (header VOLUME). ID **185** = `sub_shuffle`. ID **186** = `filter_tanh` / Filter Soft Clip. IDs **187/188** = OSC 1/2 Supersaw Mix. ID **189** = Mono Floor. ID **190** = Noise Color. ID **191** = Step Play Mode (0 Fwd / 1 Back / 2 Pendulum). ID **192** = Arp Latch. IDs **193/194/195** = Smooth Random Rate/Sync/Tempo (tempo 0 = Freeze). IDs **196/197/198** = Delay Spread/Damp/Style. IDs **199/200** = Reverb Pre-Delay/Size. `fil_env_depth` drives filter cutoff. `velocity_track` lives in footer only.
+**CLAP IDs:** **1–205** claimed (gaps none intentional beyond assigned). Next free = **206**. IDs **201–205** = Polyphony, Pitch Bend Range, Portamento, Portamento Type, Legato. ID 1 = master; IDs **185–200** retain prior assignments.
 
-### Src / dst after M4.5
+### Current modulation matrix
 
-**Sources (10):** 0 amp env, 1 mod env, 2 fil env, 3 poly LFO, 4/5 mono LFO 1/2,
-6 random, 7 smooth random, 8 step seq, **9 note velocity**. Route `src` max **9**.
+**Sources:** IDs 0–9 existing; 10 aftertouch, 11 note, 12 mod wheel, 13 raw pitch wheel. Route `src` max **13**.
 
-**Dests (13):** 0 pitch (×12), 1 amp, **2 fil cutoff (live in 4a, ×64)**, 3–6
-osc1/2/sub/noise vol, 7 cross (×0.5), 8 feedback, 9–10 osc transpose (×48),
-11–12 osc tune. Route `dst` max **12**.
+**Destinations:** IDs 0–12 remain locked; IDs 13–85 add filter/envelopes, oscillator/unison/formant/stutter, LFO/step and FX controls. Route `dst` max **85**; 16 editable route slots remain IDs 54–101.
 
 ## M5a (merged)
 
@@ -109,10 +107,10 @@ osc1/2/sub/noise vol, 7 cross (×0.5), 8 feedback, 9–10 osc transpose (×48),
 
 | Slice | What | IDs | Notes |
 | ---: | --- | ---: | --- |
-| **Next** | Portamento / CLAP polish | | |
+| **Next** | Unscheduled; IDs 206+ unassigned | 206+ | No next slice selected |
 
 **Path (live):** per-osc spread → voice filter→stutter→formant→velocity/amp; bus dist→delay→DC→reverb→out. Mono arp feeds voice notes.
-IDs 185–191: Sub Shuffle / Filter Soft Clip / Supersaw Mix ×2 / Mono Floor / Noise Color / Step Play Mode.
+IDs 185–200: Sub Shuffle / Filter Soft Clip / Supersaw Mix ×2 / Mono Floor / Noise Color / Step Play Mode / Arp Latch / Smooth Random clock / Delay spread-damp-style / Reverb pre-delay-size. IDs 201–205: Polyphony / Pitch Bend Range / Portamento / Portamento Type / Legato.
 
 **FX routing lock:** fixed Helm order only. Distortion stays **post voice-sum bus** (before delay). No Dist pre/post-filter switch — filter character is SC+Drive on the voice path; Dist is separate bus FX.
 
@@ -136,7 +134,7 @@ M4.5 uses existing `unison_voice_pan_gains` and tempo helpers. No AURA change re
 
 ## Later (flag, not scheduled)
 
-- **Filter types:** Moog Ladder (must) + MS-20, Steiner-Parker, Oberheim SEM, Polivoks — **in `aura-dsp` first**, Helmira wires. Note: `docs/superpowers/specs/future-filter-types-note.md`. New IDs ≥ 185; keep 142–149.
+- **Filter types:** Moog Ladder (must) + MS-20, Steiner-Parker, Oberheim SEM, Polivoks — **in `aura-dsp` first**, Helmira wires. Note: `docs/superpowers/specs/future-filter-types-note.md`. New IDs ≥ 206; keep 142–149.
 
 ## Local-only risk
 
