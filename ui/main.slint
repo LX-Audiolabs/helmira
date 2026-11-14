@@ -15,10 +15,10 @@ import { OnTitle } from "on_title.slint";
 
 export component AppWindow inherits Window {
     title: "Helmira";
-    // Three equal columns (~390 each) + padding/gaps — no stretch race
-    preferred-width: 1194px;
+    // Two 390px columns plus a 300px performance column, with 6px gutters.
+    preferred-width: 1104px;
     preferred-height: 688px;
-    min-width: 1194px;
+    min-width: 1104px;
     min-height: 688px;
     background: Lx.window;
     default-font-family: "Noto Sans";
@@ -553,7 +553,7 @@ export component AppWindow inherits Window {
                 spacing: Lx.gap-sm;
                 padding: Lx.pad-sm;
 
-                // ROW1: C1 OSC | C2 FILTER | C3 FX — fixed equal column width (no preferred-size stretch)
+                // ROW1: OSC 390 | FILTER 390 | PERFORMANCE 300.
                 HorizontalLayout {
                     spacing: Lx.gap-sm;
                     vertical-stretch: 0;
@@ -1184,10 +1184,10 @@ export component AppWindow inherits Window {
                         }
                     }
 
-                    // ── C3 FX + ARP + STEP ──
+                    // ── C3 PERFORMANCE: ARP + FX + VOICE + KEYBOARD MOD ──
                     VerticalLayout {
                         spacing: Lx.gap-sm;
-                        width: 390px;
+                        width: 300px;
                         horizontal-stretch: 0;
 
                         // ARP
@@ -1372,18 +1372,112 @@ export component AppWindow inherits Window {
                             }
                         }
 
+                        LxPanel {
+                            width: 300px;
+                            height: 112px;
+                            horizontal-stretch: 0;
+                            vertical-stretch: 0;
+                            VerticalLayout {
+                                padding: 4px;
+                                spacing: 4px;
+                                // row 1: VOICES | PITCH BEND | VEL TRACK
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    vertical-stretch: 1;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        Text { text: "VOICES"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                        Text { text: "not wired"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
+                                    }
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        Text { text: "PITCH BEND"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                        Text { text: "not wired"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
+                                    }
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        LxKnob {
+                                            hover-label: "Velocity Track";
+                                            display-multiply: 100; hover-unit: "%";
+                                            label: "VEL TRACK";
+                                            value <=> root.velocity_track;
+                                            minimum: -1; maximum: 1; default-value: 0; small: true;
+                                            changed(v) => { root.velocity_track_changed(v); }
+                                        }
+                                    }
+                                }
+                                // row 2: PORTA | PORTA TYPE | LEGATO
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    vertical-stretch: 1;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        Text { text: "PORTA"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                        Text { text: "not wired"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
+                                    }
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        Text { text: "PORTA TYPE"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                        Text { text: "OFF  AUT  ON"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
+                                    }
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        Text { text: "LEGATO"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                        Text { text: "not wired"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
+                                    }
+                                }
+                            }
+                        }
+
+                        LxPanel {
+                            vertical-stretch: 0;
+                            VerticalLayout {
+                                padding: Lx.pad-sm;
+                                spacing: Lx.gap-sm;
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Text { text: "KEYBOARD MOD"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; }
+                                    Text { text: "NOT WIRED"; horizontal-stretch: 1; horizontal-alignment: right; color: Lx.text-muted; font-size: 9px; }
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    for source in ["AFTERTOUCH", "NOTE", "VELOCITY"]: VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        alignment: center;
+                                        opacity: 0.4;
+                                        ModSourceBadge { width: 18px; height: 18px; }
+                                        Text { text: source; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    for source in ["MOD WHEEL", "PITCH WHEEL", "RANDOM"]: VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        alignment: center;
+                                        opacity: 0.4;
+                                        ModSourceBadge { width: 18px; height: 18px; }
+                                        Text { text: source; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
-                // MOD bottom band (~1/3):
-                // LEFT = tabs + ENV/LFO/STEP body (ends at voice edge)
-                // RIGHT = voice panel 390 (2 cols x 3 rows)
-                // Same 3-col math as ROW1: 390 + gap + 390 + gap + 390 = inner width.
-                // Left = OSC+Filter (786), right = FX column (390) so Voice sits under C3.
+                // MOD bottom band (~1/3): tabs and ENV/LFO/STEP span the first two columns.
+                // C3 performance controls live in the stack above.
                 HorizontalLayout {
                     spacing: Lx.gap-sm;
                     vertical-stretch: 0;
-                    width: 1182px;
+                    width: 1092px;
                     horizontal-stretch: 0;
 
                     VerticalLayout {
@@ -1875,68 +1969,6 @@ export component AppWindow inherits Window {
                         }
                     }
 
-                    LxPanel {
-                        width: 390px;
-                        height: 112px;
-                        horizontal-stretch: 0;
-                        vertical-stretch: 0;
-                        VerticalLayout {
-                            padding: 4px;
-                            spacing: 4px;
-                            // row 1: VOICES | PITCH BEND | VEL TRACK
-                            HorizontalLayout {
-                                spacing: 6px;
-                                vertical-stretch: 1;
-                                VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    alignment: center;
-                                    Text { text: "VOICES"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                    Text { text: "not wired"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
-                                }
-                                VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    alignment: center;
-                                    Text { text: "PITCH BEND"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                    Text { text: "not wired"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
-                                }
-                                VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    alignment: center;
-                                    LxKnob {
-                                        hover-label: "Velocity Track";
-                                        display-multiply: 100; hover-unit: "%";
-                                        label: "VEL TRACK";
-                                        value <=> root.velocity_track;
-                                        minimum: -1; maximum: 1; default-value: 0; small: true;
-                                        changed(v) => { root.velocity_track_changed(v); }
-                                    }
-                                }
-                            }
-                            // row 2: PORTA | PORTA TYPE | LEGATO
-                            HorizontalLayout {
-                                spacing: 6px;
-                                vertical-stretch: 1;
-                                VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    alignment: center;
-                                    Text { text: "PORTA"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                    Text { text: "not wired"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
-                                }
-                                VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    alignment: center;
-                                    Text { text: "PORTA TYPE"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                    Text { text: "OFF  AUT  ON"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
-                                }
-                                VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    alignment: center;
-                                    Text { text: "LEGATO"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                    Text { text: "not wired"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
-                                }
-                            }
-                        }
-                    }
                 }
 
                 // MATRIX / KB MODS tabs intentionally dropped (CLAP product).

@@ -11,7 +11,7 @@ use crate::{file_dialog, preset};
 
 slint::include_modules!();
 
-const WINDOW_W: u32 = 1194;
+const WINDOW_W: u32 = 1104;
 const WINDOW_H: u32 = 688;
 
 pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
