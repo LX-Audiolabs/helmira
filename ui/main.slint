@@ -567,631 +567,631 @@ export component AppWindow inherits Window {
                         HorizontalLayout {
                             spacing: Lx.gap-sm;
                             vertical-stretch: 0;
-                        // ── C1 OSC / sources ──
-                        VerticalLayout {
-                            spacing: Lx.gap-sm;
-                            width: 390px;
-                            horizontal-stretch: 0;
+                            // ── C1 OSC / sources ──
+                            VerticalLayout {
+                                spacing: Lx.gap-sm;
+                                width: 390px;
+                                horizontal-stretch: 0;
 
-                            LxPanel {
-                                vertical-stretch: 0;
-                                height: 172px;
-                                VerticalLayout {
-                                    padding: Lx.pad-sm;
-                                    spacing: 4px;
-                                    Text { text: "OSCILLATORS"; color: Lx.amber-hot; font-weight: 700; }
+                                LxPanel {
+                                    vertical-stretch: 0;
+                                    height: 172px;
+                                    VerticalLayout {
+                                        padding: Lx.pad-sm;
+                                        spacing: 4px;
+                                        Text { text: "OSCILLATORS"; color: Lx.amber-hot; font-weight: 700; }
 
-                                    // Thin wave bars over each viewer (Helm LinearBar)
-                                    HorizontalLayout {
-                                        spacing: Lx.gap-sm;
-                                        WaveBar { hover-label: "OSC 1 Waveform";
-                                            shape-name: osc1-display.shape-name;
-                                            height: 12px;
-                                            horizontal-stretch: 1;
-                                            value <=> root.osc1_wave; minimum: 0; maximum: 12;
-                                            changed(v) => { root.osc1_wave_changed(v); }
-                                        }
-                                        Rectangle { width: 50px; background: transparent; } // MOD column align
-                                        WaveBar { hover-label: "OSC 2 Waveform";
-                                            shape-name: osc2-display.shape-name;
-                                            height: 12px;
-                                            horizontal-stretch: 1;
-                                            value <=> root.osc2_wave; minimum: 0; maximum: 12;
-                                            changed(v) => { root.osc2_wave_changed(v); }
-                                        }
-                                    }
-
-                                    // Three wave viewers use the same footprint as SUB.
-                                    HorizontalLayout {
-                                        spacing: Lx.gap-sm;
-                                        alignment: center;
-                                        osc1-display := WaveDisplay { hover-label: "OSC 1 Waveform";
-                                            width: 158px;
-                                            height: 72px;
-                                            horizontal-stretch: 0;
-                                            vertical-stretch: 0;
-                                            wave: root.osc1_wave;
-                                            maximum: 12; index-11-name: "Supersaw"; index-12-name: "Pulse 25%"; index-12-pulse: true;
-                                            clicked => {
-                                                root.osc1_wave = mod(round(root.osc1_wave) + 1, 13);
-                                                root.osc1_wave_changed(root.osc1_wave);
+                                        // Thin wave bars over each viewer (Helm LinearBar)
+                                        HorizontalLayout {
+                                            spacing: Lx.gap-sm;
+                                            WaveBar { hover-label: "OSC 1 Waveform";
+                                                shape-name: osc1-display.shape-name;
+                                                height: 12px;
+                                                horizontal-stretch: 1;
+                                                value <=> root.osc1_wave; minimum: 0; maximum: 12;
+                                                changed(v) => { root.osc1_wave_changed(v); }
+                                            }
+                                            Rectangle { width: 50px; background: transparent; } // MOD column align
+                                            WaveBar { hover-label: "OSC 2 Waveform";
+                                                shape-name: osc2-display.shape-name;
+                                                height: 12px;
+                                                horizontal-stretch: 1;
+                                                value <=> root.osc2_wave; minimum: 0; maximum: 12;
+                                                changed(v) => { root.osc2_wave_changed(v); }
                                             }
                                         }
+
+                                        // Three wave viewers use the same footprint as SUB.
                                         HorizontalLayout {
-                                            width: 50px;
-                                            horizontal-stretch: 0;
+                                            spacing: Lx.gap-sm;
                                             alignment: center;
-                                            LxKnob { hover-label: "Cross Modulation";
-                                                display-multiply: 200; hover-unit: "%";
+                                            osc1-display := WaveDisplay { hover-label: "OSC 1 Waveform";
+                                                width: 158px;
+                                                height: 72px;
                                                 horizontal-stretch: 0;
-                                                label: "MOD"; value <=> root.cross_mod; minimum: 0; maximum: 0.5;
-                                                default-value: 0; small: true;
-                                                changed(v) => { root.cross_mod_changed(v); }
+                                                vertical-stretch: 0;
+                                                wave: root.osc1_wave;
+                                                maximum: 12; index-11-name: "Supersaw"; index-12-name: "Pulse 25%"; index-12-pulse: true;
+                                                clicked => {
+                                                    root.osc1_wave = mod(round(root.osc1_wave) + 1, 13);
+                                                    root.osc1_wave_changed(root.osc1_wave);
+                                                }
+                                            }
+                                            HorizontalLayout {
+                                                width: 50px;
+                                                horizontal-stretch: 0;
+                                                alignment: center;
+                                                LxKnob { hover-label: "Cross Modulation";
+                                                    display-multiply: 200; hover-unit: "%";
+                                                    horizontal-stretch: 0;
+                                                    label: "MOD"; value <=> root.cross_mod; minimum: 0; maximum: 0.5;
+                                                    default-value: 0; small: true;
+                                                    changed(v) => { root.cross_mod_changed(v); }
+                                                }
+                                            }
+                                            osc2-display := WaveDisplay { hover-label: "OSC 2 Waveform";
+                                                width: 158px;
+                                                height: 72px;
+                                                horizontal-stretch: 0;
+                                                vertical-stretch: 0;
+                                                wave: root.osc2_wave;
+                                                maximum: 12; index-11-name: "Supersaw"; index-12-name: "Pulse 25%"; index-12-pulse: true;
+                                                clicked => {
+                                                    root.osc2_wave = mod(round(root.osc2_wave) + 1, 13);
+                                                    root.osc2_wave_changed(root.osc2_wave);
+                                                }
                                             }
                                         }
-                                        osc2-display := WaveDisplay { hover-label: "OSC 2 Waveform";
-                                            width: 158px;
-                                            height: 72px;
-                                            horizontal-stretch: 0;
-                                            vertical-stretch: 0;
-                                            wave: root.osc2_wave;
-                                            maximum: 12; index-11-name: "Supersaw"; index-12-name: "Pulse 25%"; index-12-pulse: true;
-                                            clicked => {
-                                                root.osc2_wave = mod(round(root.osc2_wave) + 1, 13);
-                                                root.osc2_wave_changed(root.osc2_wave);
+
+                                        // Bottom: TUNE TRANS | UNI stack + H | (DET text)  mirrored  — Helm text-fields
+                                        HorizontalLayout {
+                                            spacing: Lx.gap-sm;
+                                            // OSC1 left outer → inner
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                horizontal-stretch: 1;
+                                                alignment: center;
+                                                LxKnob { hover-label: "OSC 1 Tune";
+                                                    label: "TUNE"; value <=> root.osc1_tune; minimum: -1; maximum: 1;
+                                                    default-value: 0; small: true;
+                                                    changed(v) => { root.osc1_tune_changed(v); }
+                                                }
+                                                LxKnob { hover-label: "OSC 1 Transpose"; hover-unit: "st";
+                                                    label: "TRANS"; value <=> root.osc1_transpose; minimum: -48; maximum: 48;
+                                                    step: 1; default-value: 0; small: true;
+                                                    changed(v) => { root.osc1_transpose_changed(v); }
+                                                }
+                                                // Voices | detune over spread | harmonize.
+                                                VerticalLayout {
+                                                    spacing: 1px;
+                                                    alignment: center;
+                                                    HorizontalLayout {
+                                                        spacing: 2px;
+                                                        alignment: center;
+                                                        if round(root.osc1_wave) != 11: DragValue { hover-label: "OSC 1 Unison Voices";
+                                                            value <=> root.osc1_uni_voices; minimum: 1; maximum: 15; step: 1;
+                                                            default-value: 1; decimals: 0; field-width: 22px; field-height: 16px;
+                                                            changed(v) => { root.osc1_uni_voices_changed(v); }
+                                                        }
+                                                        if round(root.osc1_wave) == 11: Text { text: "7"; color: Lx.text; font-size: 11px; }
+                                                        DragValue { hover-label: "OSC 1 Unison Detune";
+                                                            value <=> root.osc1_uni_detune; minimum: 0; maximum: 100;
+                                                            default-value: 10; decimals: 2; field-width: 42px; field-height: 16px;
+                                                            changed(v) => { root.osc1_uni_detune_changed(v); }
+                                                        }
+                                                    }
+                                                    HorizontalLayout {
+                                                        spacing: 2px;
+                                                        alignment: center;
+                                                        DragValue { hover-label: "OSC 1 Spread";
+                                                            value <=> root.osc1_spread; minimum: 0; maximum: 1;
+                                                            default-value: 0; decimals: 2; field-width: 42px; field-height: 16px;
+                                                            changed(v) => { root.osc1_spread_changed(v); }
+                                                        }
+                                                        if round(root.osc1_wave) == 11: DragValue { hover-label: "OSC 1 Supersaw Mix";
+                                                            value <=> root.osc1_supersaw_mix; minimum: 0; maximum: 1;
+                                                            default-value: 0.5; decimals: 2; field-width: 42px; field-height: 16px;
+                                                            changed(v) => { root.osc1_supersaw_mix_changed(v); }
+                                                        }
+                                                        if round(root.osc1_wave) != 11: LxToggleBtn { hover-label: "OSC 1 Harmonics";
+                                                            label: "H"; small: true; width: 22px; height: 16px;
+                                                            active <=> root.ui_osc1_harm;
+                                                            toggled(on) => {
+                                                                root.ui_osc1_harm = on;
+                                                                root.osc1_harm = on ? 1.0 : 0.0;
+                                                                root.osc1_harm_changed(root.osc1_harm);
+                                                            }
+                                                        }
+                                                    }
+                                                    Text { text: round(root.osc1_wave) == 11 ? "SUPERSAW · 7" : "UNISON"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                                }
+                                            }
+                                            // OSC2 mirror inner → outer
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                horizontal-stretch: 1;
+                                                alignment: center;
+                                                VerticalLayout {
+                                                    spacing: 1px;
+                                                    alignment: center;
+                                                    HorizontalLayout {
+                                                        spacing: 2px;
+                                                        alignment: center;
+                                                        if round(root.osc2_wave) != 11: DragValue { hover-label: "OSC 2 Unison Voices";
+                                                            value <=> root.osc2_uni_voices; minimum: 1; maximum: 15; step: 1;
+                                                            default-value: 1; decimals: 0; field-width: 22px; field-height: 16px;
+                                                            changed(v) => { root.osc2_uni_voices_changed(v); }
+                                                        }
+                                                        if round(root.osc2_wave) == 11: Text { text: "7"; color: Lx.text; font-size: 11px; }
+                                                        DragValue { hover-label: "OSC 2 Unison Detune";
+                                                            value <=> root.osc2_uni_detune; minimum: 0; maximum: 100;
+                                                            default-value: 10; decimals: 2; field-width: 42px; field-height: 16px;
+                                                            changed(v) => { root.osc2_uni_detune_changed(v); }
+                                                        }
+                                                    }
+                                                    HorizontalLayout {
+                                                        spacing: 2px;
+                                                        alignment: center;
+                                                        DragValue { hover-label: "OSC 2 Spread";
+                                                            value <=> root.osc2_spread; minimum: 0; maximum: 1;
+                                                            default-value: 0; decimals: 2; field-width: 42px; field-height: 16px;
+                                                            changed(v) => { root.osc2_spread_changed(v); }
+                                                        }
+                                                        if round(root.osc2_wave) == 11: DragValue { hover-label: "OSC 2 Supersaw Mix";
+                                                            value <=> root.osc2_supersaw_mix; minimum: 0; maximum: 1;
+                                                            default-value: 0.5; decimals: 2; field-width: 42px; field-height: 16px;
+                                                            changed(v) => { root.osc2_supersaw_mix_changed(v); }
+                                                        }
+                                                        if round(root.osc2_wave) != 11: LxToggleBtn { hover-label: "OSC 2 Harmonics";
+                                                            label: "H"; small: true; width: 22px; height: 16px;
+                                                            active <=> root.ui_osc2_harm;
+                                                            toggled(on) => {
+                                                                root.ui_osc2_harm = on;
+                                                                root.osc2_harm = on ? 1.0 : 0.0;
+                                                                root.osc2_harm_changed(root.osc2_harm);
+                                                            }
+                                                        }
+                                                    }
+                                                    Text { text: round(root.osc2_wave) == 11 ? "SUPERSAW · 7" : "UNISON"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                                }
+                                                LxKnob { hover-label: "OSC 2 Transpose"; hover-unit: "st";
+                                                    label: "TRANS"; value <=> root.osc2_transpose; minimum: -48; maximum: 48;
+                                                    step: 1; default-value: 0; small: true;
+                                                    changed(v) => { root.osc2_transpose_changed(v); }
+                                                }
+                                                LxKnob { hover-label: "OSC 2 Tune";
+                                                    label: "TUNE"; value <=> root.osc2_tune; minimum: -1; maximum: 1;
+                                                    default-value: 0; small: true;
+                                                    changed(v) => { root.osc2_tune_changed(v); }
+                                                }
                                             }
                                         }
                                     }
+                                }
 
-                                    // Bottom: TUNE TRANS | UNI stack + H | (DET text)  mirrored  — Helm text-fields
-                                    HorizontalLayout {
-                                        spacing: Lx.gap-sm;
-                                        // OSC1 left outer → inner
-                                        HorizontalLayout {
-                                            spacing: 6px;
-                                            horizontal-stretch: 1;
-                                            alignment: center;
-                                            LxKnob { hover-label: "OSC 1 Tune";
-                                                label: "TUNE"; value <=> root.osc1_tune; minimum: -1; maximum: 1;
-                                                default-value: 0; small: true;
-                                                changed(v) => { root.osc1_tune_changed(v); }
-                                            }
-                                            LxKnob { hover-label: "OSC 1 Transpose"; hover-unit: "st";
-                                                label: "TRANS"; value <=> root.osc1_transpose; minimum: -48; maximum: 48;
-                                                step: 1; default-value: 0; small: true;
-                                                changed(v) => { root.osc1_transpose_changed(v); }
-                                            }
-                                            // Voices | detune over spread | harmonize.
-                                            VerticalLayout {
-                                                spacing: 1px;
-                                                alignment: center;
-                                                HorizontalLayout {
+                                // SUB | FEEDBACK
+                                HorizontalLayout {
+                                    spacing: Lx.gap-sm;
+                                    vertical-stretch: 0;
+                                    height: 140px;
+                                    width: 390px;
+                                    LxPanel {
+                                        width: 232px;
+                                        horizontal-stretch: 0;
+                                        VerticalLayout {
+                                            padding: Lx.pad-sm;
+                                            spacing: 4px;
+                                            Text { text: "SUB"; color: Lx.amber-hot; font-weight: 700; }
+                                            // Helm: wave bar over viewer; SHUFFLE + -OCT right of waveform
+                                            HorizontalLayout {
+                                                spacing: Lx.gap-sm;
+                                                VerticalLayout {
                                                     spacing: 2px;
-                                                    alignment: center;
-                                                    if round(root.osc1_wave) != 11: DragValue { hover-label: "OSC 1 Unison Voices";
-                                                        value <=> root.osc1_uni_voices; minimum: 1; maximum: 15; step: 1;
-                                                        default-value: 1; decimals: 0; field-width: 22px; field-height: 16px;
-                                                        changed(v) => { root.osc1_uni_voices_changed(v); }
+                                                    horizontal-stretch: 1;
+                                                    WaveBar { hover-label: "Sub Waveform";
+                                                        shape-name: sub-display.shape-name;
+                                                        height: 12px;
+                                                        value <=> root.sub_wave; minimum: 0; maximum: 10;
+                                                        changed(v) => { root.sub_wave_changed(v); }
                                                     }
-                                                    if round(root.osc1_wave) == 11: Text { text: "7"; color: Lx.text; font-size: 11px; }
-                                                    DragValue { hover-label: "OSC 1 Unison Detune";
-                                                        value <=> root.osc1_uni_detune; minimum: 0; maximum: 100;
-                                                        default-value: 10; decimals: 2; field-width: 42px; field-height: 16px;
-                                                        changed(v) => { root.osc1_uni_detune_changed(v); }
-                                                    }
-                                                }
-                                                HorizontalLayout {
-                                                    spacing: 2px;
-                                                    alignment: center;
-                                                    DragValue { hover-label: "OSC 1 Spread";
-                                                        value <=> root.osc1_spread; minimum: 0; maximum: 1;
-                                                        default-value: 0; decimals: 2; field-width: 42px; field-height: 16px;
-                                                        changed(v) => { root.osc1_spread_changed(v); }
-                                                    }
-                                                    if round(root.osc1_wave) == 11: DragValue { hover-label: "OSC 1 Supersaw Mix";
-                                                        value <=> root.osc1_supersaw_mix; minimum: 0; maximum: 1;
-                                                        default-value: 0.5; decimals: 2; field-width: 42px; field-height: 16px;
-                                                        changed(v) => { root.osc1_supersaw_mix_changed(v); }
-                                                    }
-                                                    if round(root.osc1_wave) != 11: LxToggleBtn { hover-label: "OSC 1 Harmonics";
-                                                        label: "H"; small: true; width: 22px; height: 16px;
-                                                        active <=> root.ui_osc1_harm;
-                                                        toggled(on) => {
-                                                            root.ui_osc1_harm = on;
-                                                            root.osc1_harm = on ? 1.0 : 0.0;
-                                                            root.osc1_harm_changed(root.osc1_harm);
+                                                    sub-display := WaveDisplay { hover-label: "Sub Waveform";
+                                                        width: 158px;
+                                                        height: 72px;
+                                                        horizontal-stretch: 0;
+                                                        vertical-stretch: 0;
+                                                        wave: root.sub_wave;
+                                                        clicked => {
+                                                            root.sub_wave = mod(round(root.sub_wave) + 1, 11);
+                                                            root.sub_wave_changed(root.sub_wave);
                                                         }
                                                     }
                                                 }
-                                                Text { text: round(root.osc1_wave) == 11 ? "SUPERSAW · 7" : "UNISON"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                                VerticalLayout {
+                                                    spacing: 6px;
+                                                    horizontal-stretch: 0;
+                                                    alignment: center;
+                                                    VerticalLayout {
+                                                        spacing: 2px;
+                                                        Text { text: "SHUFFLE"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                                        HorizontalLayout {
+                                                            alignment: center;
+                                                            LxKnob { hover-label: "Sub Shuffle";
+                                                                display-multiply: 100; hover-unit: "%";
+                                                                horizontal-stretch: 0;
+                                                                value <=> root.sub_shuffle; minimum: 0; maximum: 1;
+                                                                default-value: 0; small: true;
+                                                                changed(v) => { root.sub_shuffle_changed(v); }
+                                                            }
+                                                        }
+                                                    }
+                                                    LxToggleBtn {
+                                                        label: "-OCT";
+                                                        active: root.ui_sub_octave == 1;
+                                                        toggled(on) => {
+                                                            root.ui_sub_octave = on ? 1 : 0;
+                                                            root.sub_octave = on ? 1.0 : 0.0;
+                                                            root.sub_octave_changed(root.sub_octave);
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
-                                        // OSC2 mirror inner → outer
-                                        HorizontalLayout {
-                                            spacing: 6px;
-                                            horizontal-stretch: 1;
-                                            alignment: center;
-                                            VerticalLayout {
-                                                spacing: 1px;
+                                    }
+                                    LxPanel {
+                                        width: 152px;
+                                        horizontal-stretch: 0;
+                                        VerticalLayout {
+                                            padding: Lx.pad-sm;
+                                            spacing: Lx.gap-sm;
+                                            Text { text: "FEEDBACK"; color: Lx.amber-hot; font-weight: 700; }
+                                            HorizontalLayout {
+                                                spacing: 4px;
                                                 alignment: center;
-                                                HorizontalLayout {
-                                                    spacing: 2px;
-                                                    alignment: center;
-                                                    if round(root.osc2_wave) != 11: DragValue { hover-label: "OSC 2 Unison Voices";
-                                                        value <=> root.osc2_uni_voices; minimum: 1; maximum: 15; step: 1;
-                                                        default-value: 1; decimals: 0; field-width: 22px; field-height: 16px;
-                                                        changed(v) => { root.osc2_uni_voices_changed(v); }
-                                                    }
-                                                    if round(root.osc2_wave) == 11: Text { text: "7"; color: Lx.text; font-size: 11px; }
-                                                    DragValue { hover-label: "OSC 2 Unison Detune";
-                                                        value <=> root.osc2_uni_detune; minimum: 0; maximum: 100;
-                                                        default-value: 10; decimals: 2; field-width: 42px; field-height: 16px;
-                                                        changed(v) => { root.osc2_uni_detune_changed(v); }
+                                            LxKnob { hover-label: "Feedback Amount"; display-multiply: 100; hover-unit: "%"; label: "AMOUNT"; value <=> root.feedback_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_amt_changed(v); } }
+                                                LxKnob { hover-label: "Feedback Transpose"; hover-unit: "st"; label: "TRANS"; value <=> root.feedback_transpose; minimum: -24; maximum: 24; step: 1; default-value: 0; small: true; changed(v) => { root.feedback_transpose_changed(v); } }
+                                                LxKnob { hover-label: "Feedback Tune"; label: "TUNE"; value <=> root.feedback_tune; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_tune_changed(v); } }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // MIXER — source levels
+                                LxPanel {
+                                    vertical-stretch: 0;
+                                    height: 92px;
+                                    VerticalLayout {
+                                        padding: Lx.pad-sm;
+                                        spacing: 5px;
+                                        Text { text: "MIXER"; color: Lx.amber-hot; font-weight: 700; }
+                                        HorizontalLayout {
+                                            spacing: Lx.gap-sm;
+                                            HorizontalLayout {
+                                                spacing: 5px;
+                                                Text { text: "OSC 1"; width: 34px; color: Lx.text-label; font-size: 9px; vertical-alignment: center; }
+                                                FilterHBar { hover-label: "OSC 1 Volume"; value <=> root.osc1_vol; minimum: 0; maximum: 1; default-value: 0.5477226; changed(v) => { root.osc1_vol_changed(v); } }
+                                            }
+                                            HorizontalLayout {
+                                                spacing: 5px;
+                                                Text { text: "OSC 2"; width: 34px; color: Lx.text-label; font-size: 9px; vertical-alignment: center; }
+                                                FilterHBar { hover-label: "OSC 2 Volume"; value <=> root.osc2_vol; minimum: 0; maximum: 1; default-value: 0.5477226; changed(v) => { root.osc2_vol_changed(v); } }
+                                            }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: Lx.gap-sm;
+                                            HorizontalLayout {
+                                                spacing: 5px;
+                                                Text { text: "SUB"; width: 34px; color: Lx.text-label; font-size: 9px; vertical-alignment: center; }
+                                                FilterHBar { hover-label: "Sub Volume"; value <=> root.sub_vol; minimum: 0; maximum: 1; default-value: 0; changed(v) => { root.sub_vol_changed(v); } }
+                                            }
+                                            HorizontalLayout {
+                                                spacing: 5px;
+                                                Text { text: "NOISE"; width: 38px; color: Lx.text-label; font-size: 9px; vertical-alignment: center; }
+                                                FilterHBar { hover-label: "Noise Volume"; value <=> root.noise_vol; minimum: 0; maximum: 1; default-value: 0; changed(v) => { root.noise_vol_changed(v); } }
+                                                LxCycleBtn {
+                                                    hover-label: "Noise Color";
+                                                    choices: ["WHITE", "PINK", "BROWN"];
+                                                    index: round(root.noise_color);
+                                                    btn-width: 56px;
+                                                    btn-height: 18px;
+                                                    changed(i) => {
+                                                        root.noise_color = i;
+                                                        root.noise_color_changed(i);
                                                     }
                                                 }
-                                                HorizontalLayout {
-                                                    spacing: 2px;
-                                                    alignment: center;
-                                                    DragValue { hover-label: "OSC 2 Spread";
-                                                        value <=> root.osc2_spread; minimum: 0; maximum: 1;
-                                                        default-value: 0; decimals: 2; field-width: 42px; field-height: 16px;
-                                                        changed(v) => { root.osc2_spread_changed(v); }
-                                                    }
-                                                    if round(root.osc2_wave) == 11: DragValue { hover-label: "OSC 2 Supersaw Mix";
-                                                        value <=> root.osc2_supersaw_mix; minimum: 0; maximum: 1;
-                                                        default-value: 0.5; decimals: 2; field-width: 42px; field-height: 16px;
-                                                        changed(v) => { root.osc2_supersaw_mix_changed(v); }
-                                                    }
-                                                    if round(root.osc2_wave) != 11: LxToggleBtn { hover-label: "OSC 2 Harmonics";
-                                                        label: "H"; small: true; width: 22px; height: 16px;
-                                                        active <=> root.ui_osc2_harm;
-                                                        toggled(on) => {
-                                                            root.ui_osc2_harm = on;
-                                                            root.osc2_harm = on ? 1.0 : 0.0;
-                                                            root.osc2_harm_changed(root.osc2_harm);
-                                                        }
-                                                    }
-                                                }
-                                                Text { text: round(root.osc2_wave) == 11 ? "SUPERSAW · 7" : "UNISON"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                            }
-                                            LxKnob { hover-label: "OSC 2 Transpose"; hover-unit: "st";
-                                                label: "TRANS"; value <=> root.osc2_transpose; minimum: -48; maximum: 48;
-                                                step: 1; default-value: 0; small: true;
-                                                changed(v) => { root.osc2_transpose_changed(v); }
-                                            }
-                                            LxKnob { hover-label: "OSC 2 Tune";
-                                                label: "TUNE"; value <=> root.osc2_tune; minimum: -1; maximum: 1;
-                                                default-value: 0; small: true;
-                                                changed(v) => { root.osc2_tune_changed(v); }
                                             }
                                         }
                                     }
                                 }
                             }
 
-                            // SUB | FEEDBACK
-                            HorizontalLayout {
+                            // ── C2 FILTER path ──
+                            VerticalLayout {
                                 spacing: Lx.gap-sm;
-                                vertical-stretch: 0;
-                                height: 140px;
                                 width: 390px;
+                                horizontal-stretch: 0;
+
+                                // Helm-like: blend bar · style · graph+cutoff/res bars · side DRIVE/ENV/KEY
                                 LxPanel {
-                                    width: 232px;
-                                    horizontal-stretch: 0;
+                                    vertical-stretch: 0;
                                     VerticalLayout {
                                         padding: Lx.pad-sm;
                                         spacing: 4px;
-                                        Text { text: "SUB"; color: Lx.amber-hot; font-weight: 700; }
-                                        // Helm: wave bar over viewer; SHUFFLE + -OCT right of waveform
+                                        // shortcut: type enum later (ID ≥ 187); SVF default subtitle
+                                        OnTitle {
+                                            title: "FILTER";
+                                            subtitle: "SVF";
+                                            on <=> root.ui_filter_on;
+                                            toggled(on) => {
+                                                root.ui_filter_on = on;
+                                                root.filter_on = on ? 1.0 : 0.0;
+                                                root.filter_on_changed(root.filter_on);
+                                            }
+                                        }
+
+                                        // blend bar + 12/24/SH style (Helm filter_style short)
                                         HorizontalLayout {
-                                            spacing: Lx.gap-sm;
-                                            VerticalLayout {
-                                                spacing: 2px;
+                                            spacing: 4px;
+                                            if root.ui_style != 2: Text { text: "LP"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
+                                            if root.ui_style != 2: FilterHBar { hover-label: "Blend";
+                                                height: 12px;
                                                 horizontal-stretch: 1;
-                                                WaveBar { hover-label: "Sub Waveform";
-                                                    shape-name: sub-display.shape-name;
-                                                    height: 12px;
-                                                    value <=> root.sub_wave; minimum: 0; maximum: 10;
-                                                    changed(v) => { root.sub_wave_changed(v); }
+                                                value <=> root.blend; minimum: 0; maximum: 2; default-value: 0; bipolar: true;
+                                                changed(v) => { root.blend_changed(v); }
+                                            }
+                                            if root.ui_style != 2: Text { text: "HP"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
+                                            // Helm filter_shelf: same bar chrome as blend, 3 rasts LOW|BAND|HIGH
+                                            if root.ui_style == 2: Text { text: "LOW"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
+                                            if root.ui_style == 2: FilterHBar { hover-label: "Shelf";
+                                                height: 12px;
+                                                horizontal-stretch: 1;
+                                                value: root.shelf; minimum: 0; maximum: 2; default-value: 0;
+                                                discrete: true;
+                                                changed(v) => {
+                                                    let s = round(clamp(v, 0, 2));
+                                                    root.shelf = s;
+                                                    root.ui_shelf = round(s);
+                                                    root.shelf_changed(s);
                                                 }
-                                                sub-display := WaveDisplay { hover-label: "Sub Waveform";
-                                                    width: 158px;
-                                                    height: 72px;
-                                                    horizontal-stretch: 0;
-                                                    vertical-stretch: 0;
-                                                    wave: root.sub_wave;
-                                                    clicked => {
-                                                        root.sub_wave = mod(round(root.sub_wave) + 1, 11);
-                                                        root.sub_wave_changed(root.sub_wave);
+                                            }
+                                            if root.ui_style == 2: Text { text: "HIGH"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
+                                            LxCycleBtn { hover-label: "Style";
+                                                choices: ["12", "24", "SH"];
+                                                index <=> root.ui_style;
+                                                btn-width: 44px;
+                                                changed(i) => {
+                                                    root.ui_style = i;
+                                                    root.style = i;
+                                                    root.style_changed(root.style);
+                                                }
+                                            }
+                                        }
+
+                                        HorizontalLayout {
+                                            spacing: 4px;
+                                            // response + bottom cutoff + right res
+                                            VerticalLayout {
+                                                horizontal-stretch: 1;
+                                                spacing: 2px;
+                                                HorizontalLayout {
+                                                    spacing: 2px;
+                                                    FilterResponse {
+                                                        horizontal-stretch: 1;
+                                                        vertical-stretch: 0;
+                                                        height: 188px;
+                                                        // one-way from host props — write via callbacks only (no <=> loop)
+                                                        cutoff: root.cutoff;
+                                                        resonance: root.resonance;
+                                                        blend: root.blend;
+                                                        drive: root.drive;
+                                                        style: root.style;
+                                                        shelf: root.shelf;
+                                                        soft-clip: root.ui_filter_tanh;
+                                                        active: root.ui_filter_on;
+                                                        cutoff_changed(v) => {
+                                                            root.cutoff = v;
+                                                            root.cutoff_changed(v);
+                                                        }
+                                                        resonance_changed(v) => {
+                                                            root.resonance = v;
+                                                            root.resonance_changed(v);
+                                                        }
+                                                        drive_changed(v) => {
+                                                            root.drive = v;
+                                                            root.drive_changed(v);
+                                                        }
+                                                    }
+                                                    FilterVBar {
+                                                        hover-label: root.ui_style == 2 ? "Shelf Q (bandwidth)" : "Resonance";
+                                                        display-multiply: 100; hover-unit: "%";
+                                                        value: root.resonance; minimum: 0; maximum: 1; default-value: 0.5;
+                                                        changed(v) => {
+                                                            root.resonance = v;
+                                                            root.resonance_changed(v);
+                                                        }
+                                                    }
+                                                }
+                                                FilterHBar { hover-label: "Cutoff";
+                                                    height: 12px;
+                                                    value: root.cutoff; minimum: 28; maximum: 127; default-value: 80;
+                                                    changed(v) => {
+                                                        root.cutoff = v;
+                                                        root.cutoff_changed(v);
                                                     }
                                                 }
                                             }
+                                            // right column: drive, env depth, keytrack (Helm)
                                             VerticalLayout {
                                                 spacing: 6px;
                                                 horizontal-stretch: 0;
                                                 alignment: center;
+                                                width: 64px;
                                                 VerticalLayout {
                                                     spacing: 2px;
-                                                    Text { text: "SHUFFLE"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                                    Text { text: "DRIVE"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
                                                     HorizontalLayout {
                                                         alignment: center;
-                                                        LxKnob { hover-label: "Sub Shuffle";
-                                                            display-multiply: 100; hover-unit: "%";
+                                                        LxKnob { hover-label: "Drive";
                                                             horizontal-stretch: 0;
-                                                            value <=> root.sub_shuffle; minimum: 0; maximum: 1;
+                                                            value <=> root.drive; minimum: -12; maximum: 20;
                                                             default-value: 0; small: true;
-                                                            changed(v) => { root.sub_shuffle_changed(v); }
+                                                            changed(v) => { root.drive_changed(v); }
                                                         }
                                                     }
                                                 }
-                                                LxToggleBtn {
-                                                    label: "-OCT";
-                                                    active: root.ui_sub_octave == 1;
-                                                    toggled(on) => {
-                                                        root.ui_sub_octave = on ? 1 : 0;
-                                                        root.sub_octave = on ? 1.0 : 0.0;
-                                                        root.sub_octave_changed(root.sub_octave);
+                                                VerticalLayout {
+                                                    spacing: 2px;
+                                                    Text { text: "ENV DEPTH"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                                    HorizontalLayout {
+                                                        alignment: center;
+                                                        LxKnob { hover-label: "Filter Envelope Depth";
+                                                            horizontal-stretch: 0;
+                                                            value <=> root.fil_env_depth; minimum: -128; maximum: 128;
+                                                            default-value: 0; small: true;
+                                                            changed(v) => { root.fil_env_depth_changed(v); }
+                                                        }
                                                     }
                                                 }
-                                            }
-                                        }
-                                    }
-                                }
-                                LxPanel {
-                                    width: 152px;
-                                    horizontal-stretch: 0;
-                                    VerticalLayout {
-                                        padding: Lx.pad-sm;
-                                        spacing: Lx.gap-sm;
-                                        Text { text: "FEEDBACK"; color: Lx.amber-hot; font-weight: 700; }
-                                        HorizontalLayout {
-                                            spacing: 4px;
-                                            alignment: center;
-                                        LxKnob { hover-label: "Feedback Amount"; display-multiply: 100; hover-unit: "%"; label: "AMOUNT"; value <=> root.feedback_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_amt_changed(v); } }
-                                            LxKnob { hover-label: "Feedback Transpose"; hover-unit: "st"; label: "TRANS"; value <=> root.feedback_transpose; minimum: -24; maximum: 24; step: 1; default-value: 0; small: true; changed(v) => { root.feedback_transpose_changed(v); } }
-                                            LxKnob { hover-label: "Feedback Tune"; label: "TUNE"; value <=> root.feedback_tune; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_tune_changed(v); } }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // MIXER — source levels
-                            LxPanel {
-                                vertical-stretch: 0;
-                                height: 92px;
-                                VerticalLayout {
-                                    padding: Lx.pad-sm;
-                                    spacing: 5px;
-                                    Text { text: "MIXER"; color: Lx.amber-hot; font-weight: 700; }
-                                    HorizontalLayout {
-                                        spacing: Lx.gap-sm;
-                                        HorizontalLayout {
-                                            spacing: 5px;
-                                            Text { text: "OSC 1"; width: 34px; color: Lx.text-label; font-size: 9px; vertical-alignment: center; }
-                                            FilterHBar { hover-label: "OSC 1 Volume"; value <=> root.osc1_vol; minimum: 0; maximum: 1; default-value: 0.5477226; changed(v) => { root.osc1_vol_changed(v); } }
-                                        }
-                                        HorizontalLayout {
-                                            spacing: 5px;
-                                            Text { text: "OSC 2"; width: 34px; color: Lx.text-label; font-size: 9px; vertical-alignment: center; }
-                                            FilterHBar { hover-label: "OSC 2 Volume"; value <=> root.osc2_vol; minimum: 0; maximum: 1; default-value: 0.5477226; changed(v) => { root.osc2_vol_changed(v); } }
-                                        }
-                                    }
-                                    HorizontalLayout {
-                                        spacing: Lx.gap-sm;
-                                        HorizontalLayout {
-                                            spacing: 5px;
-                                            Text { text: "SUB"; width: 34px; color: Lx.text-label; font-size: 9px; vertical-alignment: center; }
-                                            FilterHBar { hover-label: "Sub Volume"; value <=> root.sub_vol; minimum: 0; maximum: 1; default-value: 0; changed(v) => { root.sub_vol_changed(v); } }
-                                        }
-                                        HorizontalLayout {
-                                            spacing: 5px;
-                                            Text { text: "NOISE"; width: 38px; color: Lx.text-label; font-size: 9px; vertical-alignment: center; }
-                                            FilterHBar { hover-label: "Noise Volume"; value <=> root.noise_vol; minimum: 0; maximum: 1; default-value: 0; changed(v) => { root.noise_vol_changed(v); } }
-                                            LxCycleBtn {
-                                                hover-label: "Noise Color";
-                                                choices: ["WHITE", "PINK", "BROWN"];
-                                                index: round(root.noise_color);
-                                                btn-width: 56px;
-                                                btn-height: 18px;
-                                                changed(i) => {
-                                                    root.noise_color = i;
-                                                    root.noise_color_changed(i);
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // ── C2 FILTER path ──
-                        VerticalLayout {
-                            spacing: Lx.gap-sm;
-                            width: 390px;
-                            horizontal-stretch: 0;
-
-                            // Helm-like: blend bar · style · graph+cutoff/res bars · side DRIVE/ENV/KEY
-                            LxPanel {
-                                vertical-stretch: 0;
-                                VerticalLayout {
-                                    padding: Lx.pad-sm;
-                                    spacing: 4px;
-                                    // shortcut: type enum later (ID ≥ 187); SVF default subtitle
-                                    OnTitle {
-                                        title: "FILTER";
-                                        subtitle: "SVF";
-                                        on <=> root.ui_filter_on;
-                                        toggled(on) => {
-                                            root.ui_filter_on = on;
-                                            root.filter_on = on ? 1.0 : 0.0;
-                                            root.filter_on_changed(root.filter_on);
-                                        }
-                                    }
-
-                                    // blend bar + 12/24/SH style (Helm filter_style short)
-                                    HorizontalLayout {
-                                        spacing: 4px;
-                                        if root.ui_style != 2: Text { text: "LP"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
-                                        if root.ui_style != 2: FilterHBar { hover-label: "Blend";
-                                            height: 12px;
-                                            horizontal-stretch: 1;
-                                            value <=> root.blend; minimum: 0; maximum: 2; default-value: 0; bipolar: true;
-                                            changed(v) => { root.blend_changed(v); }
-                                        }
-                                        if root.ui_style != 2: Text { text: "HP"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
-                                        // Helm filter_shelf: same bar chrome as blend, 3 rasts LOW|BAND|HIGH
-                                        if root.ui_style == 2: Text { text: "LOW"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
-                                        if root.ui_style == 2: FilterHBar { hover-label: "Shelf";
-                                            height: 12px;
-                                            horizontal-stretch: 1;
-                                            value: root.shelf; minimum: 0; maximum: 2; default-value: 0;
-                                            discrete: true;
-                                            changed(v) => {
-                                                let s = round(clamp(v, 0, 2));
-                                                root.shelf = s;
-                                                root.ui_shelf = round(s);
-                                                root.shelf_changed(s);
-                                            }
-                                        }
-                                        if root.ui_style == 2: Text { text: "HIGH"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
-                                        LxCycleBtn { hover-label: "Style";
-                                            choices: ["12", "24", "SH"];
-                                            index <=> root.ui_style;
-                                            btn-width: 44px;
-                                            changed(i) => {
-                                                root.ui_style = i;
-                                                root.style = i;
-                                                root.style_changed(root.style);
-                                            }
-                                        }
-                                    }
-
-                                    HorizontalLayout {
-                                        spacing: 4px;
-                                        // response + bottom cutoff + right res
-                                        VerticalLayout {
-                                            horizontal-stretch: 1;
-                                            spacing: 2px;
-                                            HorizontalLayout {
-                                                spacing: 2px;
-                                                FilterResponse {
-                                                    horizontal-stretch: 1;
-                                                    vertical-stretch: 0;
-                                                    height: 188px;
-                                                    // one-way from host props — write via callbacks only (no <=> loop)
-                                                    cutoff: root.cutoff;
-                                                    resonance: root.resonance;
-                                                    blend: root.blend;
-                                                    drive: root.drive;
-                                                    style: root.style;
-                                                    shelf: root.shelf;
-                                                    soft-clip: root.ui_filter_tanh;
-                                                    active: root.ui_filter_on;
-                                                    cutoff_changed(v) => {
-                                                        root.cutoff = v;
-                                                        root.cutoff_changed(v);
-                                                    }
-                                                    resonance_changed(v) => {
-                                                        root.resonance = v;
-                                                        root.resonance_changed(v);
-                                                    }
-                                                    drive_changed(v) => {
-                                                        root.drive = v;
-                                                        root.drive_changed(v);
-                                                    }
-                                                }
-                                                FilterVBar {
-                                                    hover-label: root.ui_style == 2 ? "Shelf Q (bandwidth)" : "Resonance";
+                                                FilterHBar { hover-label: "Keytrack";
                                                     display-multiply: 100; hover-unit: "%";
-                                                    value: root.resonance; minimum: 0; maximum: 1; default-value: 0.5;
-                                                    changed(v) => {
-                                                        root.resonance = v;
-                                                        root.resonance_changed(v);
-                                                    }
+                                                    height: 12px;
+                                                    value <=> root.keytrack; minimum: -1; maximum: 1; default-value: 0; bipolar: true;
+                                                    changed(v) => { root.keytrack_changed(v); }
                                                 }
-                                            }
-                                            FilterHBar { hover-label: "Cutoff";
-                                                height: 12px;
-                                                value: root.cutoff; minimum: 28; maximum: 127; default-value: 80;
-                                                changed(v) => {
-                                                    root.cutoff = v;
-                                                    root.cutoff_changed(v);
-                                                }
-                                            }
-                                        }
-                                        // right column: drive, env depth, keytrack (Helm)
-                                        VerticalLayout {
-                                            spacing: 6px;
-                                            horizontal-stretch: 0;
-                                            alignment: center;
-                                            width: 64px;
-                                            VerticalLayout {
-                                                spacing: 2px;
-                                                Text { text: "DRIVE"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                                Text { text: "KEY TRACK"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
                                                 HorizontalLayout {
                                                     alignment: center;
-                                                    LxKnob { hover-label: "Drive";
-                                                        horizontal-stretch: 0;
-                                                        value <=> root.drive; minimum: -12; maximum: 20;
-                                                        default-value: 0; small: true;
-                                                        changed(v) => { root.drive_changed(v); }
-                                                    }
-                                                }
-                                            }
-                                            VerticalLayout {
-                                                spacing: 2px;
-                                                Text { text: "ENV DEPTH"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                                HorizontalLayout {
-                                                    alignment: center;
-                                                    LxKnob { hover-label: "Filter Envelope Depth";
-                                                        horizontal-stretch: 0;
-                                                        value <=> root.fil_env_depth; minimum: -128; maximum: 128;
-                                                        default-value: 0; small: true;
-                                                        changed(v) => { root.fil_env_depth_changed(v); }
-                                                    }
-                                                }
-                                            }
-                                            FilterHBar { hover-label: "Keytrack";
-                                                display-multiply: 100; hover-unit: "%";
-                                                height: 12px;
-                                                value <=> root.keytrack; minimum: -1; maximum: 1; default-value: 0; bipolar: true;
-                                                changed(v) => { root.keytrack_changed(v); }
-                                            }
-                                            Text { text: "KEY TRACK"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                            HorizontalLayout {
-                                                alignment: center;
-                                                // soft-clip arm on filter drive (Helm pre-SVF tanh) — not a SEM topology swap
-                                                LxToggleBtn { hover-label: "DSC · Drive Soft-Clip (tanh into SVF)";
-                                                    label: "DSC";
-                                                    small: true;
-                                                    active <=> root.ui_filter_tanh;
-                                                    toggled(on) => {
-                                                        root.ui_filter_tanh = on;
-                                                        root.filter_tanh = on ? 1.0 : 0.0;
-                                                        root.filter_tanh_changed(root.filter_tanh);
+                                                    // soft-clip arm on filter drive (Helm pre-SVF tanh) — not a SEM topology swap
+                                                    LxToggleBtn { hover-label: "DSC · Drive Soft-Clip (tanh into SVF)";
+                                                        label: "DSC";
+                                                        small: true;
+                                                        active <=> root.ui_filter_tanh;
+                                                        toggled(on) => {
+                                                            root.ui_filter_tanh = on;
+                                                            root.filter_tanh = on ? 1.0 : 0.0;
+                                                            root.filter_tanh_changed(root.filter_tanh);
+                                                        }
                                                     }
                                                 }
                                             }
                                         }
                                     }
                                 }
-                            }
 
-                            // STUTTER | FORMANT
-                            HorizontalLayout {
-                                spacing: Lx.gap-sm;
-                                vertical-stretch: 0;
-                                LxPanel {
-                                    horizontal-stretch: 1;
-                                    VerticalLayout {
-                                        padding: Lx.pad-sm;
-                                        spacing: 6px;
-                                        OnTitle {
-                                            title: "STUTTER";
-                                            on <=> root.ui_stutter_on;
-                                            toggled(on) => {
-                                                root.ui_stutter_on = on;
-                                                root.stutter_on = on ? 1.0 : 0.0;
-                                                root.stutter_on_changed(root.stutter_on);
-                                            }
-                                        }
-                                        // Helm: FREQUENCY + RESAMPLE as text fields + sync; softness bar
-                                        HorizontalLayout {
-                                            spacing: Lx.gap-sm;
-                                            alignment: center;
-                                            // FREQUENCY = free or tempo (sync modes 0 free / 1+ tempo)
-                                            VerticalLayout {
-                                                spacing: 2px;
-                                                alignment: center;
-                                                horizontal-stretch: 1;
-                                                HorizontalLayout {
-                                                    spacing: 2px;
-                                                    alignment: center;
-                                                    // free Hz when sync==0, else tempo division index
-                                                    if root.ui_stutter_sync == 0: DragValue { hover-label: "Stutter Frequency";
-                                                        value <=> root.stutter_freq; minimum: 0; maximum: 7; default-value: 3;
-                                                        field-width: 48px; field-height: 20px;
-                                                        changed(v) => { root.stutter_freq_changed(v); }
-                                                    }
-                                                    if root.ui_stutter_sync != 0: DragValue { hover-label: "Stutter Tempo";
-                                                        value <=> root.stutter_tempo; minimum: 6; maximum: 11; step: 1; default-value: 8;
-                                                        choices: ["32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
-                                                        field-width: 48px; field-height: 20px;
-                                                        changed(v) => { root.stutter_tempo_changed(v); }
-                                                    }
-                                                    LfoModeButton {
-                                                        hover-label: "Stutter Sync"; mode: root.ui_stutter_sync;
-                                                        opened(x, y) => { root.lfo_menu = 10; root.lfo_menu_x = x; root.lfo_menu_y = y; }
-                                                    }
-                                                }
-                                                Text { text: "FREQUENCY"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                            }
-                                            VerticalLayout {
-                                                spacing: 2px;
-                                                alignment: center;
-                                                horizontal-stretch: 1;
-                                                HorizontalLayout {
-                                                    spacing: 2px;
-                                                    alignment: center;
-                                                    if root.ui_stutter_resamp_sync == 0: DragValue { hover-label: "Stutter Resample Frequency";
-                                                        value <=> root.stutter_resamp_freq; minimum: -7; maximum: 4; default-value: 1;
-                                                        field-width: 48px; field-height: 20px;
-                                                        changed(v) => { root.stutter_resamp_freq_changed(v); }
-                                                    }
-                                                    if root.ui_stutter_resamp_sync != 0: DragValue { hover-label: "Stutter Resample Tempo";
-                                                        value <=> root.stutter_resamp_tempo; minimum: 0; maximum: 11; step: 1; default-value: 6;
-                                                        choices: ["32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
-                                                        field-width: 48px; field-height: 20px;
-                                                        changed(v) => { root.stutter_resamp_tempo_changed(v); }
-                                                    }
-                                                    LfoModeButton {
-                                                        hover-label: "Stutter Resample Sync"; mode: root.ui_stutter_resamp_sync;
-                                                        opened(x, y) => { root.lfo_menu = 11; root.lfo_menu_x = x; root.lfo_menu_y = y; }
-                                                    }
-                                                }
-                                                Text { text: "RESAMPLE"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                            }
-                                        }
+                                // STUTTER | FORMANT
+                                HorizontalLayout {
+                                    spacing: Lx.gap-sm;
+                                    vertical-stretch: 0;
+                                    LxPanel {
+                                        horizontal-stretch: 1;
                                         VerticalLayout {
-                                            spacing: 2px;
-                                            FilterHBar { hover-label: "Stutter Softness";
-                                                display-multiply: 100; hover-unit: "%";
-                                                height: 12px;
-                                                value <=> root.stutter_soft; minimum: 0; maximum: 1; default-value: 0.2;
-                                                changed(v) => { root.stutter_soft_changed(v); }
+                                            padding: Lx.pad-sm;
+                                            spacing: 6px;
+                                            OnTitle {
+                                                title: "STUTTER";
+                                                on <=> root.ui_stutter_on;
+                                                toggled(on) => {
+                                                    root.ui_stutter_on = on;
+                                                    root.stutter_on = on ? 1.0 : 0.0;
+                                                    root.stutter_on_changed(root.stutter_on);
+                                                }
                                             }
-                                            Text { text: "SOFTNESS"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                            // Helm: FREQUENCY + RESAMPLE as text fields + sync; softness bar
+                                            HorizontalLayout {
+                                                spacing: Lx.gap-sm;
+                                                alignment: center;
+                                                // FREQUENCY = free or tempo (sync modes 0 free / 1+ tempo)
+                                                VerticalLayout {
+                                                    spacing: 2px;
+                                                    alignment: center;
+                                                    horizontal-stretch: 1;
+                                                    HorizontalLayout {
+                                                        spacing: 2px;
+                                                        alignment: center;
+                                                        // free Hz when sync==0, else tempo division index
+                                                        if root.ui_stutter_sync == 0: DragValue { hover-label: "Stutter Frequency";
+                                                            value <=> root.stutter_freq; minimum: 0; maximum: 7; default-value: 3;
+                                                            field-width: 48px; field-height: 20px;
+                                                            changed(v) => { root.stutter_freq_changed(v); }
+                                                        }
+                                                        if root.ui_stutter_sync != 0: DragValue { hover-label: "Stutter Tempo";
+                                                            value <=> root.stutter_tempo; minimum: 6; maximum: 11; step: 1; default-value: 8;
+                                                            choices: ["32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
+                                                            field-width: 48px; field-height: 20px;
+                                                            changed(v) => { root.stutter_tempo_changed(v); }
+                                                        }
+                                                        LfoModeButton {
+                                                            hover-label: "Stutter Sync"; mode: root.ui_stutter_sync;
+                                                            opened(x, y) => { root.lfo_menu = 10; root.lfo_menu_x = x; root.lfo_menu_y = y; }
+                                                        }
+                                                    }
+                                                    Text { text: "FREQUENCY"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                                }
+                                                VerticalLayout {
+                                                    spacing: 2px;
+                                                    alignment: center;
+                                                    horizontal-stretch: 1;
+                                                    HorizontalLayout {
+                                                        spacing: 2px;
+                                                        alignment: center;
+                                                        if root.ui_stutter_resamp_sync == 0: DragValue { hover-label: "Stutter Resample Frequency";
+                                                            value <=> root.stutter_resamp_freq; minimum: -7; maximum: 4; default-value: 1;
+                                                            field-width: 48px; field-height: 20px;
+                                                            changed(v) => { root.stutter_resamp_freq_changed(v); }
+                                                        }
+                                                        if root.ui_stutter_resamp_sync != 0: DragValue { hover-label: "Stutter Resample Tempo";
+                                                            value <=> root.stutter_resamp_tempo; minimum: 0; maximum: 11; step: 1; default-value: 6;
+                                                            choices: ["32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
+                                                            field-width: 48px; field-height: 20px;
+                                                            changed(v) => { root.stutter_resamp_tempo_changed(v); }
+                                                        }
+                                                        LfoModeButton {
+                                                            hover-label: "Stutter Resample Sync"; mode: root.ui_stutter_resamp_sync;
+                                                            opened(x, y) => { root.lfo_menu = 11; root.lfo_menu_x = x; root.lfo_menu_y = y; }
+                                                        }
+                                                    }
+                                                    Text { text: "RESAMPLE"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                                }
+                                            }
+                                            VerticalLayout {
+                                                spacing: 2px;
+                                                FilterHBar { hover-label: "Stutter Softness";
+                                                    display-multiply: 100; hover-unit: "%";
+                                                    height: 12px;
+                                                    value <=> root.stutter_soft; minimum: 0; maximum: 1; default-value: 0.2;
+                                                    changed(v) => { root.stutter_soft_changed(v); }
+                                                }
+                                                Text { text: "SOFTNESS"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
+                                            }
                                         }
                                     }
-                                }
-                                LxPanel {
-                                    horizontal-stretch: 1;
-                                    VerticalLayout {
-                                        padding: Lx.pad-sm;
-                                        spacing: 4px;
-                                        OnTitle {
-                                            title: "FORMANT";
-                                            on <=> root.ui_formant_on;
-                                            toggled(on) => {
-                                                root.ui_formant_on = on;
-                                                root.formant_on = on ? 1.0 : 0.0;
-                                                root.formant_on_changed(root.formant_on);
+                                    LxPanel {
+                                        horizontal-stretch: 1;
+                                        VerticalLayout {
+                                            padding: Lx.pad-sm;
+                                            spacing: 4px;
+                                            OnTitle {
+                                                title: "FORMANT";
+                                                on <=> root.ui_formant_on;
+                                                toggled(on) => {
+                                                    root.ui_formant_on = on;
+                                                    root.formant_on = on ? 1.0 : 0.0;
+                                                    root.formant_on_changed(root.formant_on);
+                                                }
                                             }
-                                        }
-                                        // Helm: XY pad + X bottom bar + Y right bar
-                                        FormantXy {
-                                            height: 118px;
-                                            vertical-stretch: 0;
-                                            formant-x <=> root.formant_x;
-                                            formant-y <=> root.formant_y;
-                                            active: root.ui_formant_on;
-                                            x_changed(v) => { root.formant_x_changed(v); }
-                                            y_changed(v) => { root.formant_y_changed(v); }
+                                            // Helm: XY pad + X bottom bar + Y right bar
+                                            FormantXy {
+                                                height: 118px;
+                                                vertical-stretch: 0;
+                                                formant-x <=> root.formant_x;
+                                                formant-y <=> root.formant_y;
+                                                active: root.ui_formant_on;
+                                                x_changed(v) => { root.formant_x_changed(v); }
+                                                y_changed(v) => { root.formant_y_changed(v); }
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
 
                         }
 
@@ -1523,7 +1523,7 @@ export component AppWindow inherits Window {
                             // STEP SEQUENCER
                             if root.mod_tab == 2: LxPanel {
                                 vertical-stretch: 0;
-                                height: 160px;
+                                height: 156px;
                                 VerticalLayout {
                                     padding: Lx.pad-sm;
                                     spacing: Lx.gap-sm;
@@ -1549,27 +1549,32 @@ export component AppWindow inherits Window {
                                             vertical-stretch: 0;
                                             spacing: 4px;
                                             alignment: center;
-                                            // STEPS + DIR centered as a pair so they share the FREQUENCY column width.
-                                            HorizontalLayout {
-                                                spacing: 4px;
+                                            // Keep the direction control level with the step-count field.
+                                            VerticalLayout {
+                                                spacing: 2px;
                                                 alignment: center;
-                                                DragValue { hover-label: "Step Num";
-                                                    label: "STEPS"; field-width: 48px; field-height: 20px;
-                                                    value <=> root.step_num; minimum: 1; maximum: 32; step: 1; default-value: 8;
-                                                    changed(v) => { root.step_num_changed(v); }
-                                                }
-                                                LxCycleBtn {
-                                                    hover-label: "Step Play Mode";
-                                                    choices: ["→", "←", "↔"];
-                                                    // No mode is "off" — keep all three visual equal (not amber-only when ≠0).
-                                                    inactive-index: -1;
-                                                    index <=> root.ui_step_play_mode;
-                                                    btn-width: 36px;
-                                                    btn-height: 20px;
-                                                    changed(i) => {
-                                                        root.ui_step_play_mode = i;
-                                                        root.step_play_mode = i;
-                                                        root.step_play_mode_changed(i);
+                                                Text { text: "STEPS"; font-size: Lx.font-xs; color: Lx.text-label; horizontal-alignment: center; }
+                                                HorizontalLayout {
+                                                    spacing: 4px;
+                                                    alignment: center;
+                                                    DragValue { hover-label: "Step Num";
+                                                        field-width: 48px; field-height: 20px;
+                                                        value <=> root.step_num; minimum: 1; maximum: 32; step: 1; default-value: 8;
+                                                        changed(v) => { root.step_num_changed(v); }
+                                                    }
+                                                    LxCycleBtn {
+                                                        hover-label: "Step Play Mode";
+                                                        choices: ["→", "←", "↔"];
+                                                        // No mode is "off" — keep all three visual equal (not amber-only when ≠0).
+                                                        inactive-index: -1;
+                                                        index <=> root.ui_step_play_mode;
+                                                        btn-width: 36px;
+                                                        btn-height: 20px;
+                                                        changed(i) => {
+                                                            root.ui_step_play_mode = i;
+                                                            root.step_play_mode = i;
+                                                            root.step_play_mode_changed(i);
+                                                        }
                                                     }
                                                 }
                                             }
@@ -1949,24 +1954,24 @@ export component AppWindow inherits Window {
                                 }
                                 HorizontalLayout {
                                     spacing: 4px;
-                                    for source in ["AFTERTOUCH", "NOTE", "VELOCITY"]: VerticalLayout {
+                                    for source in ["AFTR", "NOTE", "VEL"]: HorizontalLayout {
                                         horizontal-stretch: 1;
-                                        spacing: 2px;
+                                        spacing: 4px;
                                         alignment: center;
                                         opacity: 0.4;
-                                        ModSourceBadge { width: 18px; height: 18px; }
-                                        Text { text: source; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
+                                        ModSourceBadge { width: 20px; height: 20px; }
+                                        Text { text: source; color: Lx.text-muted; font-size: 9px; }
                                     }
                                 }
                                 HorizontalLayout {
                                     spacing: 4px;
-                                    for source in ["MOD WHEEL", "PITCH WHEEL", "RANDOM"]: VerticalLayout {
+                                    for source in ["MOD", "PITCH", "RAND"]: HorizontalLayout {
                                         horizontal-stretch: 1;
-                                        spacing: 2px;
+                                        spacing: 4px;
                                         alignment: center;
                                         opacity: 0.4;
-                                        ModSourceBadge { width: 18px; height: 18px; }
-                                        Text { text: source; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
+                                        ModSourceBadge { width: 20px; height: 20px; }
+                                        Text { text: source; color: Lx.text-muted; font-size: 9px; }
                                     }
                                 }
                             }
