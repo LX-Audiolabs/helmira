@@ -255,12 +255,14 @@ export component LxKnob inherits VerticalLayout {
             property <float> drag_start_norm;
             property <float> mod_start_amount;
             property <float> mod_preview_amount;
+            property <bool> mod_drag_active: false;
 
             pointer-event(event) => {
                 if !root.enabled { return; }
                 if event.kind == PointerEventKind.down {
                     if event.button == PointerEventButton.right {
                         if root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                            self.mod_drag_active = false;
                             self.mod_preview_amount = 0;
                             root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, 0);
                         } else {
@@ -268,12 +270,14 @@ export component LxKnob inherits VerticalLayout {
                             root.changed(root.default-value);
                         }
                     } else {
+                        self.mod_drag_active = root.mod-armed-source >= 0 && root.mod-dest-id >= 0;
                         self.drag_start_y = self.mouse-y;
                         self.drag_start_norm = root.norm;
                         self.mod_start_amount = root.mod-current-amount;
                     }
                 } else if event.kind == PointerEventKind.up
-                    && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                    && self.mod_drag_active && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                    self.mod_drag_active = false;
                     root.mod-amount-changed(
                         root.mod-armed-source,
                         root.mod-dest-id,

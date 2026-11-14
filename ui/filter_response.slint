@@ -45,6 +45,7 @@ export component FilterVBar inherits Rectangle {
     ta := TouchArea {
         property <float> amount-start: 0.0;
         property <float> start-y: 0.0;
+        property <bool> amount-drag-active: false;
         changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
         clicked => {
             if root.mod-armed-source >= 0 && root.mod-dest-id >= 0 { return; }
@@ -61,14 +62,17 @@ export component FilterVBar inherits Rectangle {
         }
         pointer-event(e) => {
             if e.kind == PointerEventKind.down && e.button == PointerEventButton.right && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                self.amount-drag-active = false;
                 root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, 0.0);
             } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
                 root.value = root.default-value;
                 root.changed(root.value);
             } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.left && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                self.amount-drag-active = true;
                 self.amount-start = root.mod-current-amount;
                 self.start-y = self.mouse-y / 1px;
-            } else if e.kind == PointerEventKind.up && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+            } else if e.kind == PointerEventKind.up && self.amount-drag-active && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                self.amount-drag-active = false;
                 root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, clamp(self.amount-start + (self.start-y - self.mouse-y / 1px) * 0.006, -1, 1));
             }
         }
@@ -156,6 +160,7 @@ export component FilterHBar inherits Rectangle {
     ta := TouchArea {
         property <float> amount-start: 0.0;
         property <float> start-y: 0.0;
+        property <bool> amount-drag-active: false;
         changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
         function apply_x(mx: length) {
             let n = clamp((mx / 1px) / max(parent.width / 1px, 1.0), 0, 1);
@@ -173,14 +178,17 @@ export component FilterHBar inherits Rectangle {
         }
         pointer-event(e) => {
             if e.kind == PointerEventKind.down && e.button == PointerEventButton.right && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                self.amount-drag-active = false;
                 root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, 0.0);
             } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
                 root.value = root.default-value;
                 root.changed(root.value);
             } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.left && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                self.amount-drag-active = true;
                 self.amount-start = root.mod-current-amount;
                 self.start-y = self.mouse-y / 1px;
-            } else if e.kind == PointerEventKind.up && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+            } else if e.kind == PointerEventKind.up && self.amount-drag-active && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                self.amount-drag-active = false;
                 root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, clamp(self.amount-start + (self.start-y - self.mouse-y / 1px) * 0.006, -1, 1));
             }
         }

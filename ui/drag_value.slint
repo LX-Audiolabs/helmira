@@ -93,10 +93,12 @@ export component DragValue inherits VerticalLayout {
             property <float> start-val: 0.0;
             property <float> start-y: 0.0;
             property <float> amount-start: 0.0;
+            property <bool> amount-drag-active: false;
 
             pointer-event(e) => {
                 if e.kind == PointerEventKind.down {
                     if e.button == PointerEventButton.right {
+                        self.amount-drag-active = false;
                         if root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
                             root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, 0.0);
                         } else {
@@ -104,11 +106,13 @@ export component DragValue inherits VerticalLayout {
                             root.changed(root.value);
                         }
                     } else if e.button == PointerEventButton.left {
+                        self.amount-drag-active = root.mod-armed-source >= 0 && root.mod-dest-id >= 0;
                         self.start-val = root.value;
                         self.start-y = self.mouse-y / 1px;
                         self.amount-start = root.mod-current-amount;
                     }
-                } else if e.kind == PointerEventKind.up && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                } else if e.kind == PointerEventKind.up && self.amount-drag-active && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                    self.amount-drag-active = false;
                     root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, clamp(self.amount-start + (self.start-y - self.mouse-y / 1px) / root.drag-scale * 2.0, -1, 1));
                 }
             }
