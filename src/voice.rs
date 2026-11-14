@@ -17,6 +17,7 @@ use aura::dsp::reverb::Reverb;
 use aura::dsp::synth::formant::Vowel;
 use aura::dsp::tempo::{hz_from_tempo, phase_from_beats};
 use aura::midi::midi_note_to_freq;
+use aura::midi::MidiStatus;
 use aura::prelude::*;
 
 use crate::HelmiraParams;
@@ -2290,6 +2291,9 @@ pub struct DspState {
     arp_active_note_id: i32,
     arp_active_key: i16,
     voice_age: u64,
+    pub(crate) pitch_wheel: f32,
+    pub(crate) mod_wheel: f32,
+    pub(crate) aftertouch: f32,
     pub(crate) delay_on_cached: bool,
     pub(crate) reverb_on_cached: bool,
     sr: f32,
@@ -2349,6 +2353,9 @@ impl DspState {
             arp_active_note_id: -1,
             arp_active_key: 0,
             voice_age: 0,
+            pitch_wheel: 0.0,
+            mod_wheel: 0.0,
+            aftertouch: 0.0,
             delay_on_cached: false,
             reverb_on_cached: false,
             sr,
@@ -2399,6 +2406,9 @@ impl DspState {
         self.arp_active_note_id = -1;
         self.arp_active_key = 0;
         self.voice_age = 0;
+        self.pitch_wheel = 0.0;
+        self.mod_wheel = 0.0;
+        self.aftertouch = 0.0;
         for (slot, voice) in self.voices.iter_mut().enumerate() {
             voice.osc1 = make_osc(sr);
             voice.osc2 = make_osc(sr);
@@ -2498,6 +2508,7 @@ impl DspState {
         }
 
         let sr = self.sr;
+        let pitch_bend = self.pitch_wheel * params.pitch_bend_range.value();
         let mut voice_configs = [None; MAX_VOICES];
         for (index, voice) in self.voices.iter_mut().enumerate() {
             if !voice.assigned {
@@ -2589,7 +2600,7 @@ impl DspState {
                 feedback_period: feedback_period(
                     sr,
                     voice.key,
-                    voice.tuning,
+                    voice.tuning + pitch_bend,
                     params.osc_feedback_transpose.value(),
                     params.osc_feedback_tune.value(),
                 ),
@@ -2659,8 +2670,9 @@ impl DspState {
                 src[usize::from(SRC_VELOCITY)] = voice.velocity;
                 routes.accumulate(&src, &mut dst);
 
-                let pitch =
-                    finite_mod(dst[usize::from(DST_PITCH)]) + finite_mod(voice.pn_pitch_mod);
+                let pitch = finite_mod(dst[usize::from(DST_PITCH)])
+                    + finite_mod(voice.pn_pitch_mod)
+                    + pitch_bend;
                 let pitch1 = pitch
                     + finite_mod(dst[usize::from(DST_OSC1_TRANSPOSE)])
                     + finite_mod(dst[usize::from(DST_OSC1_TUNE)]);
@@ -3254,21 +3266,71 @@ fn render_arp_range(
     }
 }
 
+fn is_midi_control(event: &aura::MidiEvent) -> bool {
+    matches!(
+        event.message.status,
+        MidiStatus::PitchBend | MidiStatus::ChannelPressure
+    ) || (matches!(event.message.status, MidiStatus::ControlChange)
+        && event.message.data1 == 1)
+}
+
+fn apply_midi_control(state: &mut DspState, message: MidiMessage) {
+    match message.status {
+        MidiStatus::PitchBend => {
+            if let Some(value) = message.pitch_bend_value() {
+                state.pitch_wheel = (f32::from(value) - 8192.0) / 8192.0;
+            }
+        }
+        MidiStatus::ControlChange if message.data1 == 1 => {
+            state.mod_wheel = f32::from(message.data2) / 127.0;
+        }
+        MidiStatus::ChannelPressure => {
+            state.aftertouch = f32::from(message.data1) / 127.0;
+        }
+        _ => {}
+    }
+}
+
 fn process_arp_notes(
     state: &mut DspState,
     params: &HelmiraParams,
     buffer: &mut AudioBuffer<'_, f32>,
     events: impl Iterator<Item = NoteEvent>,
+    midi: &MidiBuffer,
     n: usize,
     clock: TempoContext,
 ) {
     let mut t0 = 0;
-    for event in events {
-        let offset = (event.sample_offset as usize).min(n);
+    let mut events = events.peekable();
+    let mut controls = midi.iter().filter(is_midi_control).peekable();
+    loop {
+        let note_offset = events.peek().map(|event| (event.sample_offset as usize).min(n));
+        let midi_offset = controls
+            .peek()
+            .map(|event| (event.sample_offset as usize).min(n));
+        let Some(offset) = note_offset.into_iter().chain(midi_offset).min() else {
+            break;
+        };
+        let offset = offset.min(n);
         if offset > t0 {
             render_arp_range(state, params, buffer, t0, offset, clock);
             t0 = offset;
         }
+        while controls
+            .peek()
+            .is_some_and(|event| (event.sample_offset as usize).min(n) == offset)
+        {
+            if let Some(event) = controls.next() {
+                apply_midi_control(state, event.message);
+            }
+        }
+        if !events
+            .peek()
+            .is_some_and(|event| (event.sample_offset as usize).min(n) == offset)
+        {
+            continue;
+        }
+        let Some(event) = events.next() else { continue };
         match event.kind {
             NoteEventKind::On { velocity } => {
                 let velocity = if velocity.is_finite() {
@@ -3332,10 +3394,10 @@ pub fn process(
             state.inbound.clear();
             append_midi_as_notes(&mut state.inbound, &context.midi);
             let incoming = std::mem::take(&mut state.inbound);
-            process_arp_notes(state, params, buffer, incoming.iter(), n, clock);
+            process_arp_notes(state, params, buffer, incoming.iter(), &context.midi, n, clock);
             state.inbound = incoming;
         } else {
-            process_arp_notes(state, params, buffer, context.notes.iter(), n, clock);
+            process_arp_notes(state, params, buffer, context.notes.iter(), &context.midi, n, clock);
         }
         t0 = n;
     } else {
@@ -3349,10 +3411,10 @@ pub fn process(
             state.inbound.clear();
             append_midi_as_notes(&mut state.inbound, &context.midi);
             let incoming = std::mem::take(&mut state.inbound);
-            t0 = apply_notes(state, params, buffer, incoming.iter(), t0, n, clock);
+            t0 = apply_notes(state, params, buffer, incoming.iter(), &context.midi, t0, n, clock);
             state.inbound = incoming;
         } else {
-            t0 = apply_notes(state, params, buffer, context.notes.iter(), t0, n, clock);
+            t0 = apply_notes(state, params, buffer, context.notes.iter(), &context.midi, t0, n, clock);
         }
     }
     if t0 < n {
@@ -3372,17 +3434,43 @@ fn apply_notes(
     params: &HelmiraParams,
     buffer: &mut AudioBuffer<'_, f32>,
     events: impl Iterator<Item = NoteEvent>,
+    midi: &MidiBuffer,
     mut t0: usize,
     n: usize,
     clock: TempoContext,
 ) -> usize {
-    for ev in events {
-        let offset = (ev.sample_offset as usize).min(n);
+    let mut events = events.peekable();
+    let mut controls = midi.iter().filter(is_midi_control).peekable();
+    loop {
+        let note_offset = events.peek().map(|event| (event.sample_offset as usize).min(n));
+        let midi_offset = controls
+            .peek()
+            .map(|event| (event.sample_offset as usize).min(n));
+        let Some(offset) = note_offset.into_iter().chain(midi_offset).min() else {
+            break;
+        };
+        let offset = offset.min(n);
         if offset > t0 {
             state.render_range(params, buffer, t0, offset, clock);
             t0 = offset;
         }
-        apply_event(state, params, ev);
+        while controls
+            .peek()
+            .is_some_and(|event| (event.sample_offset as usize).min(n) == offset)
+        {
+            if let Some(event) = controls.next() {
+                apply_midi_control(state, event.message);
+            }
+        }
+        if !events
+            .peek()
+            .is_some_and(|event| (event.sample_offset as usize).min(n) == offset)
+        {
+            continue;
+        }
+        if let Some(event) = events.next() {
+            apply_event(state, params, event);
+        }
     }
     t0
 }
@@ -3417,6 +3505,24 @@ mod performance_voice_tests {
             );
         }
         assert!(assigned_count(&state) <= 4);
+    }
+
+    #[test]
+    fn midi_wheels_and_channel_pressure_update_normalized_state() {
+        let params = HelmiraParams::default();
+        let mut state = DspState::new(48_000.0);
+        let mut left = [0.0; 8];
+        let mut right = [0.0; 8];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 8);
+        let mut context = ProcessContext::new(48_000.0, 8);
+        context.midi.push(1, MidiMessage::control_change(0, 1, 127));
+        context.midi.push(2, MidiMessage::channel_pressure(0, 64));
+        context.midi.push(3, MidiMessage::pitch_bend(0, 16_383));
+        process(&mut state, &params, &mut buffer, &mut context);
+        assert_eq!(state.mod_wheel, 1.0);
+        assert_eq!(state.aftertouch, 64.0 / 127.0);
+        assert_eq!(state.pitch_wheel, (16_383.0 - 8192.0) / 8192.0);
     }
 }
 

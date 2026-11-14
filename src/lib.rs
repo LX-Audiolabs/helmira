@@ -3511,6 +3511,87 @@ mod tests {
     }
 
     #[test]
+    fn pitch_bend_up_shifts_frequency() {
+        let render = |bend: Option<u16>| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(202, 12.0);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 60, 1.0));
+            let mut midi = MidiBuffer::new();
+            if let Some(value) = bend {
+                midi.push(0, MidiMessage::pitch_bend(0, value));
+            }
+            render_with_midi(&mut state, &params, notes, midi, 4096, 48_000.0).0
+        };
+        let count_crossings = |samples: &[f32]| {
+            samples
+                .windows(2)
+                .filter(|pair| pair[0] <= 0.0 && pair[1] > 0.0)
+                .count()
+        };
+        assert!(count_crossings(&render(Some(16_383))) > count_crossings(&render(None)));
+    }
+
+    #[test]
+    fn pitch_bend_event_takes_effect_at_its_sample_offset() {
+        let render = |bend_offset: Option<u32>| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(202, 12.0);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 60, 1.0));
+            let mut midi = MidiBuffer::new();
+            if let Some(offset) = bend_offset {
+                midi.push(offset, MidiMessage::pitch_bend(0, 16_383));
+            }
+            render_with_midi(&mut state, &params, notes, midi, 1024, 48_000.0).0
+        };
+        let dry = render(None);
+        let bent = render(Some(512));
+        assert_eq!(&bent[..512], &dry[..512]);
+        assert!(bent[512..].iter().zip(&dry[512..]).any(|(a, b)| a != b));
+    }
+
+    #[test]
+    fn pitch_bend_range_zero_ignores_wheel_for_hard_bend() {
+        let render = |bend: Option<u16>| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(202, 0.0);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 60, 1.0));
+            let mut midi = MidiBuffer::new();
+            if let Some(value) = bend {
+                midi.push(0, MidiMessage::pitch_bend(0, value));
+            }
+            render_with_midi(&mut state, &params, notes, midi, 128, 48_000.0).0
+        };
+        assert_eq!(render(Some(16_383)), render(None));
+    }
+
+    #[test]
+    fn pitch_bend_center_is_unity() {
+        let render = |bend: Option<u16>| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(202, 12.0);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 60, 1.0));
+            let mut midi = MidiBuffer::new();
+            if let Some(value) = bend {
+                midi.push(0, MidiMessage::pitch_bend(0, value));
+            }
+            render_with_midi(&mut state, &params, notes, midi, 128, 48_000.0).0
+        };
+        assert_eq!(render(Some(8192)), render(None));
+    }
+
+    #[test]
     fn clap_notes_take_precedence_over_midi() {
         let params = HelmiraParams::default();
         instant_amp(&params);
