@@ -1669,53 +1669,41 @@ export component AppWindow inherits Window {
                                     HorizontalLayout {
                                         spacing: 4px;
                                         height: 72px;
+                                        vertical-stretch: 0;
                                         FilterVBar {
                                             hover-label: "Smooth Rnd Amp";
                                             width: 12px; height: 100%;
                                             value <=> root.smooth_rnd_amp; minimum: -1; maximum: 1; default-value: 1;
                                             changed(v) => { root.smooth_rnd_amp_changed(v); }
                                         }
-                                        // not a periodic LFO — no fake sine WaveDisplay
-                                        Rectangle {
+                                        VerticalLayout {
                                             horizontal-stretch: 1;
-                                            height: 100%;
-                                            background: Lx.stage;
-                                            border-width: 1px;
-                                            border-color: Lx.stage-rim;
-                                            border-radius: Lx.radius-sm;
-                                        }
-                                    }
-                                    // Smooth Random rate/sync/tempo row (wired to CLAP 193-195). Freeze = tempo index 0.
-                                    VerticalLayout {
-                                        spacing: 2px;
-                                        alignment: center;
-                                        HorizontalLayout {
                                             spacing: 2px;
                                             alignment: center;
-                                            if root.ui_smooth_rnd_sync == 0: DragValue {
-                                                hover-label: "Smooth Rnd Rate";
-                                                field-width: 54px; field-height: 20px;
-                                                value <=> root.smooth_rnd_rate; minimum: 0.01; maximum: 20; default-value: 1;
-                                                changed(v) => { root.smooth_rnd_rate_changed(v); }
+                                            HorizontalLayout {
+                                                spacing: 2px;
+                                                alignment: center;
+                                                if root.ui_smooth_rnd_sync == 0: DragValue {
+                                                    hover-label: "Smooth Rnd Rate";
+                                                    field-width: 54px; field-height: 20px;
+                                                    value <=> root.smooth_rnd_rate; minimum: 0.01; maximum: 20; default-value: 1;
+                                                    changed(v) => { root.smooth_rnd_rate_changed(v); }
+                                                }
+                                                if root.ui_smooth_rnd_sync != 0: DragValue {
+                                                    hover-label: "Smooth Rnd Tempo";
+                                                    field-width: 54px; field-height: 20px;
+                                                    // index 0 = Freeze (Vital-style); then 32/1 .. 1/64
+                                                    choices: ["Freeze", "32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
+                                                    value <=> root.smooth_rnd_tempo; minimum: 0; maximum: 12; step: 1; default-value: 7;
+                                                    changed(v) => { root.smooth_rnd_tempo_changed(v); }
+                                                }
+                                                LfoModeButton {
+                                                    hover-label: "Smooth Rnd Sync"; mode: root.ui_smooth_rnd_sync;
+                                                    opened(x, y) => { root.lfo_menu = 12; root.lfo_menu_x = x; root.lfo_menu_y = y; }
+                                                }
                                             }
-                                            if root.ui_smooth_rnd_sync != 0: DragValue {
-                                                hover-label: "Smooth Rnd Tempo";
-                                                field-width: 54px; field-height: 20px;
-                                                // index 0 = Freeze (Vital-style); then 32/1 .. 1/64
-                                                choices: ["Freeze", "32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
-                                                value <=> root.smooth_rnd_tempo; minimum: 0; maximum: 12; step: 1; default-value: 7;
-                                                changed(v) => { root.smooth_rnd_tempo_changed(v); }
-                                            }
-                                            LfoModeButton {
-                                                hover-label: "Smooth Rnd Sync"; mode: root.ui_smooth_rnd_sync;
-                                                opened(x, y) => { root.lfo_menu = 12; root.lfo_menu_x = x; root.lfo_menu_y = y; }
-                                            }
+                                            Text { text: "FREQUENCY"; font-size: 9px; color: Lx.text-label; horizontal-alignment: center; }
                                         }
-                                        Text { text: "FREQUENCY"; font-size: 9px; color: Lx.text-label; horizontal-alignment: center; }
-                                    }
-                                    HorizontalLayout {
-                                        spacing: 4px;
-                                        alignment: center;
                                         LxKnob { hover-label: "Smooth Rnd Smooth"; label: "SMTH"; value <=> root.smooth_rnd_smooth; minimum: 0; maximum: 0.999; default-value: 0.9; small: true; changed(v) => { root.smooth_rnd_smooth_changed(v); } }
                                     }
                                 }
