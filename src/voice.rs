@@ -774,6 +774,7 @@ struct Voice {
     key: i16,
     assigned: bool,
     gated: bool,
+    age: u64,
     volume: f32,
     pan: f32,
     tuning: f32,
@@ -822,6 +823,7 @@ impl Voice {
             key: 0,
             assigned: false,
             gated: false,
+            age: 0,
             volume: 1.0,
             pan: 0.0,
             tuning: 0.0,
@@ -1683,14 +1685,41 @@ fn finite_sustain(value: f32) -> f32 {
     }
 }
 
-/// Allocate a slot: same note_id retriggers, then first free, then first ungated, then slot 0.
-fn alloc_slot(state: &mut DspState, ev: &NoteEvent) -> usize {
+fn polyphony_limit(params: &HelmiraParams) -> usize {
+    let value = params.polyphony.value();
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    if value.is_finite() {
+        value.round().clamp(1.0, MAX_VOICES as f32) as usize
+    } else {
+        4
+    }
+}
+
+/// Allocate a slot: retrigger a matching note, then steal oldest released/assigned at cap.
+fn alloc_slot(state: &mut DspState, ev: &NoteEvent, limit: usize) -> usize {
     if ev.note_id >= 0 {
         for (idx, voice) in state.voices.iter().enumerate() {
             if voice.assigned && voice.note_id == ev.note_id {
                 return idx;
             }
         }
+    }
+    if state.voices.iter().filter(|voice| voice.assigned).count() >= limit {
+        return state
+            .voices
+            .iter()
+            .enumerate()
+            .filter(|(_, voice)| voice.assigned && !voice.gated)
+            .min_by_key(|(_, voice)| voice.age)
+            .or_else(|| {
+                state
+                    .voices
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, voice)| voice.assigned)
+                    .min_by_key(|(_, voice)| voice.age)
+            })
+            .map_or(0, |(idx, _)| idx);
     }
     for (idx, voice) in state.voices.iter().enumerate() {
         if !voice.assigned {
@@ -1703,6 +1732,33 @@ fn alloc_slot(state: &mut DspState, ev: &NoteEvent) -> usize {
         }
     }
     0
+}
+
+fn trim_polyphony(state: &mut DspState, limit: usize, sample_offset: u32) {
+    while state.voices.iter().filter(|voice| voice.assigned).count() > limit {
+        let victim = state
+            .voices
+            .iter()
+            .enumerate()
+            .filter(|(_, voice)| voice.assigned && !voice.gated)
+            .min_by_key(|(_, voice)| voice.age)
+            .or_else(|| {
+                state
+                    .voices
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, voice)| voice.assigned)
+                    .min_by_key(|(_, voice)| voice.age)
+            })
+            .map(|(idx, _)| idx);
+        let Some(victim) = victim else { break };
+        let voice = &mut state.voices[victim];
+        state
+            .pending_ends
+            .push(NoteEvent::end(sample_offset, voice.note_id, voice.key));
+        voice.assigned = false;
+        voice.gated = false;
+    }
 }
 
 fn helm_waveform(raw: f32) -> Waveform {
@@ -1954,6 +2010,8 @@ fn start_note(
         state.step_smooth_y = step_value(params, state.step_index as usize);
     }
     let note_random = next_trigger_random(&mut state.random_state);
+    state.voice_age = state.voice_age.wrapping_add(1);
+    let age = state.voice_age;
     let sr = state.sr;
     let voice = &mut state.voices[slot];
     voice.note_random = note_random;
@@ -1969,6 +2027,7 @@ fn start_note(
     voice.arp_owned = false;
     voice.assigned = true;
     voice.gated = true;
+    voice.age = age;
     apply_voice_wave(voice, params, state.sr);
     apply_voice_hz(voice, params);
     voice.osc1.reset_phase();
@@ -2020,7 +2079,9 @@ fn start_note(
 fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
     match ev.kind {
         NoteEventKind::On { velocity } => {
-            let slot = alloc_slot(state, &ev);
+            let limit = polyphony_limit(params);
+            trim_polyphony(state, limit, ev.sample_offset);
+            let slot = alloc_slot(state, &ev, limit);
             let old = &state.voices[slot];
             if old.assigned && old.note_id != ev.note_id {
                 state
@@ -2228,6 +2289,7 @@ pub struct DspState {
     arp_was_on: bool,
     arp_active_note_id: i32,
     arp_active_key: i16,
+    voice_age: u64,
     pub(crate) delay_on_cached: bool,
     pub(crate) reverb_on_cached: bool,
     sr: f32,
@@ -2286,6 +2348,7 @@ impl DspState {
             arp_was_on: false,
             arp_active_note_id: -1,
             arp_active_key: 0,
+            voice_age: 0,
             delay_on_cached: false,
             reverb_on_cached: false,
             sr,
@@ -2335,6 +2398,7 @@ impl DspState {
         self.arp_was_on = false;
         self.arp_active_note_id = -1;
         self.arp_active_key = 0;
+        self.voice_age = 0;
         for (slot, voice) in self.voices.iter_mut().enumerate() {
             voice.osc1 = make_osc(sr);
             voice.osc2 = make_osc(sr);
@@ -3321,6 +3385,39 @@ fn apply_notes(
         apply_event(state, params, ev);
     }
     t0
+}
+
+#[cfg(test)]
+mod performance_voice_tests {
+    use super::*;
+
+    fn assigned_count(state: &DspState) -> usize {
+        state.voices.iter().filter(|voice| voice.assigned).count()
+    }
+
+    #[test]
+    fn polyphony_one_allows_only_one_active_voice() {
+        let params = HelmiraParams::default();
+        params.set_plain(201, 1.0);
+        let mut state = DspState::new(48_000.0);
+        apply_event(&mut state, &params, NoteEvent::on(0, 1, 60, 1.0));
+        apply_event(&mut state, &params, NoteEvent::on(0, 2, 64, 1.0));
+        assert!(assigned_count(&state) <= 1);
+    }
+
+    #[test]
+    fn polyphony_default_four_caps_fifth_note() {
+        let params = HelmiraParams::default();
+        let mut state = DspState::new(48_000.0);
+        for note_id in 0..5 {
+            apply_event(
+                &mut state,
+                &params,
+                NoteEvent::on(0, note_id, 60 + i16::try_from(note_id).unwrap(), 1.0),
+            );
+        }
+        assert!(assigned_count(&state) <= 4);
+    }
 }
 
 #[cfg(test)]

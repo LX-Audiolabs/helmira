@@ -14,8 +14,9 @@ mod tests {
         assert_eq!(imported.name, "CM Subsine");
         assert_eq!(imported.author, "Mikolis");
         assert_eq!(imported.values.get(&9), Some(&0.0));
+        assert!(imported.values.contains_key(&203));
         assert!(imported.source_helm.is_some());
-        assert!(imported.warnings.iter().any(|w| w.contains("portamento")));
+        assert!(!imported.warnings.iter().any(|w| w.contains("portamento")));
     }
 
     #[test]

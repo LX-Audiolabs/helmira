@@ -3630,6 +3630,7 @@ mod tests {
     #[test]
     fn thirty_third_note_steals_slot_zero_and_emits_note_end() {
         let params = HelmiraParams::default();
+        params.set_plain(201, 32.0);
         instant_amp(&params);
         let mut state = Helmira::init(&params, 48_000.0);
         let mut notes = NoteBuffer::new();
@@ -3654,6 +3655,7 @@ mod tests {
     #[test]
     fn steal_prefers_ungated_over_gated() {
         let params = HelmiraParams::default();
+        params.set_plain(201, 32.0);
         params.set_plain(2, 0.0);
         params.set_plain(3, 0.0);
         params.set_plain(4, 1.0);
@@ -3679,6 +3681,7 @@ mod tests {
     #[test]
     fn idle_slot_reused_without_note_end() {
         let params = HelmiraParams::default();
+        params.set_plain(201, 32.0);
         instant_amp(&params);
         let mut state = Helmira::init(&params, 48_000.0);
         let mut notes1 = NoteBuffer::new();
