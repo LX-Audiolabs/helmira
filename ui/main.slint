@@ -1190,6 +1190,73 @@ export component AppWindow inherits Window {
                         width: 390px;
                         horizontal-stretch: 0;
 
+                        // ARP
+                        LxPanel {
+                            vertical-stretch: 0;
+                            VerticalLayout {
+                                padding: Lx.pad-sm;
+                                spacing: Lx.gap-sm;
+                                OnTitle {
+                                    title: "ARP";
+                                    subtitle: "BPM host/120";
+                                    on <=> root.ui_arp_on;
+                                    toggled(on) => {
+                                        root.ui_arp_on = on;
+                                        root.arp_on = on ? 1.0 : 0.0;
+                                        root.arp_on_changed(root.arp_on);
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    VerticalLayout {
+                                        spacing: 2px;
+                                        alignment: center;
+                                        HorizontalLayout {
+                                            spacing: 2px;
+                                            alignment: center;
+                                            if root.ui_arp_sync == 0: DragValue {
+                                                hover-label: "Arpeggiator Frequency"; field-width: 54px; field-height: 20px;
+                                                value <=> root.arp_freq; minimum: -1; maximum: 4; default-value: 2;
+                                                changed(v) => { root.arp_freq_changed(v); }
+                                            }
+                                            if root.ui_arp_sync != 0: DragValue {
+                                                hover-label: "Arpeggiator Tempo"; field-width: 54px; field-height: 20px;
+                                                choices: ["32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
+                                                value <=> root.arp_tempo; minimum: 0; maximum: 11; step: 1; default-value: 9;
+                                                changed(v) => { root.arp_tempo_changed(v); }
+                                            }
+                                            LfoModeButton {
+                                                hover-label: "Arpeggiator Sync"; mode: root.ui_arp_sync;
+                                                opened(x, y) => { root.lfo_menu = 9; root.lfo_menu_x = x; root.lfo_menu_y = y; }
+                                            }
+                                        }
+                                        Text { text: "FREQUENCY"; font-size: 9px; color: Lx.text-label; horizontal-alignment: center; }
+                                    }
+                                    LxKnob { hover-label: "Arpeggiator Gate"; display-multiply: 100; hover-unit: "%"; label: "GATE"; value <=> root.arp_gate; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.arp_gate_changed(v); } }
+                                    LxKnob { hover-label: "Arpeggiator Octaves"; label: "OCT"; value <=> root.arp_octaves; minimum: 1; maximum: 4; step: 1; default-value: 1; small: true; changed(v) => { root.arp_octaves_changed(v); } }
+                                    LxCycleBtn { hover-label: "Arpeggiator Pattern";
+                                        choices: ["UP", "DOWN", "UPDN", "ORD", "RAND"];
+                                        index <=> root.ui_arp_pattern;
+                                        btn-width: 52px;
+                                        changed(i) => {
+                                            root.ui_arp_pattern = i;
+                                            root.arp_pattern = i;
+                                            root.arp_pattern_changed(root.arp_pattern);
+                                        }
+                                    }
+                                    LxToggleBtn { hover-label: "Arp Latch";
+                                        label: "LATCH"; small: true;
+                                        active <=> root.ui_arp_latch;
+                                        toggled(on) => {
+                                            root.ui_arp_latch = on;
+                                            root.arp_latch = on ? 1.0 : 0.0;
+                                            root.arp_latch_changed(root.arp_latch);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         // FX in signal-chain order: distortion → delay → reverb.
                         VerticalLayout {
                             spacing: Lx.gap-sm;
@@ -1300,73 +1367,6 @@ export component AppWindow inherits Window {
                                         LxKnob { hover-label: "Reverb Time"; display-multiply: 100; hover-unit: "%"; label: "TIME"; value <=> root.reverb_fb; minimum: 0.8; maximum: 1; default-value: 0.9; small: true; changed(v) => { root.reverb_fb_changed(v); } }
                                         LxKnob { hover-label: "Reverb Pre-Delay"; label: "PRE"; value <=> root.reverb_pre_delay; minimum: 0; maximum: 100; default-value: 0; small: true; changed(v) => { root.reverb_pre_delay_changed(v); } }
                                         LxKnob { hover-label: "Reverb Size"; display-multiply: 100; hover-unit: "%"; label: "SIZE"; value <=> root.reverb_size; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_size_changed(v); } }
-                                    }
-                                }
-                            }
-                        }
-
-                        // ARP
-                        LxPanel {
-                            vertical-stretch: 0;
-                            VerticalLayout {
-                                padding: Lx.pad-sm;
-                                spacing: Lx.gap-sm;
-                                OnTitle {
-                                    title: "ARP";
-                                    subtitle: "BPM host/120";
-                                    on <=> root.ui_arp_on;
-                                    toggled(on) => {
-                                        root.ui_arp_on = on;
-                                        root.arp_on = on ? 1.0 : 0.0;
-                                        root.arp_on_changed(root.arp_on);
-                                    }
-                                }
-                                HorizontalLayout {
-                                    spacing: 4px;
-                                    VerticalLayout {
-                                        spacing: 2px;
-                                        alignment: center;
-                                        HorizontalLayout {
-                                            spacing: 2px;
-                                            alignment: center;
-                                            if root.ui_arp_sync == 0: DragValue {
-                                                hover-label: "Arpeggiator Frequency"; field-width: 54px; field-height: 20px;
-                                                value <=> root.arp_freq; minimum: -1; maximum: 4; default-value: 2;
-                                                changed(v) => { root.arp_freq_changed(v); }
-                                            }
-                                            if root.ui_arp_sync != 0: DragValue {
-                                                hover-label: "Arpeggiator Tempo"; field-width: 54px; field-height: 20px;
-                                                choices: ["32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
-                                                value <=> root.arp_tempo; minimum: 0; maximum: 11; step: 1; default-value: 9;
-                                                changed(v) => { root.arp_tempo_changed(v); }
-                                            }
-                                            LfoModeButton {
-                                                hover-label: "Arpeggiator Sync"; mode: root.ui_arp_sync;
-                                                opened(x, y) => { root.lfo_menu = 9; root.lfo_menu_x = x; root.lfo_menu_y = y; }
-                                            }
-                                        }
-                                        Text { text: "FREQUENCY"; font-size: 9px; color: Lx.text-label; horizontal-alignment: center; }
-                                    }
-                                    LxKnob { hover-label: "Arpeggiator Gate"; display-multiply: 100; hover-unit: "%"; label: "GATE"; value <=> root.arp_gate; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.arp_gate_changed(v); } }
-                                    LxKnob { hover-label: "Arpeggiator Octaves"; label: "OCT"; value <=> root.arp_octaves; minimum: 1; maximum: 4; step: 1; default-value: 1; small: true; changed(v) => { root.arp_octaves_changed(v); } }
-                                    LxCycleBtn { hover-label: "Arpeggiator Pattern";
-                                        choices: ["UP", "DOWN", "UPDN", "ORD", "RAND"];
-                                        index <=> root.ui_arp_pattern;
-                                        btn-width: 52px;
-                                        changed(i) => {
-                                            root.ui_arp_pattern = i;
-                                            root.arp_pattern = i;
-                                            root.arp_pattern_changed(root.arp_pattern);
-                                        }
-                                    }
-                                    LxToggleBtn { hover-label: "Arp Latch";
-                                        label: "LATCH"; small: true;
-                                        active <=> root.ui_arp_latch;
-                                        toggled(on) => {
-                                            root.ui_arp_latch = on;
-                                            root.arp_latch = on ? 1.0 : 0.0;
-                                            root.arp_latch_changed(root.arp_latch);
-                                        }
                                     }
                                 }
                             }
