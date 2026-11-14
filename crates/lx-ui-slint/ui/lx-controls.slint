@@ -25,8 +25,12 @@ export component LxKnob inherits VerticalLayout {
     in property <bool> enabled: true;
     // 0=none  1=mapped (hardware ctrl)  2=auto present  3=playing  4=recording
     in property <int> indication: 0;
+    in property <int> mod-armed-source: -1;
+    in property <int> mod-dest-id: -1;
+    in property <float> mod-current-amount: 0.0;
 
     callback changed(float);
+    callback mod-amount-changed(int, int, float);
     pure function format-display(v: float) -> string {
         if root.display-decimals <= 0 { return "\{round(v)}"; }
         if root.display-decimals == 1 { return "\{round(v * 10.0) / 10.0}"; }
@@ -233,32 +237,67 @@ export component LxKnob inherits VerticalLayout {
                 : #4090e0;                               // present = blue
         }
 
+        if root.mod-armed-source >= 0 && root.mod-dest-id >= 0: Rectangle {
+            x: 1px;
+            y: 1px;
+            width: root.diameter - 2px;
+            height: root.diameter - 2px;
+            border-radius: (root.diameter - 2px) / 2;
+            background: transparent;
+            border-width: 1.5px;
+            border-color: Lx.amber-hot;
+        }
+
         ta := TouchArea {
             enabled: root.enabled;
             changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
             property <length> drag_start_y;
             property <float> drag_start_norm;
+            property <float> mod_start_amount;
+            property <float> mod_preview_amount;
 
             pointer-event(event) => {
                 if !root.enabled { return; }
                 if event.kind == PointerEventKind.down {
                     if event.button == PointerEventButton.right {
-                        root.value = root.default-value;
-                        root.changed(root.default-value);
+                        if root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                            self.mod_preview_amount = 0;
+                            root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, 0);
+                        } else {
+                            root.value = root.default-value;
+                            root.changed(root.default-value);
+                        }
                     } else {
                         self.drag_start_y = self.mouse-y;
                         self.drag_start_norm = root.norm;
+                        self.mod_start_amount = root.mod-current-amount;
                     }
+                } else if event.kind == PointerEventKind.up
+                    && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                    root.mod-amount-changed(
+                        root.mod-armed-source,
+                        root.mod-dest-id,
+                        self.mod_preview_amount,
+                    );
                 }
             }
             moved => {
                 if root.enabled && self.pressed {
-                    root.value = root.value_from_drag(
-                        self.drag_start_norm,
-                        self.drag_start_y - self.mouse_y,
-                        root.minimum, root.maximum, root.step
-                    );
-                    root.changed(root.value);
+                    if root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                        self.mod_preview_amount = clamp(
+                            self.mod_start_amount
+                                + (self.drag_start_y - self.mouse_y) / 1px * 0.006,
+                            -1.0,
+                            1.0,
+                        );
+                    } else {
+                        root.value = root.value_from_drag(
+                            self.drag_start_norm,
+                            self.drag_start_y - self.mouse_y,
+                            root.minimum, root.maximum, root.step
+                        );
+                        root.changed(root.value);
+                    }
                 }
             }
         }

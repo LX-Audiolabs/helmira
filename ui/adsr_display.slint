@@ -9,14 +9,18 @@ export component AdsrStageBar inherits Rectangle {
     in property <float> maximum: 1.0;
     in property <float> default-value: 0.5;
     in property <string> hover-label: "Stage";
+    in property <int> mod-armed-source: -1;
+    in property <int> mod-dest-id: -1;
+    in property <float> mod-current-amount: 0.0;
     callback changed(float);
+    callback mod-amount-changed(int, int, float);
 
     height: 14px;
     vertical-stretch: 0;
     background: #242424;
     border-radius: 2px;
     border-width: 1px;
-    border-color: Lx.stage-rim;
+    border-color: root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? Lx.amber : Lx.stage-rim;
     clip: true;
 
     property <float> norm: clamp((root.value - root.minimum) / max(root.maximum - root.minimum, 0.0001), 0, 1);
@@ -33,27 +37,44 @@ export component AdsrStageBar inherits Rectangle {
     }
 
     ta := TouchArea {
+        property <float> amount-start: 0.0;
+        property <float> start-y: 0.0;
         changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
         function apply_x(mx: length) {
             let n = clamp((mx / 1px) / max(parent.width / 1px, 1.0), 0, 1);
             root.value = root.minimum + n * (root.maximum - root.minimum);
             root.changed(root.value);
         }
-        clicked => { self.apply_x(self.mouse-x); }
+        clicked => { if root.mod-armed-source < 0 || root.mod-dest-id < 0 { self.apply_x(self.mouse-x); } }
         moved => {
             if !self.pressed { return; }
+            if root.mod-armed-source >= 0 && root.mod-dest-id >= 0 { return; }
             self.apply_x(self.mouse-x);
         }
         pointer-event(e) => {
-            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, 0.0);
+            } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
                 root.value = root.default-value;
                 root.changed(root.value);
+            } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.left && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                self.amount-start = root.mod-current-amount;
+                self.start-y = self.mouse-y / 1px;
+            } else if e.kind == PointerEventKind.up && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, clamp(self.amount-start + (self.start-y - self.mouse-y / 1px) * 0.006, -1, 1));
             }
         }
     }
 }
 
 export component AdsrDisplay inherits Rectangle {
+    in property <int> source-id: -1;
+    in property <int> armed-source: -1;
+    in property <int> dest-base-id: -1;
+    in property <float> mod-amount-a: 0.0;
+    in property <float> mod-amount-d: 0.0;
+    in property <float> mod-amount-s: 0.0;
+    in property <float> mod-amount-r: 0.0;
     in property <string> title: "ENVELOPE";
     in-out property <float> a: 0.0;
     in-out property <float> d: 1.5;
@@ -71,6 +92,8 @@ export component AdsrDisplay inherits Rectangle {
     callback d_changed(float);
     callback s_changed(float);
     callback r_changed(float);
+    callback source_clicked(int);
+    callback mod_amount_changed(int, int, float);
 
     width: 100%;
     height: 120px;
@@ -105,7 +128,12 @@ export component AdsrDisplay inherits Rectangle {
             spacing: 6px;
             height: 20px;
             vertical-stretch: 0;
-            ModSourceBadge { width: 20px; height: 20px; }
+            ModSourceBadge {
+                width: 20px; height: 20px;
+                source-id: root.source-id;
+                armed-source: root.armed-source;
+                clicked(id) => { root.source_clicked(id); }
+            }
             Text {
                 text: root.title;
                 font-size: 10px;
@@ -191,6 +219,9 @@ export component AdsrDisplay inherits Rectangle {
                     Text { width: 9px; text: "A"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
                     AdsrStageBar {
                         horizontal-stretch: 1;
+                        mod-armed-source: root.armed-source; mod-dest-id: root.dest-base-id < 0 ? -1 : root.dest-base-id;
+                        mod-current-amount: root.mod-amount-a;
+                        mod-amount-changed(src, dst, amount) => { root.mod_amount_changed(src, dst, amount); }
                         value <=> root.a; minimum: 0; maximum: root.a-max; default-value: root.a-default;
                         hover-label: root.title + " Attack";
                         changed(v) => { root.a_changed(v); }
@@ -201,6 +232,9 @@ export component AdsrDisplay inherits Rectangle {
                     Text { width: 9px; text: "D"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
                     AdsrStageBar {
                         horizontal-stretch: 1;
+                        mod-armed-source: root.armed-source; mod-dest-id: root.dest-base-id < 0 ? -1 : root.dest-base-id + 1;
+                        mod-current-amount: root.mod-amount-d;
+                        mod-amount-changed(src, dst, amount) => { root.mod_amount_changed(src, dst, amount); }
                         value <=> root.d; minimum: 0; maximum: root.d-max; default-value: root.d-default;
                         hover-label: root.title + " Decay";
                         changed(v) => { root.d_changed(v); }
@@ -211,6 +245,9 @@ export component AdsrDisplay inherits Rectangle {
                     Text { width: 9px; text: "S"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
                     AdsrStageBar {
                         horizontal-stretch: 1;
+                        mod-armed-source: root.armed-source; mod-dest-id: root.dest-base-id < 0 ? -1 : root.dest-base-id + 2;
+                        mod-current-amount: root.mod-amount-s;
+                        mod-amount-changed(src, dst, amount) => { root.mod_amount_changed(src, dst, amount); }
                         value <=> root.s; minimum: 0; maximum: 1; default-value: root.s-default;
                         hover-label: root.title + " Sustain";
                         changed(v) => { root.s_changed(v); }
@@ -221,6 +258,9 @@ export component AdsrDisplay inherits Rectangle {
                     Text { width: 9px; text: "R"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
                     AdsrStageBar {
                         horizontal-stretch: 1;
+                        mod-armed-source: root.armed-source; mod-dest-id: root.dest-base-id < 0 ? -1 : root.dest-base-id + 3;
+                        mod-current-amount: root.mod-amount-r;
+                        mod-amount-changed(src, dst, amount) => { root.mod_amount_changed(src, dst, amount); }
                         value <=> root.r; minimum: 0; maximum: root.r-max; default-value: root.r-default;
                         hover-label: root.title + " Release";
                         changed(v) => { root.r_changed(v); }
