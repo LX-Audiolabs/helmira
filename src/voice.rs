@@ -1887,6 +1887,9 @@ fn retarget_legato(
     else {
         return false;
     };
+    let note_random = next_trigger_random(&mut state.random_state);
+    state.voice_age = state.voice_age.wrapping_add(1);
+    let age = state.voice_age;
     let voice = &mut state.voices[slot];
     if voice.note_id != ev.note_id {
         state
@@ -1895,13 +1898,20 @@ fn retarget_legato(
     }
     voice.note_id = ev.note_id;
     voice.key = ev.key;
-    voice.velocity = velocity;
+    voice.velocity = sanitize_velocity(velocity);
     voice.sustained = false;
+    voice.reset_expressions();
+    voice.pn_amp_mod = 0.0;
+    voice.pn_pitch_mod = 0.0;
+    voice.pn_cutoff_mod = 0.0;
+    voice.pn_res_mod = 0.0;
+    voice.pn_drive_mod = 0.0;
+    voice.note_random = note_random;
+    voice.arp_owned = false;
     if params.portamento_type.value() < 0.5 {
         voice.glide_note = f32::from(ev.key);
     }
-    state.voice_age = state.voice_age.wrapping_add(1);
-    voice.age = state.voice_age;
+    voice.age = age;
     state.last_note_for_porta = f32::from(ev.key);
     true
 }
@@ -2905,7 +2915,8 @@ impl DspState {
             mono_src[usize::from(SRC_AFTERTOUCH)] = self.aftertouch;
             mono_src[usize::from(SRC_MOD_WHEEL)] = self.mod_wheel;
             mono_src[usize::from(SRC_PITCH_WHEEL)] = self.pitch_wheel;
-            self.mono_routes = accumulate_mono_routes(routes, &mono_src);
+            let mut mono_route_sources = mono_src;
+            let mut mono_route_age = 0;
             for (voice, config) in self.voices.iter_mut().zip(voice_configs.iter().copied()) {
                 let Some(mut config) = config else {
                     continue;
@@ -2945,7 +2956,10 @@ impl DspState {
                 src[usize::from(SRC_MOD_WHEEL)] = self.mod_wheel;
                 src[usize::from(SRC_PITCH_WHEEL)] = self.pitch_wheel;
                 let dst = accumulate_poly_routes(routes, &src);
-                self.mono_routes = accumulate_mono_routes(routes, &src);
+                if voice.age > mono_route_age {
+                    mono_route_sources = src;
+                    mono_route_age = voice.age;
+                }
                 apply_routed_envelopes(params, voice, &dst);
                 voice.poly_lfo_amp_mod = dst.amount(44);
                 voice.poly_lfo_freq_mod = dst.amount(45);
@@ -3452,6 +3466,7 @@ impl DspState {
                     }
                 }
             }
+            self.mono_routes = accumulate_mono_routes(routes, &mono_route_sources);
         }
     }
 
@@ -4115,6 +4130,45 @@ mod performance_voice_tests {
                 .iter()
                 .any(|event| matches!(event.kind, NoteEventKind::End) && event.note_id == 1)
         );
+    }
+
+    #[test]
+    fn legato_retarget_resets_note_local_state_without_retriggering_envelope() {
+        let params = HelmiraParams::default();
+        params.set_plain(205, 1.0);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        let voice = &mut state.voices[0];
+        voice.volume = 0.25;
+        voice.pan = -0.75;
+        voice.tuning = 2.0;
+        voice.pressure = 0.2;
+        voice.pn_amp_mod = 0.3;
+        voice.pn_pitch_mod = 4.0;
+        voice.pn_cutoff_mod = 12.0;
+        voice.pn_res_mod = 0.4;
+        voice.pn_drive_mod = 5.0;
+        voice.note_random = 0.123;
+        let mut expected_random_state = state.random_state;
+        let expected_random = next_trigger_random(&mut expected_random_state);
+
+        let mut expected_env = state.voices[0].env.clone();
+        let expected_next = expected_env.next_value();
+        apply_event(&mut state, &params, NoteEvent::on(0, 2, 64, 0.8));
+
+        let voice = &state.voices[0];
+        let mut actual_env = voice.env.clone();
+        assert_eq!(actual_env.next_value(), expected_next);
+        assert_eq!(voice.volume, 1.0);
+        assert_eq!(voice.pan, 0.0);
+        assert_eq!(voice.tuning, 0.0);
+        assert_eq!(voice.pressure, 1.0);
+        assert_eq!(voice.pn_amp_mod, 0.0);
+        assert_eq!(voice.pn_pitch_mod, 0.0);
+        assert_eq!(voice.pn_cutoff_mod, 0.0);
+        assert_eq!(voice.pn_res_mod, 0.0);
+        assert_eq!(voice.pn_drive_mod, 0.0);
+        assert_eq!(voice.note_random, expected_random);
     }
 
     #[test]
@@ -6176,5 +6230,36 @@ mod mono_destination_tests {
         let dry = render_bus(&dry, 64);
         let wet = render_bus(&routed, 64);
         assert!(wet.iter().zip(dry).any(|(a, b)| (a - b).abs() > 1.0e-5));
+    }
+
+    #[test]
+    fn mono_routes_use_global_sources_and_newest_voice_sources_once() {
+        let params = HelmiraParams::default();
+        params.set_plain(54, f64::from(SRC_NOTE));
+        params.set_plain(55, 55.0);
+        params.set_plain(56, 0.5);
+        params.set_plain(57, f64::from(SRC_MOD_WHEEL));
+        params.set_plain(58, 55.0);
+        params.set_plain(59, 0.5);
+        let mut state = DspState::new(48_000.0);
+        state.mod_wheel = 0.5;
+        // Newest note occupies slot 0, while slot 1 is visited last by render.
+        start_note(&mut state, &params, 1, 1, 64, 1.0);
+        start_note(&mut state, &params, 0, 2, 127, 1.0);
+        let mut left = [0.0; 1];
+        let mut right = [0.0; 1];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 1);
+        state.render_range(
+            &params,
+            &mut buffer,
+            0,
+            1,
+            TempoContext {
+                bpm: FALLBACK_BPM,
+                position_beats: None,
+            },
+        );
+        assert_eq!(state.mono_routes.amount(55), 0.75);
     }
 }

@@ -256,6 +256,7 @@ export component LxKnob inherits VerticalLayout {
             property <float> mod_start_amount;
             property <float> mod_preview_amount;
             property <bool> mod_drag_active: false;
+            property <bool> mod_drag_moved: false;
 
             pointer-event(event) => {
                 if !root.enabled { return; }
@@ -263,6 +264,7 @@ export component LxKnob inherits VerticalLayout {
                     if event.button == PointerEventButton.right {
                         if root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
                             self.mod_drag_active = false;
+                            self.mod_drag_moved = false;
                             self.mod_preview_amount = 0;
                             root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, 0);
                         } else {
@@ -271,13 +273,17 @@ export component LxKnob inherits VerticalLayout {
                         }
                     } else {
                         self.mod_drag_active = root.mod-armed-source >= 0 && root.mod-dest-id >= 0;
+                        self.mod_drag_moved = false;
                         self.drag_start_y = self.mouse-y;
                         self.drag_start_norm = root.norm;
                         self.mod_start_amount = root.mod-current-amount;
+                        self.mod_preview_amount = root.mod-current-amount;
                     }
                 } else if event.kind == PointerEventKind.up
-                    && self.mod_drag_active && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                    && self.mod_drag_active && self.mod_drag_moved
+                    && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
                     self.mod_drag_active = false;
+                    self.mod_drag_moved = false;
                     root.mod-amount-changed(
                         root.mod-armed-source,
                         root.mod-dest-id,
@@ -288,6 +294,7 @@ export component LxKnob inherits VerticalLayout {
             moved => {
                 if root.enabled && self.pressed {
                     if root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                        if self.mouse-y != self.drag_start_y { self.mod_drag_moved = true; }
                         self.mod_preview_amount = clamp(
                             self.mod_start_amount
                                 + (self.drag_start_y - self.mouse_y) / 1px * 0.006,
