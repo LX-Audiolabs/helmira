@@ -777,6 +777,7 @@ struct Voice {
     assigned: bool,
     gated: bool,
     age: u64,
+    sustained: bool,
     volume: f32,
     pan: f32,
     tuning: f32,
@@ -827,6 +828,7 @@ impl Voice {
             assigned: false,
             gated: false,
             age: 0,
+            sustained: false,
             volume: 1.0,
             pan: 0.0,
             tuning: 0.0,
@@ -1708,21 +1710,7 @@ fn alloc_slot(state: &mut DspState, ev: &NoteEvent, limit: usize) -> usize {
         }
     }
     if state.voices.iter().filter(|voice| voice.assigned).count() >= limit {
-        return state
-            .voices
-            .iter()
-            .enumerate()
-            .filter(|(_, voice)| voice.assigned && !voice.gated)
-            .min_by_key(|(_, voice)| voice.age)
-            .or_else(|| {
-                state
-                    .voices
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, voice)| voice.assigned)
-                    .min_by_key(|(_, voice)| voice.age)
-            })
-            .map_or(0, |(idx, _)| idx);
+        return oldest_voice_to_steal(&state.voices).unwrap_or(0);
     }
     for (idx, voice) in state.voices.iter().enumerate() {
         if !voice.assigned {
@@ -1739,29 +1727,38 @@ fn alloc_slot(state: &mut DspState, ev: &NoteEvent, limit: usize) -> usize {
 
 fn trim_polyphony(state: &mut DspState, limit: usize, sample_offset: u32) {
     while state.voices.iter().filter(|voice| voice.assigned).count() > limit {
-        let victim = state
-            .voices
-            .iter()
-            .enumerate()
-            .filter(|(_, voice)| voice.assigned && !voice.gated)
-            .min_by_key(|(_, voice)| voice.age)
-            .or_else(|| {
-                state
-                    .voices
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, voice)| voice.assigned)
-                    .min_by_key(|(_, voice)| voice.age)
-            })
-            .map(|(idx, _)| idx);
-        let Some(victim) = victim else { break };
+        let Some(victim) = oldest_voice_to_steal(&state.voices) else { break };
         let voice = &mut state.voices[victim];
         state
             .pending_ends
             .push(NoteEvent::end(sample_offset, voice.note_id, voice.key));
         voice.assigned = false;
         voice.gated = false;
+        voice.sustained = false;
     }
+}
+
+fn oldest_voice_to_steal(voices: &[Voice; MAX_VOICES]) -> Option<usize> {
+    voices
+        .iter()
+        .enumerate()
+        .filter(|(_, voice)| voice.assigned && !voice.gated && !voice.sustained)
+        .min_by_key(|(_, voice)| voice.age)
+        .or_else(|| {
+            voices
+                .iter()
+                .enumerate()
+                .filter(|(_, voice)| voice.assigned && voice.sustained)
+                .min_by_key(|(_, voice)| voice.age)
+        })
+        .or_else(|| {
+            voices
+                .iter()
+                .enumerate()
+                .filter(|(_, voice)| voice.assigned)
+                .min_by_key(|(_, voice)| voice.age)
+        })
+        .map(|(idx, _)| idx)
 }
 
 fn retarget_legato(state: &mut DspState, ev: &NoteEvent, velocity: f32, params: &HelmiraParams) -> bool {
@@ -1783,6 +1780,7 @@ fn retarget_legato(state: &mut DspState, ev: &NoteEvent, velocity: f32, params: 
     voice.note_id = ev.note_id;
     voice.key = ev.key;
     voice.velocity = velocity;
+    voice.sustained = false;
     if params.portamento_type.value() < 0.5 {
         voice.glide_note = f32::from(ev.key);
     }
@@ -2094,6 +2092,7 @@ fn start_note(
     voice.assigned = true;
     voice.gated = true;
     voice.age = age;
+    voice.sustained = false;
     apply_voice_wave(voice, params, state.sr);
     apply_voice_hz(voice, params);
     voice.osc1.reset_phase();
@@ -2142,6 +2141,26 @@ fn start_note(
     voice.poly_lfo.reset_phase();
 }
 
+fn release_voice(params: &HelmiraParams, voice: &mut Voice) {
+    apply_amp(params, &mut voice.env);
+    voice.env.gate_off();
+    apply_mod_env(params, &mut voice.mod_env);
+    voice.mod_env.gate_off();
+    apply_fil_env(params, &mut voice.fil_env);
+    voice.fil_env.gate_off();
+    voice.gated = false;
+    voice.sustained = false;
+}
+
+fn clear_sustain(state: &mut DspState, params: &HelmiraParams) {
+    state.sustain_pedal = false;
+    for voice in &mut state.voices {
+        if voice.sustained {
+            release_voice(params, voice);
+        }
+    }
+}
+
 fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
     match ev.kind {
         NoteEventKind::On { velocity } => {
@@ -2167,17 +2186,17 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
         NoteEventKind::Off { .. } => {
             for voice in &mut state.voices {
                 if voice.assigned && ev.matches_voice(voice.note_id, voice.key) {
-                    apply_amp(params, &mut voice.env);
-                    voice.env.gate_off();
-                    apply_mod_env(params, &mut voice.mod_env);
-                    voice.mod_env.gate_off();
-                    apply_fil_env(params, &mut voice.fil_env);
-                    voice.fil_env.gate_off();
-                    voice.gated = false;
+                    if state.sustain_pedal {
+                        voice.gated = false;
+                        voice.sustained = true;
+                    } else {
+                        release_voice(params, voice);
+                    }
                 }
             }
         }
         NoteEventKind::Choke => {
+            clear_sustain(state, params);
             for voice in &mut state.voices {
                 if voice.assigned && ev.matches_voice(voice.note_id, voice.key) {
                     voice.env = make_env(state.sr);
@@ -2198,6 +2217,7 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                     voice.note_random = 0.0;
                     voice.assigned = false;
                     voice.gated = false;
+                    voice.sustained = false;
                     voice.arp_owned = false;
                     state.pending_ends.push(NoteEvent::end(
                         ev.sample_offset,
@@ -2366,6 +2386,7 @@ pub struct DspState {
     pub(crate) pitch_wheel: f32,
     pub(crate) mod_wheel: f32,
     pub(crate) aftertouch: f32,
+    sustain_pedal: bool,
     pub(crate) delay_on_cached: bool,
     pub(crate) reverb_on_cached: bool,
     sr: f32,
@@ -2429,6 +2450,7 @@ impl DspState {
             pitch_wheel: 0.0,
             mod_wheel: 0.0,
             aftertouch: 0.0,
+            sustain_pedal: false,
             delay_on_cached: false,
             reverb_on_cached: false,
             sr,
@@ -2483,6 +2505,7 @@ impl DspState {
         self.pitch_wheel = 0.0;
         self.mod_wheel = 0.0;
         self.aftertouch = 0.0;
+        self.sustain_pedal = false;
         for (slot, voice) in self.voices.iter_mut().enumerate() {
             voice.osc1 = make_osc(sr);
             voice.osc2 = make_osc(sr);
@@ -2515,6 +2538,7 @@ impl DspState {
             voice.glide_note = 0.0;
             voice.assigned = false;
             voice.gated = false;
+            voice.sustained = false;
             voice.velocity = 0.0;
             voice.arp_owned = false;
             voice.reset_expressions();
@@ -3356,10 +3380,10 @@ fn is_midi_control(event: &aura::MidiEvent) -> bool {
         event.message.status,
         MidiStatus::PitchBend | MidiStatus::ChannelPressure
     ) || (matches!(event.message.status, MidiStatus::ControlChange)
-        && event.message.data1 == 1)
+        && matches!(event.message.data1, 1 | 64))
 }
 
-fn apply_midi_control(state: &mut DspState, message: MidiMessage) {
+fn apply_midi_control(state: &mut DspState, params: &HelmiraParams, message: MidiMessage) {
     match message.status {
         MidiStatus::PitchBend => {
             if let Some(value) = message.pitch_bend_value() {
@@ -3368,6 +3392,13 @@ fn apply_midi_control(state: &mut DspState, message: MidiMessage) {
         }
         MidiStatus::ControlChange if message.data1 == 1 => {
             state.mod_wheel = f32::from(message.data2) / 127.0;
+        }
+        MidiStatus::ControlChange if message.data1 == 64 => {
+            if message.data2 >= 64 {
+                state.sustain_pedal = true;
+            } else {
+                clear_sustain(state, params);
+            }
         }
         MidiStatus::ChannelPressure => {
             state.aftertouch = f32::from(message.data1) / 127.0;
@@ -3406,7 +3437,7 @@ fn process_arp_notes(
             .is_some_and(|event| (event.sample_offset as usize).min(n) == offset)
         {
             if let Some(event) = controls.next() {
-                apply_midi_control(state, event.message);
+                apply_midi_control(state, params, event.message);
             }
         }
         if !events
@@ -3544,7 +3575,7 @@ fn apply_notes(
             .is_some_and(|event| (event.sample_offset as usize).min(n) == offset)
         {
             if let Some(event) = controls.next() {
-                apply_midi_control(state, event.message);
+                apply_midi_control(state, params, event.message);
             }
         }
         if !events
@@ -3563,9 +3594,21 @@ fn apply_notes(
 #[cfg(test)]
 mod performance_voice_tests {
     use super::*;
+    use aura::dsp::envelope::EnvelopeState;
 
     fn assigned_count(state: &DspState) -> usize {
         state.voices.iter().filter(|voice| voice.assigned).count()
+    }
+
+    fn process_test_events(state: &mut DspState, params: &HelmiraParams, notes: NoteBuffer, midi: MidiBuffer) {
+        let mut left = [0.0; 8];
+        let mut right = [0.0; 8];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 8);
+        let mut context = ProcessContext::new(48_000.0, 8)
+            .with_notes(notes)
+            .with_midi(midi);
+        process(state, params, &mut buffer, &mut context);
     }
 
     #[test]
@@ -3694,6 +3737,70 @@ mod performance_voice_tests {
             .pending_ends
             .iter()
             .any(|event| matches!(event.kind, NoteEventKind::End) && event.note_id == 1));
+    }
+
+    #[test]
+    fn sustain_holds_through_note_off() {
+        let params = HelmiraParams::default();
+        params.set_plain(2, 0.0);
+        let mut state = DspState::new(48_000.0);
+        let mut pedal_and_on = NoteBuffer::new();
+        pedal_and_on.push(NoteEvent::on(0, 1, 60, 1.0));
+        let mut pedal_on = MidiBuffer::new();
+        pedal_on.push(0, MidiMessage::control_change(0, 64, 127));
+        process_test_events(&mut state, &params, pedal_and_on, pedal_on);
+        let mut off = NoteBuffer::new();
+        off.push(NoteEvent::off(1, 1, 60, 0.0));
+        process_test_events(&mut state, &params, off, MidiBuffer::new());
+        assert_ne!(state.voices[0].env.state(), EnvelopeState::Release);
+    }
+
+    #[test]
+    fn sustain_off_releases_held_voices() {
+        let params = HelmiraParams::default();
+        params.set_plain(2, 0.0);
+        let mut state = DspState::new(48_000.0);
+        let mut on = NoteBuffer::new();
+        on.push(NoteEvent::on(0, 1, 60, 1.0));
+        let mut pedal_on = MidiBuffer::new();
+        pedal_on.push(0, MidiMessage::control_change(0, 64, 127));
+        process_test_events(&mut state, &params, on, pedal_on);
+        let mut off = NoteBuffer::new();
+        off.push(NoteEvent::off(1, 1, 60, 0.0));
+        process_test_events(&mut state, &params, off, MidiBuffer::new());
+        assert_ne!(state.voices[0].env.state(), EnvelopeState::Release);
+        let mut pedal_off = MidiBuffer::new();
+        pedal_off.push(0, MidiMessage::control_change(0, 64, 0));
+        process_test_events(&mut state, &params, NoteBuffer::new(), pedal_off);
+        assert_eq!(state.voices[0].env.state(), EnvelopeState::Release);
+    }
+
+    #[test]
+    fn choke_clears_sustain_state() {
+        let params = HelmiraParams::default();
+        params.set_plain(2, 0.0);
+        let mut state = DspState::new(48_000.0);
+        let mut on = NoteBuffer::new();
+        on.push(NoteEvent::on(0, 1, 60, 1.0));
+        on.push(NoteEvent::off(1, 1, 60, 0.0));
+        let mut pedal_on = MidiBuffer::new();
+        pedal_on.push(0, MidiMessage::control_change(0, 64, 127));
+        process_test_events(&mut state, &params, on, pedal_on);
+        let mut choke = NoteBuffer::new();
+        choke.push(NoteEvent {
+            sample_offset: 0,
+            note_id: -1,
+            port_index: -1,
+            channel: -1,
+            key: -1,
+            kind: NoteEventKind::Choke,
+        });
+        process_test_events(&mut state, &params, choke, MidiBuffer::new());
+        let mut on_off = NoteBuffer::new();
+        on_off.push(NoteEvent::on(0, 2, 64, 1.0));
+        on_off.push(NoteEvent::off(1, 2, 64, 0.0));
+        process_test_events(&mut state, &params, on_off, MidiBuffer::new());
+        assert_eq!(state.voices[0].env.state(), EnvelopeState::Release);
     }
 }
 
