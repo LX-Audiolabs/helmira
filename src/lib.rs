@@ -933,6 +933,27 @@ pub struct HelmiraParams {
     #[param(id = 200, name = "Reverb Size", range = "linear(0, 1)", default = 0.5)]
     pub reverb_size: FloatParam,
 
+    #[param(id = 201, name = "Polyphony", range = "linear(1, 32)", default = 4.0)]
+    pub polyphony: FloatParam,
+    #[param(
+        id = 202,
+        name = "Pitch Bend Range",
+        range = "linear(0, 48)",
+        default = 2.0
+    )]
+    pub pitch_bend_range: FloatParam,
+    #[param(id = 203, name = "Portamento", range = "linear(-9, -1)", default = -7.0)]
+    pub portamento: FloatParam,
+    #[param(
+        id = 204,
+        name = "Portamento Type",
+        range = "linear(0, 2)",
+        default = 0.0
+    )]
+    pub portamento_type: FloatParam,
+    #[param(id = 205, name = "Legato", range = "linear(0, 1)", default = 0.0)]
+    pub legato: FloatParam,
+
     #[param(
         id = 175,
         name = "Osc 1 Uni Spread",
@@ -1114,6 +1135,30 @@ impl PluginLogic for Helmira {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn performance_params_match_helm_ranges() {
+        let params = HelmiraParams::default();
+        let infos = params.param_infos();
+        let info = |id: u32| {
+            *infos
+                .iter()
+                .find(|info| info.id == id)
+                .unwrap_or_else(|| panic!("missing param id {id}"))
+        };
+        for (id, name, min, max, default) in [
+            (201, "Polyphony", 1.0, 32.0, 4.0),
+            (202, "Pitch Bend Range", 0.0, 48.0, 2.0),
+            (203, "Portamento", -9.0, -1.0, -7.0),
+            (204, "Portamento Type", 0.0, 2.0, 0.0),
+            (205, "Legato", 0.0, 1.0, 0.0),
+        ] {
+            assert_eq!(info(id).name, name);
+            assert_eq!(info(id).range.min(), min);
+            assert_eq!(info(id).range.max(), max);
+            assert_eq!(params.get_plain(id), Some(default));
+        }
+    }
 
     #[test]
     fn per_note_modulatable_flags_on_core_targets() {
