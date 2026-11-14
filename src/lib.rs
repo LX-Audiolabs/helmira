@@ -1651,9 +1651,9 @@ mod tests {
             assert_eq!(params.get_plain(dst), Some(0.0));
             assert_eq!(params.get_plain(amount), Some(0.0));
             assert_eq!(info(src).range.min(), 0.0);
-            assert_eq!(info(src).range.max(), 9.0);
+            assert_eq!(info(src).range.max(), 13.0);
             assert_eq!(info(dst).range.min(), 0.0);
-            assert_eq!(info(dst).range.max(), 12.0);
+            assert_eq!(info(dst).range.max(), 85.0);
             assert_eq!(info(amount).range.min(), -1.0);
             assert_eq!(info(amount).range.max(), 1.0);
         }
