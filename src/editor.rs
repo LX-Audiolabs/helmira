@@ -9,6 +9,85 @@ use aura_editor::ui_zoom::{UiZoom, apply_ui_zoom};
 use crate::HelmiraParams;
 use crate::{file_dialog, preset};
 
+#[cfg(test)]
+mod mod_route_editor_tests {
+    use super::*;
+
+    #[test]
+    fn route_slot_picker_prefers_matching_route_then_free_slot() {
+        let mut plains = [(0.0, 0.0, 0.0); 16];
+        plains[0] = (2.0, 7.0, 0.5);
+        plains[1] = (1.0, 3.0, 0.0);
+        let mut cursor = 0;
+        assert_eq!(pick_route_slot(&plains, 2, 7, &mut cursor), 0);
+        assert_eq!(pick_route_slot(&plains, 4, 8, &mut cursor), 1);
+    }
+
+    #[test]
+    fn full_route_table_overwrites_in_ring_order() {
+        let plains = [(0.0, 0.0, 0.5); 16];
+        let mut cursor = 0;
+        assert_eq!(pick_route_slot(&plains, 4, 8, &mut cursor), 0);
+        assert_eq!(pick_route_slot(&plains, 4, 8, &mut cursor), 1);
+    }
+
+    #[test]
+    fn zero_amount_clears_all_route_plains() {
+        assert_eq!(
+            write_route_plains(3, 4, 8, 0.0),
+            [(63, 0.0), (64, 0.0), (65, 0.0)]
+        );
+    }
+}
+
+const EDITABLE_ROUTE_COUNT: usize = 16;
+type RoutePlains = [(f64, f64, f64); EDITABLE_ROUTE_COUNT];
+
+fn pick_route_slot(
+    plains: &RoutePlains,
+    src: u16,
+    dst: u16,
+    overwrite_cursor: &mut u8,
+) -> usize {
+    if let Some((slot, _)) = plains.iter().enumerate().find(|(_, (route_src, route_dst, amount))| {
+        amount.abs() >= 1.0e-6
+            && route_src.is_finite()
+            && route_dst.is_finite()
+            && route_src.round() == f64::from(src)
+            && route_dst.round() == f64::from(dst)
+    }) {
+        return slot;
+    }
+    if let Some((slot, _)) = plains
+        .iter()
+        .enumerate()
+        .find(|(_, (_, _, amount))| !amount.is_finite() || amount.abs() < 1.0e-6)
+    {
+        return slot;
+    }
+    let slot = usize::from(*overwrite_cursor % EDITABLE_ROUTE_COUNT as u8);
+    *overwrite_cursor = (*overwrite_cursor + 1) % EDITABLE_ROUTE_COUNT as u8;
+    slot
+}
+
+fn write_route_plains(slot: usize, src: u16, dst: u16, amount: f32) -> [(u32, f64); 3] {
+    let first_id = 54 + u32::try_from(slot).unwrap_or(0) * 3;
+    let amount = if amount.is_finite() {
+        f64::from(amount.clamp(-1.0, 1.0))
+    } else {
+        0.0
+    };
+    if amount.abs() < 1.0e-6 {
+        [(first_id, 0.0), (first_id + 1, 0.0), (first_id + 2, 0.0)]
+    } else {
+        [
+            (first_id, f64::from(src)),
+            (first_id + 1, f64::from(dst)),
+            (first_id + 2, amount),
+        ]
+    }
+}
+
 slint::include_modules!();
 
 const WINDOW_W: u32 = 1104;
