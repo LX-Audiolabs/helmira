@@ -1386,7 +1386,6 @@ impl FormantCache {
 #[derive(Clone, Copy)]
 struct BlockControls {
     master: f32,
-    noise_color: i64,
     filter_on: bool,
     filter_style: f32,
     filter_shelf: f32,
@@ -1417,7 +1416,6 @@ impl BlockControls {
     fn capture(params: &HelmiraParams) -> Self {
         Self {
             master: params.master.value(),
-            noise_color: params.noise_color.value(),
             filter_on: params.filter_on.value() >= 0.5,
             filter_style: params.filter_style.value(),
             filter_shelf: params.filter_shelf.value(),
@@ -5800,7 +5798,6 @@ mod block_controls_tests {
         let controls = BlockControls::capture(&params);
 
         assert_eq!(controls.master, params.master.value());
-        assert_eq!(controls.noise_color, params.noise_color.value());
         assert_eq!(controls.cutoff, params.cutoff.value());
         assert_eq!(controls.filter_on, params.filter_on.value() >= 0.5);
         assert_eq!(controls.formant_x, params.formant_x.value());
