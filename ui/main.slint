@@ -45,7 +45,6 @@ export component AppWindow inherits Window {
     callback preset_save(string);
     callback preset_export();
 
-    property <int> fx_tab: 0;
     property <int> mod_tab: 0;
     property <int> lfo_menu: 0;
     property <length> lfo_menu_x: 0px;
@@ -1191,15 +1190,42 @@ export component AppWindow inherits Window {
                         width: 390px;
                         horizontal-stretch: 0;
 
-                        // FX tabs — DELAY | REVERB | DIST (no stutter)
+                        // FX in signal-chain order: distortion → delay → reverb.
                         VerticalLayout {
-                            spacing: 4px;
+                            spacing: Lx.gap-sm;
                             vertical-stretch: 0;
-                            LxTabs {
-                                pages: ["DELAY", "REVERB", "DIST"];
-                                index <=> root.fx_tab;
+                            Text { text: "FX"; color: Lx.text-muted; font-size: 9px; }
+                            LxPanel {
+                                VerticalLayout {
+                                    padding: Lx.pad-sm;
+                                    spacing: Lx.gap-sm;
+                                    OnTitle {
+                                        title: "DISTORTION";
+                                        on <=> root.ui_dist_on;
+                                        toggled(on) => {
+                                            root.ui_dist_on = on;
+                                            root.dist_on = on ? 1.0 : 0.0;
+                                            root.dist_on_changed(root.dist_on);
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 4px;
+                                        LxCycleBtn { hover-label: "Distortion Type";
+                                            choices: ["SOFT", "HARD", "FOLD", "SINF"];
+                                            index <=> root.ui_dist_type;
+                                            btn-width: 52px;
+                                            changed(i) => {
+                                                root.ui_dist_type = i;
+                                                root.dist_type = i;
+                                                root.dist_type_changed(root.dist_type);
+                                            }
+                                        }
+                                        LxKnob { hover-label: "Distortion Drive"; label: "DRIVE"; value <=> root.dist_drive; minimum: -30; maximum: 30; default-value: 0; small: true; changed(v) => { root.dist_drive_changed(v); } }
+                                        LxKnob { hover-label: "Distortion Mix"; label: "MIX"; value <=> root.dist_mix; minimum: 0; maximum: 1; default-value: 1; small: true; changed(v) => { root.dist_mix_changed(v); } }
+                                    }
+                                }
                             }
-                            if root.fx_tab == 0: LxPanel {
+                            LxPanel {
                                 VerticalLayout {
                                     padding: Lx.pad-sm;
                                     spacing: Lx.gap-sm;
@@ -1254,7 +1280,7 @@ export component AppWindow inherits Window {
                                     }
                                 }
                             }
-                            if root.fx_tab == 1: LxPanel {
+                            LxPanel {
                                 VerticalLayout {
                                     padding: Lx.pad-sm;
                                     spacing: Lx.gap-sm;
@@ -1274,36 +1300,6 @@ export component AppWindow inherits Window {
                                         LxKnob { hover-label: "Reverb Time"; display-multiply: 100; hover-unit: "%"; label: "TIME"; value <=> root.reverb_fb; minimum: 0.8; maximum: 1; default-value: 0.9; small: true; changed(v) => { root.reverb_fb_changed(v); } }
                                         LxKnob { hover-label: "Reverb Pre-Delay"; label: "PRE"; value <=> root.reverb_pre_delay; minimum: 0; maximum: 100; default-value: 0; small: true; changed(v) => { root.reverb_pre_delay_changed(v); } }
                                         LxKnob { hover-label: "Reverb Size"; display-multiply: 100; hover-unit: "%"; label: "SIZE"; value <=> root.reverb_size; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_size_changed(v); } }
-                                    }
-                                }
-                            }
-                            if root.fx_tab == 2: LxPanel {
-                                VerticalLayout {
-                                    padding: Lx.pad-sm;
-                                    spacing: Lx.gap-sm;
-                                    OnTitle {
-                                        title: "DIST";
-                                        on <=> root.ui_dist_on;
-                                        toggled(on) => {
-                                            root.ui_dist_on = on;
-                                            root.dist_on = on ? 1.0 : 0.0;
-                                            root.dist_on_changed(root.dist_on);
-                                        }
-                                    }
-                                    HorizontalLayout {
-                                        spacing: 4px;
-                                        LxCycleBtn { hover-label: "Distortion Type";
-                                            choices: ["SOFT", "HARD", "FOLD", "SINF"];
-                                            index <=> root.ui_dist_type;
-                                            btn-width: 52px;
-                                            changed(i) => {
-                                                root.ui_dist_type = i;
-                                                root.dist_type = i;
-                                                root.dist_type_changed(root.dist_type);
-                                            }
-                                        }
-                                        LxKnob { hover-label: "Distortion Drive"; label: "DRIVE"; value <=> root.dist_drive; minimum: -30; maximum: 30; default-value: 0; small: true; changed(v) => { root.dist_drive_changed(v); } }
-                                        LxKnob { hover-label: "Distortion Mix"; label: "MIX"; value <=> root.dist_mix; minimum: 0; maximum: 1; default-value: 1; small: true; changed(v) => { root.dist_mix_changed(v); } }
                                     }
                                 }
                             }
