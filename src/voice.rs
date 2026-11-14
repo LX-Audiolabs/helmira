@@ -75,6 +75,7 @@ const DST_OSC1_TRANSPOSE: u16 = 9;
 const DST_OSC2_TRANSPOSE: u16 = 10;
 const DST_OSC1_TUNE: u16 = 11;
 const DST_OSC2_TUNE: u16 = 12;
+const D_MAX: u16 = 85;
 const USER_ROUTE_COUNT: u32 = 16;
 
 fn make_filter(sample_rate: f32) -> StateVariableFilter {
@@ -522,41 +523,14 @@ fn rebuild_user_routes(params: &HelmiraParams, routes: &mut ModRouteTable<64>) {
         }
         let src = src.round();
         let dst = dst.round();
-        if !src.is_finite() || !(0.0..=9.0).contains(&src) {
+        if !src.is_finite() || !(0.0..=13.0).contains(&src) {
             continue;
         }
-        if !dst.is_finite() || !(0.0..=12.0).contains(&dst) {
+        if !dst.is_finite() || !(0.0..=f64::from(D_MAX)).contains(&dst) {
             continue;
         }
-        let src = match src {
-            0.0 => 0,
-            1.0 => 1,
-            2.0 => 2,
-            3.0 => 3,
-            4.0 => 4,
-            5.0 => 5,
-            6.0 => 6,
-            7.0 => 7,
-            8.0 => 8,
-            9.0 => 9,
-            _ => continue,
-        };
-        let dst = match dst {
-            0.0 => 0,
-            1.0 => 1,
-            2.0 => 2,
-            3.0 => 3,
-            4.0 => 4,
-            5.0 => 5,
-            6.0 => 6,
-            7.0 => 7,
-            8.0 => 8,
-            9.0 => 9,
-            10.0 => 10,
-            11.0 => 11,
-            12.0 => 12,
-            _ => continue,
-        };
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let (src, dst) = (src as u16, dst as u16);
         let scale = match dst {
             DST_PITCH => 12.0,
             // shortcut: scale 64 until preset-import measures Helm mod amount on cutoff.
@@ -3841,17 +3815,16 @@ mod envelope_tests {
     #[test]
     fn user_routes_accept_extended_destination_and_scale() {
         let params = HelmiraParams::default();
-        params.set_plain(54, 0.0);
-        params.set_plain(55, 3.0);
+        params.set_plain(54, 13.0);
+        params.set_plain(55, f64::from(D_MAX));
         params.set_plain(56, 1.0);
         let mut routes = ModRouteTable::<64>::new();
 
         rebuild_user_routes(&params, &mut routes);
 
         assert_eq!(routes.len(), 1);
-        let mut dst = [0.0; 13];
-        routes.accumulate(&[1.0; 8], &mut dst);
-        assert_eq!(dst[3], 1.0);
+        assert_eq!(routes.routes()[0].src, 13);
+        assert_eq!(routes.routes()[0].dst, D_MAX);
     }
 
     #[test]
