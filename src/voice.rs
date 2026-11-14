@@ -155,6 +155,7 @@ fn formant_corner_params(x: f32, y: f32) -> [(f32, f32, f32); 3] {
 
 fn apply_distortion(
     params: &HelmiraParams,
+    routes: &SparseModAccum,
     buffer: &mut AudioBuffer<'_, f32>,
     from: usize,
     to: usize,
@@ -168,12 +169,12 @@ fn apply_distortion(
         0.0
     };
     let drive_db = if params.distortion_drive.value().is_finite() {
-        params.distortion_drive.value().clamp(-30.0, 30.0)
+        (params.distortion_drive.value() + routes.amount(68)).clamp(-30.0, 30.0)
     } else {
         0.0
     };
     let mix = if params.distortion_mix.value().is_finite() {
-        params.distortion_mix.value().clamp(0.0, 1.0)
+        (params.distortion_mix.value() + routes.amount(69)).clamp(0.0, 1.0)
     } else {
         1.0
     };
@@ -210,6 +211,7 @@ fn apply_distortion(
 #[allow(clippy::too_many_arguments)]
 fn apply_delay(
     params: &HelmiraParams,
+    routes: &SparseModAccum,
     buffer: &mut AudioBuffer<'_, f32>,
     range: Range<usize>,
     sample_rate: f32,
@@ -222,29 +224,30 @@ fn apply_delay(
     if params.delay_on.value() < 0.5 {
         return;
     }
+    let delay_frequency = params.delay_frequency.value() + routes.amount(72);
     let frequency = if sync_mode(params.delay_sync.value()) == 0 {
-        helm_exp_hz(params.delay_frequency.value())
+        helm_exp_hz(delay_frequency)
     } else {
         helm_tempo_hz(bpm, params.delay_tempo.value(), params.delay_sync.value())
     };
     let base_delay = (sample_rate / frequency).clamp(1.0, MAX_DELAY_SAMPLES_F);
     let spread = if params.delay_spread.value().is_finite() {
-        params.delay_spread.value().clamp(-1.0, 1.0)
+        (params.delay_spread.value() + routes.amount(73)).clamp(-1.0, 1.0)
     } else {
         0.0
     };
     let feedback = if params.delay_feedback.value().is_finite() {
-        params.delay_feedback.value().clamp(-1.0, 1.0)
+        (params.delay_feedback.value() + routes.amount(70)).clamp(-1.0, 1.0)
     } else {
         0.0
     };
     let mix = if params.delay_dry_wet.value().is_finite() {
-        params.delay_dry_wet.value().clamp(0.0, 1.0)
+        (params.delay_dry_wet.value() + routes.amount(71)).clamp(0.0, 1.0)
     } else {
         0.5
     };
     let damp = if params.delay_damp.value().is_finite() {
-        params.delay_damp.value().clamp(0.0, 1.0)
+        (params.delay_damp.value() + routes.amount(74)).clamp(0.0, 1.0)
     } else {
         0.0
     };
@@ -391,6 +394,7 @@ fn apply_dc(
 
 fn apply_reverb(
     params: &HelmiraParams,
+    routes: &SparseModAccum,
     buffer: &mut AudioBuffer<'_, f32>,
     range: Range<usize>,
     sample_rate: f32,
@@ -400,12 +404,21 @@ fn apply_reverb(
     if params.reverb_on.value() < 0.5 {
         return;
     }
-    reverb.set_damping(map_reverb_damping(params.reverb_damping.value()));
-    reverb.set_decay(map_reverb_feedback(params.reverb_feedback.value()));
-    reverb.set_size(map_reverb_size(params.reverb_size.value()));
-    let pre_delay_samples = map_pre_delay_samples(params.reverb_pre_delay.value(), sample_rate);
+    reverb.set_damping(map_reverb_damping(
+        params.reverb_damping.value() + routes.amount(75),
+    ));
+    reverb.set_decay(map_reverb_feedback(
+        params.reverb_feedback.value() + routes.amount(77),
+    ));
+    reverb.set_size(map_reverb_size(
+        params.reverb_size.value() + routes.amount(79),
+    ));
+    let pre_delay_samples = map_pre_delay_samples(
+        params.reverb_pre_delay.value() + routes.amount(78),
+        sample_rate,
+    );
     let mix = if params.reverb_dry_wet.value().is_finite() {
-        params.reverb_dry_wet.value().clamp(0.0, 1.0)
+        (params.reverb_dry_wet.value() + routes.amount(76)).clamp(0.0, 1.0)
     } else {
         0.5
     };
@@ -606,6 +619,7 @@ struct RouteDelta {
     amount: f32,
 }
 
+#[derive(Default)]
 struct SparseModAccum {
     routes: [RouteDelta; MAX_POLY_ROUTE_DELTAS],
     len: usize,
@@ -622,6 +636,19 @@ impl SparseModAccum {
 }
 
 fn accumulate_poly_routes(routes: &ModRouteTable<64>, src_values: &[f32; 14]) -> SparseModAccum {
+    accumulate_routes_in_range(routes, src_values, 0, 54)
+}
+
+fn accumulate_mono_routes(routes: &ModRouteTable<64>, src_values: &[f32; 14]) -> SparseModAccum {
+    accumulate_routes_in_range(routes, src_values, 55, D_MAX)
+}
+
+fn accumulate_routes_in_range(
+    routes: &ModRouteTable<64>,
+    src_values: &[f32; 14],
+    first_dst: u16,
+    last_dst: u16,
+) -> SparseModAccum {
     let mut out = SparseModAccum {
         routes: [RouteDelta::default(); MAX_POLY_ROUTE_DELTAS],
         len: 0,
@@ -631,7 +658,7 @@ fn accumulate_poly_routes(routes: &ModRouteTable<64>, src_values: &[f32; 14]) ->
             continue;
         }
         let src = usize::from(route.src);
-        if src >= src_values.len() || route.dst > 54 {
+        if src >= src_values.len() || !(first_dst..=last_dst).contains(&route.dst) {
             continue;
         }
         let source = src_values[src];
@@ -1382,13 +1409,12 @@ struct BlockControls {
     poly_lfo_amplitude: f32,
     mono_lfo_1: MonoLfoControls,
     mono_lfo_2: MonoLfoControls,
-    smooth_random_hz: f32,
     smooth_random_smoothing: f32,
     smooth_random_amplitude: f32,
 }
 
 impl BlockControls {
-    fn capture(params: &HelmiraParams, bpm: f32) -> Self {
+    fn capture(params: &HelmiraParams) -> Self {
         Self {
             master: params.master.value(),
             noise_color: params.noise_color.value(),
@@ -1422,12 +1448,6 @@ impl BlockControls {
                 retrigger: params.mono_lfo_2_retrigger.value(),
                 amplitude: params.mono_lfo_2_amplitude.value(),
             },
-            smooth_random_hz: smooth_random_hz(
-                params.smooth_random_rate.value(),
-                params.smooth_random_sync.value(),
-                params.smooth_random_tempo.value(),
-                bpm,
-            ),
             smooth_random_smoothing: params.smooth_random_smoothing.value(),
             smooth_random_amplitude: params.smooth_random_amplitude.value(),
         }
@@ -1656,8 +1676,11 @@ fn tick_step_seq(
     clock: TempoContext,
     sr: f32,
     sample_index: usize,
+    frequency_mod: f32,
+    smoothing_mod: f32,
+    num_steps_mod: f32,
 ) -> f32 {
-    let steps = params.step_seq_num_steps.value();
+    let steps = params.step_seq_num_steps.value() + num_steps_mod;
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let num_steps = if steps.is_finite() {
         steps.round().clamp(1.0, 32.0) as u32
@@ -1670,7 +1693,7 @@ fn tick_step_seq(
     let rate = bounded_lfo_hz(
         LfoSettings {
             waveform: 0.0,
-            free_hz: params.step_seq_rate.value(),
+            free_hz: params.step_seq_rate.value() + frequency_mod,
             sync,
             tempo,
         },
@@ -1704,7 +1727,7 @@ fn tick_step_seq(
 
     *step_index = index_from_step_count(*step_count, mode, num_steps);
     let target = step_value(params, *step_index as usize);
-    let smooth = params.step_seq_smooth.value();
+    let smooth = params.step_seq_smooth.value() + smoothing_mod;
     if !smooth.is_finite() || smooth <= 0.0 {
         *step_smooth_y = target;
     } else {
@@ -2470,6 +2493,7 @@ pub struct DspState {
     step_smooth_y: f32,
     // Rebuilt from automated CLAP route parameters once per render range.
     mod_routes: ModRouteTable<64>,
+    mono_routes: SparseModAccum,
     last_routes_fp: u64,
     #[cfg(test)]
     rebuild_count: u32,
@@ -2534,6 +2558,7 @@ impl DspState {
             step_index: 0,
             step_smooth_y: 0.0,
             mod_routes: ModRouteTable::new(),
+            mono_routes: SparseModAccum::default(),
             last_routes_fp: u64::MAX,
             #[cfg(test)]
             rebuild_count: 0,
@@ -2657,6 +2682,7 @@ impl DspState {
         self.pending_ends.clear();
         self.inbound.clear();
         self.mod_routes.clear();
+        self.mono_routes = SparseModAccum::default();
         self.last_routes_fp = u64::MAX;
         #[cfg(test)]
         {
@@ -2697,7 +2723,7 @@ impl DspState {
         to: usize,
         clock: TempoContext,
     ) {
-        let controls = BlockControls::capture(params, clock.bpm);
+        let controls = BlockControls::capture(params);
         let master = controls.master;
         let outs = buffer.num_outputs();
         let routes_fp = routes_fingerprint(params);
@@ -2812,10 +2838,30 @@ impl DspState {
         }
 
         for sample_index in from..to {
+            let mono_lfo_1_amp = self.mono_routes.amount(56);
+            let mono_lfo_1_freq = self.mono_routes.amount(57);
+            let mono_lfo_1_wave = self.mono_routes.amount(58);
+            let mono_lfo_2_amp = self.mono_routes.amount(59);
+            let mono_lfo_2_freq = self.mono_routes.amount(60);
+            let mono_lfo_2_wave = self.mono_routes.amount(61);
+            let mut mono_lfo_1_controls = controls.mono_lfo_1;
+            mono_lfo_1_controls.amplitude =
+                (mono_lfo_1_controls.amplitude + mono_lfo_1_amp).clamp(-1.0, 1.0);
+            mono_lfo_1_controls.settings.free_hz =
+                (mono_lfo_1_controls.settings.free_hz + mono_lfo_1_freq).clamp(0.0, 20.0);
+            mono_lfo_1_controls.settings.waveform =
+                (mono_lfo_1_controls.settings.waveform + mono_lfo_1_wave).clamp(0.0, 12.0);
+            let mut mono_lfo_2_controls = controls.mono_lfo_2;
+            mono_lfo_2_controls.amplitude =
+                (mono_lfo_2_controls.amplitude + mono_lfo_2_amp).clamp(-1.0, 1.0);
+            mono_lfo_2_controls.settings.free_hz =
+                (mono_lfo_2_controls.settings.free_hz + mono_lfo_2_freq).clamp(0.0, 20.0);
+            mono_lfo_2_controls.settings.waveform =
+                (mono_lfo_2_controls.settings.waveform + mono_lfo_2_wave).clamp(0.0, 12.0);
             let mono_lfo_1 = tick_mono_lfo(
                 &mut self.mono_lfo_1,
                 &mut self.mono_lfo_1_cache,
-                controls.mono_lfo_1,
+                mono_lfo_1_controls,
                 clock,
                 sr,
                 sample_index,
@@ -2823,16 +2869,23 @@ impl DspState {
             let mono_lfo_2 = tick_mono_lfo(
                 &mut self.mono_lfo_2,
                 &mut self.mono_lfo_2_cache,
-                controls.mono_lfo_2,
+                mono_lfo_2_controls,
                 clock,
                 sr,
                 sample_index,
             );
             let smooth_random = self.smooth_random.tick(
-                controls.smooth_random_hz,
+                smooth_random_hz(
+                    params.smooth_random_rate.value() + self.mono_routes.amount(64),
+                    params.smooth_random_sync.value(),
+                    params.smooth_random_tempo.value(),
+                    clock.bpm,
+                ),
                 sr,
-                controls.smooth_random_smoothing,
-            ) * finite_lfo_amp(controls.smooth_random_amplitude);
+                (controls.smooth_random_smoothing + self.mono_routes.amount(63)).clamp(0.0, 1.0),
+            ) * finite_lfo_amp(
+                (controls.smooth_random_amplitude + self.mono_routes.amount(62)).clamp(-1.0, 1.0),
+            );
             let step_seq = tick_step_seq(
                 &mut self.step_count,
                 &mut self.step_index,
@@ -2842,7 +2895,19 @@ impl DspState {
                 clock,
                 sr,
                 sample_index,
+                self.mono_routes.amount(65),
+                self.mono_routes.amount(66),
+                self.mono_routes.amount(67),
             );
+            let mut mono_src = [0.0_f32; 14];
+            mono_src[usize::from(SRC_MONO_LFO_1)] = mono_lfo_1;
+            mono_src[usize::from(SRC_MONO_LFO_2)] = mono_lfo_2;
+            mono_src[usize::from(SRC_SMOOTH_RANDOM)] = smooth_random;
+            mono_src[usize::from(SRC_STEP_SEQ)] = step_seq;
+            mono_src[usize::from(SRC_AFTERTOUCH)] = self.aftertouch;
+            mono_src[usize::from(SRC_MOD_WHEEL)] = self.mod_wheel;
+            mono_src[usize::from(SRC_PITCH_WHEEL)] = self.pitch_wheel;
+            self.mono_routes = accumulate_mono_routes(routes, &mono_src);
             for (voice, config) in self.voices.iter_mut().zip(voice_configs.iter().copied()) {
                 let Some(mut config) = config else {
                     continue;
@@ -2882,6 +2947,7 @@ impl DspState {
                 src[usize::from(SRC_MOD_WHEEL)] = self.mod_wheel;
                 src[usize::from(SRC_PITCH_WHEEL)] = self.pitch_wheel;
                 let dst = accumulate_poly_routes(routes, &src);
+                self.mono_routes = accumulate_mono_routes(routes, &src);
                 apply_routed_envelopes(params, voice, &dst);
                 voice.poly_lfo_amp_mod = dst.amount(44);
                 voice.poly_lfo_freq_mod = dst.amount(45);
@@ -3182,9 +3248,15 @@ impl DspState {
                 } else {
                     0.0
                 };
-                let noise =
-                    next_noise_sample(&mut voice.noise, noise_color_index(controls.noise_color))
-                        * gain_noise;
+                #[allow(clippy::cast_precision_loss)]
+                let noise_color_base = params.noise_color.value() as f32;
+                let noise_color_raw = (noise_color_base + self.mono_routes.amount(84))
+                    .round()
+                    .clamp(0.0, 2.0);
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let noise_color = noise_color_raw as i64;
+                let noise = next_noise_sample(&mut voice.noise, noise_color_index(noise_color))
+                    * gain_noise;
                 let mix = s1 * gain1 + s2 * gain2 + sub + noise;
                 let mut left = l1 * gain1 + l2 * gain2 + sub + noise;
                 let mut right = r1 * gain1 + r2 * gain2 + sub + noise;
@@ -3393,9 +3465,11 @@ impl DspState {
         to: usize,
         bpm: f32,
     ) {
-        apply_distortion(params, buffer, from, to);
+        let routes = &self.mono_routes;
+        apply_distortion(params, routes, buffer, from, to);
         apply_delay(
             params,
+            routes,
             buffer,
             from..to,
             self.sr,
@@ -3408,15 +3482,22 @@ impl DspState {
         apply_dc(buffer, from..to, &mut self.dc_l, &mut self.dc_r);
         apply_reverb(
             params,
+            routes,
             buffer,
             from..to,
             self.sr,
             &mut self.reverb,
             &mut self.reverb_pre_delay,
         );
+        let master_gain = (1.0 + routes.amount(55)).max(0.0);
+        for channel in 0..buffer.num_outputs() {
+            for sample in &mut buffer.output(channel)[from..to] {
+                *sample *= master_gain;
+            }
+        }
         // Mono floor needs stereo sides. Bus is always stereo; guard anyway.
         if buffer.num_outputs() >= 2 {
-            let frequency = params.mono_floor.value();
+            let frequency = (params.mono_floor.value() + routes.amount(85)).clamp(0.0, 300.0);
             let mut peak_l = 0.0f32;
             let mut peak_r = 0.0f32;
             for i in from..to {
@@ -3483,9 +3564,9 @@ fn publish_output_peaks(params: &HelmiraParams, peak_l: f32, peak_r: f32) {
         .fetch_max(peak_r.to_bits(), Ordering::Relaxed);
 }
 
-fn arp_hz(params: &HelmiraParams, bpm: f32) -> f32 {
+fn arp_hz(params: &HelmiraParams, bpm: f32, frequency_mod: f32) -> f32 {
     if sync_mode(params.arp_sync.value()) == 0 {
-        helm_exp_hz(params.arp_frequency.value())
+        helm_exp_hz((params.arp_frequency.value() + frequency_mod).clamp(-1.0, 4.0))
     } else {
         helm_tempo_hz(bpm, params.arp_tempo.value(), params.arp_sync.value())
     }
@@ -3608,10 +3689,10 @@ fn render_arp_range(
     state.arp.process_block(
         to - from,
         state.sr,
-        arp_hz(params, clock.bpm),
-        params.arp_gate.value(),
-        arp_octaves(params.arp_octaves.value()),
-        arp_pattern(params.arp_pattern.value()),
+        arp_hz(params, clock.bpm, state.mono_routes.amount(80)),
+        (params.arp_gate.value() + state.mono_routes.amount(81)).clamp(0.0, 1.0),
+        arp_octaves(params.arp_octaves.value() + state.mono_routes.amount(82)),
+        arp_pattern(params.arp_pattern.value() + state.mono_routes.amount(83)),
         &mut state.arp_rng,
         &mut out,
     );
@@ -4503,6 +4584,7 @@ mod fx_pimp_delay_tests {
         let mut damp_r = 0.0f32;
         apply_delay(
             &params,
+            &SparseModAccum::default(),
             &mut buffer,
             0..frames,
             48_000.0,
@@ -4567,6 +4649,7 @@ mod fx_pimp_delay_tests {
 
         apply_delay(
             &params,
+            &SparseModAccum::default(),
             &mut buffer,
             0..frames,
             48_000.0,
@@ -4635,6 +4718,7 @@ mod fx_pimp_reverb_tests {
         let mut pre = DelayLine::new(MAX_PRE_DELAY_SAMPLES);
         apply_reverb(
             &params,
+            &SparseModAccum::default(),
             &mut buffer,
             0..frames,
             48_000.0,
@@ -5713,7 +5797,7 @@ mod block_controls_tests {
     #[test]
     fn captures_values_used_across_render_samples() {
         let params = HelmiraParams::default();
-        let controls = BlockControls::capture(&params, FALLBACK_BPM);
+        let controls = BlockControls::capture(&params);
 
         assert_eq!(controls.master, params.master.value());
         assert_eq!(controls.noise_color, params.noise_color.value());
@@ -6028,5 +6112,72 @@ mod keyboard_route_tests {
         for (dst, expected) in [(13, 1.0), (14, 2.0), (15, 32.0), (17, 128.0), (48, 1.0)] {
             assert_eq!(route_scale(dst), expected, "destination {dst}");
         }
+    }
+}
+
+#[cfg(test)]
+mod mono_destination_tests {
+    use super::*;
+
+    fn render_bus(params: &HelmiraParams, samples: usize) -> Vec<f32> {
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, params, 0, 1, 69, 1.0);
+        let mut left = vec![0.0; samples];
+        let mut right = vec![0.0; samples];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, samples);
+        let clock = TempoContext {
+            bpm: FALLBACK_BPM,
+            position_beats: None,
+        };
+        state.render_range(params, &mut buffer, 0, samples, clock);
+        state.apply_bus_fx(params, &mut buffer, 0, samples, clock.bpm);
+        left
+    }
+
+    fn route_params(dst: u16) -> HelmiraParams {
+        let params = HelmiraParams::default();
+        params.set_plain(54, f64::from(SRC_AMP_ENV));
+        params.set_plain(55, f64::from(dst));
+        params.set_plain(56, 1.0);
+        params
+    }
+
+    #[test]
+    fn distortion_drive_route_changes_bus() {
+        let dry = route_params(68);
+        dry.set_plain(161, 1.0);
+        dry.set_plain(164, 1.0);
+        dry.set_plain(56, 0.0);
+        let routed = route_params(68);
+        routed.set_plain(161, 1.0);
+        routed.set_plain(164, 1.0);
+        let dry = render_bus(&dry, 128);
+        let wet = render_bus(&routed, 128);
+        assert!(wet.iter().zip(dry).any(|(a, b)| (a - b).abs() > 1.0e-5));
+    }
+
+    #[test]
+    fn delay_mix_route_changes_bus() {
+        let dry = route_params(71);
+        dry.set_plain(165, 1.0);
+        dry.set_plain(167, 0.0);
+        dry.set_plain(56, 0.0);
+        let routed = route_params(71);
+        routed.set_plain(165, 1.0);
+        routed.set_plain(167, 0.0);
+        let dry = render_bus(&dry, 128);
+        let wet = render_bus(&routed, 128);
+        assert!(wet.iter().zip(dry).any(|(a, b)| (a - b).abs() > 1.0e-5));
+    }
+
+    #[test]
+    fn master_route_changes_output_level() {
+        let dry = route_params(55);
+        dry.set_plain(56, 0.0);
+        let routed = route_params(55);
+        let dry = render_bus(&dry, 64);
+        let wet = render_bus(&routed, 64);
+        assert!(wet.iter().zip(dry).any(|(a, b)| (a - b).abs() > 1.0e-5));
     }
 }
