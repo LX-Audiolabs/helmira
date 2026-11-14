@@ -1764,6 +1764,34 @@ fn trim_polyphony(state: &mut DspState, limit: usize, sample_offset: u32) {
     }
 }
 
+fn retarget_legato(state: &mut DspState, ev: &NoteEvent, velocity: f32, params: &HelmiraParams) -> bool {
+    let Some((slot, _)) = state
+        .voices
+        .iter()
+        .enumerate()
+        .filter(|(_, voice)| voice.assigned && voice.gated)
+        .max_by_key(|(_, voice)| voice.age)
+    else {
+        return false;
+    };
+    let voice = &mut state.voices[slot];
+    if voice.note_id != ev.note_id {
+        state
+            .pending_ends
+            .push(NoteEvent::end(ev.sample_offset, voice.note_id, voice.key));
+    }
+    voice.note_id = ev.note_id;
+    voice.key = ev.key;
+    voice.velocity = velocity;
+    if params.portamento_type.value() < 0.5 {
+        voice.glide_note = f32::from(ev.key);
+    }
+    state.voice_age = state.voice_age.wrapping_add(1);
+    voice.age = state.voice_age;
+    state.last_note_for_porta = f32::from(ev.key);
+    true
+}
+
 fn helm_waveform(raw: f32) -> Waveform {
     if !raw.is_finite() {
         return Waveform::Saw;
@@ -2119,6 +2147,14 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
         NoteEventKind::On { velocity } => {
             let limit = polyphony_limit(params);
             trim_polyphony(state, limit, ev.sample_offset);
+            #[allow(clippy::cast_possible_truncation)]
+            let velocity = velocity as f32;
+            if params.legato.value() >= 0.5
+                && state.voices.iter().any(|voice| voice.assigned && voice.gated)
+                && retarget_legato(state, &ev, velocity, params)
+            {
+                return;
+            }
             let slot = alloc_slot(state, &ev, limit);
             let old = &state.voices[slot];
             if old.assigned && old.note_id != ev.note_id {
@@ -2126,8 +2162,6 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                     .pending_ends
                     .push(NoteEvent::end(ev.sample_offset, old.note_id, old.key));
             }
-            #[allow(clippy::cast_possible_truncation)]
-            let velocity = velocity as f32;
             start_note(state, params, slot, ev.note_id, ev.key, velocity);
         }
         NoteEventKind::Off { .. } => {
@@ -3637,6 +3671,29 @@ mod performance_voice_tests {
         start_note(&mut state, &params, 0, 1, 60, 1.0);
         start_note(&mut state, &params, 1, 2, 72, 1.0);
         assert_eq!(state.voices[1].glide_note, 60.0);
+    }
+
+    #[test]
+    fn legato_second_note_keeps_amp_env_phase() {
+        let params = HelmiraParams::default();
+        params.set_plain(2, 1.0);
+        params.set_plain(205, 1.0);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        for _ in 0..128 {
+            let _ = state.voices[0].env.next_value();
+        }
+        let mut expected_env = state.voices[0].env.clone();
+        let expected_next = expected_env.next_value();
+
+        apply_event(&mut state, &params, NoteEvent::on(0, 2, 64, 0.8));
+
+        assert_eq!(state.voices[0].note_id, 2);
+        assert_eq!(state.voices[0].env.next_value(), expected_next);
+        assert!(state
+            .pending_ends
+            .iter()
+            .any(|event| matches!(event.kind, NoteEventKind::End) && event.note_id == 1));
     }
 }
 
