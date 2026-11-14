@@ -773,6 +773,7 @@ struct Voice {
     note_random: f32,
     note_id: i32,
     key: i16,
+    glide_note: f32,
     assigned: bool,
     gated: bool,
     age: u64,
@@ -822,6 +823,7 @@ impl Voice {
             note_random: 0.0,
             note_id: -1,
             key: 0,
+            glide_note: 0.0,
             assigned: false,
             gated: false,
             age: 0,
@@ -1802,6 +1804,28 @@ fn apply_osc_hz(osc: &mut Oscillator, key: i16, expr_tuning: f32, transpose: f32
     let _ = osc.set_frequency(hz);
 }
 
+fn portamento_run_seconds(raw: f32) -> f32 {
+    // Helm stores an exponential portamento control; display scale is 12 s/octave.
+    let raw = if raw.is_finite() { raw.clamp(-9.0, -1.0) } else { -7.0 };
+    12.0 * 2.0_f32.powf(raw)
+}
+
+fn portamento_tick(current: f32, target: f32, sample_rate: f32, run_seconds: f32) -> f32 {
+    if current == target || !current.is_finite() || !target.is_finite() {
+        return target;
+    }
+    // Helm mopo PortamentoSlope homage: linear step plus squared-residual decay.
+    let increment = 0.4 / (sample_rate * run_seconds);
+    let decay = 0.07 / (sample_rate * run_seconds);
+    let stepped = if target <= current {
+        (current - increment).clamp(target, current)
+    } else {
+        (current + increment).clamp(current, target)
+    };
+    let movement = target - stepped;
+    stepped + movement * movement.abs() * decay
+}
+
 fn apply_voice_hz(voice: &mut Voice, params: &HelmiraParams) {
     if !voice.tuning.is_finite() {
         voice.tuning = 0.0;
@@ -1988,6 +2012,18 @@ fn start_note(
     key: i16,
     velocity: f32,
 ) {
+    let held_count = state
+        .voices
+        .iter()
+        .filter(|voice| voice.assigned && voice.gated)
+        .count();
+    let previous_note = state.last_note_for_porta;
+    let porta_type = params.portamento_type.value();
+    let should_glide = previous_note >= 0.0
+        && (porta_type >= 1.5 || (porta_type >= 0.5 && held_count > 0));
+    let key_note = f32::from(key);
+    let glide_note = if should_glide { previous_note } else { key_note };
+    state.last_note_for_porta = key_note;
     if retrigger_mode(params.mono_lfo_1_retrigger.value()) == 1 {
         state.mono_lfo_1.reset_phase();
     }
@@ -2024,6 +2060,7 @@ fn start_note(
     voice.pn_drive_mod = 0.0;
     voice.note_id = note_id;
     voice.key = key;
+    voice.glide_note = glide_note;
     voice.velocity = sanitize_velocity(velocity);
     voice.arp_owned = false;
     voice.assigned = true;
@@ -2291,6 +2328,7 @@ pub struct DspState {
     arp_active_note_id: i32,
     arp_active_key: i16,
     voice_age: u64,
+    last_note_for_porta: f32,
     pub(crate) pitch_wheel: f32,
     pub(crate) mod_wheel: f32,
     pub(crate) aftertouch: f32,
@@ -2353,6 +2391,7 @@ impl DspState {
             arp_active_note_id: -1,
             arp_active_key: 0,
             voice_age: 0,
+            last_note_for_porta: -1.0,
             pitch_wheel: 0.0,
             mod_wheel: 0.0,
             aftertouch: 0.0,
@@ -2406,6 +2445,7 @@ impl DspState {
         self.arp_active_note_id = -1;
         self.arp_active_key = 0;
         self.voice_age = 0;
+        self.last_note_for_porta = -1.0;
         self.pitch_wheel = 0.0;
         self.mod_wheel = 0.0;
         self.aftertouch = 0.0;
@@ -2438,6 +2478,7 @@ impl DspState {
             voice.note_random = 0.0;
             voice.note_id = -1;
             voice.key = 0;
+            voice.glide_note = 0.0;
             voice.assigned = false;
             voice.gated = false;
             voice.velocity = 0.0;
@@ -2509,6 +2550,8 @@ impl DspState {
 
         let sr = self.sr;
         let pitch_bend = self.pitch_wheel * params.pitch_bend_range.value();
+        let porta_enabled = params.portamento_type.value() >= 0.5;
+        let porta_run_seconds = portamento_run_seconds(params.portamento.value());
         let mut voice_configs = [None; MAX_VOICES];
         for (index, voice) in self.voices.iter_mut().enumerate() {
             if !voice.assigned {
@@ -2670,9 +2713,17 @@ impl DspState {
                 src[usize::from(SRC_VELOCITY)] = voice.velocity;
                 routes.accumulate(&src, &mut dst);
 
+                let target_note = f32::from(voice.key);
+                voice.glide_note = if porta_enabled {
+                    portamento_tick(voice.glide_note, target_note, sr, porta_run_seconds)
+                } else {
+                    target_note
+                };
+                let glide_delta = voice.glide_note - target_note;
                 let pitch = finite_mod(dst[usize::from(DST_PITCH)])
                     + finite_mod(voice.pn_pitch_mod)
-                    + pitch_bend;
+                    + pitch_bend
+                    + glide_delta;
                 let pitch1 = pitch
                     + finite_mod(dst[usize::from(DST_OSC1_TRANSPOSE)])
                     + finite_mod(dst[usize::from(DST_OSC1_TUNE)]);
@@ -2852,7 +2903,7 @@ impl DspState {
                 let mono_before_feedback = mix;
                 let mix = voice.feedback.tick(
                     mono_before_feedback,
-                    config.feedback_period,
+                    config.feedback_period * 2.0_f32.powf(glide_delta / 12.0),
                     feedback_amount,
                 );
                 if mono_before_feedback.abs() > 1e-20 {
@@ -3523,6 +3574,69 @@ mod performance_voice_tests {
         assert_eq!(state.mod_wheel, 1.0);
         assert_eq!(state.aftertouch, 64.0 / 127.0);
         assert_eq!(state.pitch_wheel, (16_383.0 - 8192.0) / 8192.0);
+    }
+
+    #[test]
+    fn portamento_off_is_instant() {
+        let params = HelmiraParams::default();
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        start_note(&mut state, &params, 1, 2, 72, 1.0);
+        assert_eq!(state.voices[1].glide_note, 72.0);
+        assert_eq!(state.voices[1].osc1.frequency(), midi_note_to_freq(72));
+    }
+
+    #[test]
+    fn portamento_on_delays_pitch_approach() {
+        let params = HelmiraParams::default();
+        params.set_plain(203, -1.0);
+        params.set_plain(204, 2.0);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        start_note(&mut state, &params, 1, 2, 72, 1.0);
+        assert_eq!(state.voices[1].glide_note, 60.0);
+        let mut left = [0.0; 64];
+        let mut right = [0.0; 64];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 64);
+        state.render_range(
+            &params,
+            &mut buffer,
+            0,
+            64,
+            TempoContext {
+                bpm: FALLBACK_BPM,
+                position_beats: None,
+            },
+        );
+        assert!(state.voices[1].glide_note > 60.0 && state.voices[1].glide_note < 66.0);
+        let frequency = state.voices[1].osc1.frequency();
+        assert!(
+            (frequency - midi_note_to_freq(60)).abs()
+                < (frequency - midi_note_to_freq(72)).abs()
+        );
+    }
+
+    #[test]
+    fn portamento_auto_skips_glide_without_another_held_note() {
+        let params = HelmiraParams::default();
+        params.set_plain(204, 1.0);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        state.voices[0].gated = false;
+        start_note(&mut state, &params, 1, 2, 72, 1.0);
+        assert_eq!(state.voices[1].glide_note, 72.0);
+        assert_eq!(state.voices[1].osc1.frequency(), midi_note_to_freq(72));
+    }
+
+    #[test]
+    fn portamento_auto_glides_when_another_note_is_held() {
+        let params = HelmiraParams::default();
+        params.set_plain(204, 1.0);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        start_note(&mut state, &params, 1, 2, 72, 1.0);
+        assert_eq!(state.voices[1].glide_note, 60.0);
     }
 }
 
