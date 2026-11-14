@@ -393,6 +393,11 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             bind!(on_reverb_pre_delay_changed, 199);
             bind!(on_reverb_size_changed, 200);
             bind!(on_velocity_track_changed, 177);
+            bind!(on_polyphony_changed, 201);
+            bind!(on_pitch_bend_range_changed, 202);
+            bind!(on_portamento_changed, 203);
+            bind!(on_portamento_type_changed, 204);
+            bind!(on_legato_changed, 205);
             bind!(on_arp_on_changed, 178);
             bind!(on_arp_freq_changed, 179);
             bind!(on_arp_sync_changed, 180);
@@ -740,6 +745,11 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             sync!(get_reverb_pre_delay, set_reverb_pre_delay, 199);
             sync!(get_reverb_size, set_reverb_size, 200);
             sync!(get_velocity_track, set_velocity_track, 177);
+            sync!(get_polyphony, set_polyphony, 201);
+            sync!(get_pitch_bend_range, set_pitch_bend_range, 202);
+            sync!(get_portamento, set_portamento, 203);
+            sync!(get_portamento_type, set_portamento_type, 204);
+            sync!(get_legato, set_legato, 205);
             sync!(get_arp_on, set_arp_on, 178);
             {
                 #[allow(clippy::cast_possible_truncation)]

@@ -132,6 +132,11 @@ export component AppWindow inherits Window {
     in-out property <float> fil_s: 0.5;
     in-out property <float> fil_r: 1.5;
     in-out property <float> velocity_track: 0;
+    in-out property <float> polyphony: 4;
+    in-out property <float> pitch_bend_range: 2;
+    in-out property <float> portamento: -7;
+    in-out property <float> portamento_type: 0;
+    in-out property <float> legato: 0;
     in-out property <float> stutter_on: 0;
     in-out property <float> stutter_freq: 3;
     in-out property <float> stutter_sync: 1;
@@ -334,6 +339,11 @@ export component AppWindow inherits Window {
     callback fil_s_changed(float);
     callback fil_r_changed(float);
     callback velocity_track_changed(float);
+    callback polyphony_changed(float);
+    callback pitch_bend_range_changed(float);
+    callback portamento_changed(float);
+    callback portamento_type_changed(float);
+    callback legato_changed(float);
     callback stutter_on_changed(float);
     callback stutter_freq_changed(float);
     callback stutter_sync_changed(float);
@@ -1894,14 +1904,25 @@ export component AppWindow inherits Window {
                                     VerticalLayout {
                                         horizontal-stretch: 1;
                                         alignment: center;
-                                        Text { text: "VOICES"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                        Text { text: "not wired"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
+                                        LxKnob {
+                                            hover-label: "Polyphony";
+                                            label: "VOICES";
+                                            value <=> root.polyphony;
+                                            minimum: 1; maximum: 32; step: 1; default-value: 4; small: true;
+                                            changed(v) => { root.polyphony_changed(v); }
+                                        }
                                     }
                                     VerticalLayout {
                                         horizontal-stretch: 1;
                                         alignment: center;
-                                        Text { text: "PITCH BEND"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                        Text { text: "not wired"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
+                                        LxKnob {
+                                            hover-label: "Pitch Bend Range";
+                                            hover-unit: "st";
+                                            label: "BEND";
+                                            value <=> root.pitch_bend_range;
+                                            minimum: 0; maximum: 48; step: 1; default-value: 2; small: true;
+                                            changed(v) => { root.pitch_bend_range_changed(v); }
+                                        }
                                     }
                                     VerticalLayout {
                                         horizontal-stretch: 1;
@@ -1923,20 +1944,42 @@ export component AppWindow inherits Window {
                                     VerticalLayout {
                                         horizontal-stretch: 1;
                                         alignment: center;
-                                        Text { text: "PORTA"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                        Text { text: "not wired"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
+                                        LxKnob {
+                                            hover-label: "Portamento";
+                                            label: "PORTA";
+                                            value <=> root.portamento;
+                                            minimum: -9; maximum: -1; default-value: -7; small: true;
+                                            changed(v) => { root.portamento_changed(v); }
+                                        }
                                     }
                                     VerticalLayout {
                                         horizontal-stretch: 1;
                                         alignment: center;
                                         Text { text: "PORTA TYPE"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                        Text { text: "OFF  AUT  ON"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
+                                        LxCycleBtn {
+                                            hover-label: "Portamento Type";
+                                            choices: ["OFF", "AUTO", "ON"];
+                                            index: round(root.portamento_type);
+                                            btn-width: 62px;
+                                            changed(i) => {
+                                                root.portamento_type = i;
+                                                root.portamento_type_changed(root.portamento_type);
+                                            }
+                                        }
                                     }
                                     VerticalLayout {
                                         horizontal-stretch: 1;
                                         alignment: center;
                                         Text { text: "LEGATO"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
-                                        Text { text: "not wired"; color: Lx.text-muted; font-size: 9px; horizontal-alignment: center; }
+                                        LxToggleBtn {
+                                            hover-label: "Legato";
+                                            label: "LEGATO";
+                                            active: root.legato >= 0.5;
+                                            toggled(on) => {
+                                                root.legato = on ? 1.0 : 0.0;
+                                                root.legato_changed(root.legato);
+                                            }
+                                        }
                                     }
                                 }
                             }

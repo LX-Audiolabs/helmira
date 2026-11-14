@@ -3527,10 +3527,10 @@ pub fn process(
             state.inbound.clear();
             append_midi_as_notes(&mut state.inbound, &context.midi);
             let incoming = std::mem::take(&mut state.inbound);
-            t0 = apply_notes(state, params, buffer, incoming.iter(), &context.midi, t0, n, clock);
+            t0 = apply_notes(state, params, buffer, incoming.iter(), &context.midi, t0, clock);
             state.inbound = incoming;
         } else {
-            t0 = apply_notes(state, params, buffer, context.notes.iter(), &context.midi, t0, n, clock);
+            t0 = apply_notes(state, params, buffer, context.notes.iter(), &context.midi, t0, clock);
         }
     }
     if t0 < n {
@@ -3552,9 +3552,9 @@ fn apply_notes(
     events: impl Iterator<Item = NoteEvent>,
     midi: &MidiBuffer,
     mut t0: usize,
-    n: usize,
     clock: TempoContext,
 ) -> usize {
+    let n = buffer.num_samples();
     let mut events = events.peekable();
     let mut controls = midi.iter().filter(is_midi_control).peekable();
     loop {
