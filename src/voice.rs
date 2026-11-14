@@ -62,6 +62,10 @@ const SRC_RANDOM: u16 = 6;
 const SRC_SMOOTH_RANDOM: u16 = 7;
 const SRC_STEP_SEQ: u16 = 8;
 const SRC_VELOCITY: u16 = 9;
+const SRC_AFTERTOUCH: u16 = 10;
+const SRC_NOTE: u16 = 11;
+const SRC_MOD_WHEEL: u16 = 12;
+const SRC_PITCH_WHEEL: u16 = 13;
 const DST_PITCH: u16 = 0;
 const DST_AMP: u16 = 1;
 const DST_FIL_CUTOFF: u16 = 2;
@@ -543,6 +547,30 @@ fn rebuild_user_routes(params: &HelmiraParams, routes: &mut ModRouteTable<64>) {
         let amount = amount.clamp(-1.0, 1.0) as f32;
         let _ = routes.add(ModRoute::new_scaled(src, dst, amount, scale));
     }
+}
+
+fn accumulate_poly_routes(routes: &ModRouteTable<64>, src_values: &[f32; 14]) -> [f32; 13] {
+    let mut out = [0.0; 13];
+    for route in routes.routes() {
+        if !route.enabled || !route.depth.is_finite() || !route.scale.is_finite() {
+            continue;
+        }
+        let src = usize::from(route.src);
+        let dst = usize::from(route.dst);
+        if src >= src_values.len() || dst >= out.len() {
+            continue;
+        }
+        let source = src_values[src];
+        if !source.is_finite() {
+            continue;
+        }
+        let contribution = source * route.depth * route.scale;
+        let sum = out[dst] + contribution;
+        if contribution.is_finite() && sum.is_finite() {
+            out[dst] = sum;
+        }
+    }
+    out
 }
 
 fn routes_fingerprint(params: &HelmiraParams) -> u64 {
@@ -2731,8 +2759,7 @@ impl DspState {
                 );
                 let poly_lfo =
                     voice.poly_lfo.next_value() * finite_lfo_amp(controls.poly_lfo_amplitude);
-                let mut src = [0.0_f32; 10];
-                let mut dst = [0.0_f32; 13];
+                let mut src = [0.0_f32; 14];
                 src[usize::from(SRC_AMP_ENV)] = voice.env.next_value();
                 src[usize::from(SRC_MOD_ENV)] = voice.mod_env.next_value();
                 src[usize::from(SRC_FIL_ENV)] = voice.fil_env.next_value();
@@ -2743,7 +2770,11 @@ impl DspState {
                 src[usize::from(SRC_SMOOTH_RANDOM)] = smooth_random;
                 src[usize::from(SRC_STEP_SEQ)] = step_seq;
                 src[usize::from(SRC_VELOCITY)] = voice.velocity;
-                routes.accumulate(&src, &mut dst);
+                src[usize::from(SRC_AFTERTOUCH)] = self.aftertouch;
+                src[usize::from(SRC_NOTE)] = (f32::from(voice.key) / 127.0).clamp(0.0, 1.0);
+                src[usize::from(SRC_MOD_WHEEL)] = self.mod_wheel;
+                src[usize::from(SRC_PITCH_WHEEL)] = self.pitch_wheel;
+                let dst = accumulate_poly_routes(routes, &src);
 
                 let target_note = f32::from(voice.key);
                 voice.glide_note = if porta_enabled {
@@ -5611,5 +5642,48 @@ mod route_fingerprint_tests {
         params.set_plain(59, -0.25);
 
         assert_ne!(routes_fingerprint(&params), positive);
+    }
+}
+
+#[cfg(test)]
+mod keyboard_route_tests {
+    use super::*;
+
+    #[test]
+    fn route_aftertouch_to_amp_changes_level() {
+        let mut routes = ModRouteTable::<64>::new();
+        assert!(routes.add(ModRoute::new(10, DST_AMP, 0.5)));
+        let mut src = [0.0; 14];
+        src[10] = 1.0;
+
+        let dst = accumulate_poly_routes(&routes, &src);
+
+        assert_eq!(dst[usize::from(DST_AMP)], 0.5);
+    }
+
+    #[test]
+    fn route_pitch_wheel_source_raw_not_scaled_by_range() {
+        let mut routes = ModRouteTable::<64>::new();
+        assert!(routes.add(ModRoute::new(13, DST_AMP, 1.0)));
+        let mut src = [0.0; 14];
+        src[13] = 1.0;
+        let params = HelmiraParams::default();
+        params.set_plain(202, 12.0);
+
+        let dst = accumulate_poly_routes(&routes, &src);
+
+        assert_eq!(dst[usize::from(DST_AMP)], 1.0);
+    }
+
+    #[test]
+    fn route_note_source_scales_with_key() {
+        let mut routes = ModRouteTable::<64>::new();
+        assert!(routes.add(ModRoute::new(11, DST_AMP, 1.0)));
+        let mut src = [0.0; 14];
+        src[11] = 60.0 / 127.0;
+
+        let dst = accumulate_poly_routes(&routes, &src);
+
+        assert!((dst[usize::from(DST_AMP)] - (60.0 / 127.0)).abs() < 1.0e-6);
     }
 }
