@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-14** (voice performance 201–205 + modulation routing UX; next free ID 206)
+Last update: **2026-11-16** (mid/side voice FX + SH shelf gain-from-res; plan SH/Delay/Reverb ship next; next free ID 206)
 
 ## Mission (short)
 
@@ -107,7 +107,7 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 
 | Slice | What | IDs | Notes |
 | ---: | --- | ---: | --- |
-| **Next** | Unscheduled; IDs 206+ unassigned | 206+ | No next slice selected |
+| **SH + Delay/Reverb ship** | SH finetune lock; delay √wet+smooth; denser product-local reverb | keep 165–174, 196–200; next free **206** | Spec `docs/superpowers/specs/2026-11-16-sh-delay-reverb-ship-design.md` · Plan `docs/superpowers/plans/2026-11-16-sh-delay-reverb-ship.md` · Handoff `docs/planning/2026-11-16-codex-handoff-sh-delay-reverb.md` (gitignored docs) |
 
 **Path (live):** per-osc spread → voice filter→stutter→formant→velocity/amp; bus dist→delay→DC→reverb→out. Mono arp feeds voice notes.
 IDs 185–200: Sub Shuffle / Filter Soft Clip / Supersaw Mix ×2 / Mono Floor / Noise Color / Step Play Mode / Arp Latch / Smooth Random clock / Delay spread-damp-style / Reverb pre-delay-size. IDs 201–205: Polyphony / Pitch Bend Range / Portamento / Portamento Type / Legato.
@@ -145,6 +145,11 @@ M4.5 uses existing `unison_voice_pan_gains` and tempo helpers. No AURA change re
 ```bash
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
+cargo aura install --clap --release
+# clap-validator ≥0.4.1 stock hangs on preset-discovery-crawl/load when ≥2
+# factory container presets (Mutex re-lock in begin_preset→flush_preset).
+# Patch: scripts/clap-validator-preset-discovery-mutex.patch (upstream-worthy).
+# After patch: clap-validator validate -j 1 path/to/Helmira.clap
 ```
 
 ## Process

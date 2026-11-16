@@ -120,6 +120,18 @@ fn shelf_index(raw: f32) -> u8 {
     style_index(raw)
 }
 
+/// Helm SH style maps resonance 0…1 → shelf gain −24…+24 dB (linear).
+/// Drive stays pre-filter drive tanh only — not shelf gain.
+#[inline]
+fn shelf_gain_db_from_resonance(resonance: f32) -> f32 {
+    let t = if resonance.is_finite() {
+        resonance.clamp(0.0, 1.0)
+    } else {
+        0.5
+    };
+    -24.0 + 48.0 * t
+}
+
 fn cascade_q(q: f32) -> f32 {
     q.sqrt().clamp(0.1, 16.0)
 }
@@ -2201,6 +2213,17 @@ fn unison_pan_table(voices: usize, spread: f32) -> [(f32, f32); MAX_UNISON] {
     table
 }
 
+/// Apply equal-power pan without overshooting `|sample|` on either channel.
+#[inline]
+fn apply_unison_pan(sample: f32, gain_l: f32, gain_r: f32) -> (f32, f32) {
+    let max_g = gain_l.abs().max(gain_r.abs());
+    if !(max_g > 1e-12) {
+        return (0.0, 0.0);
+    }
+    let boost = 1.0 / max_g;
+    (sample * gain_l * boost, sample * gain_r * boost)
+}
+
 fn supersaw_start_phase(note_random: f32, voice: usize) -> f32 {
     const PHASE_OFFSETS: [f32; 7] = [0.0, 0.17, 0.41, 0.68, 0.89, 0.29, 0.57];
     let note_phase = if note_random.is_finite() {
@@ -3211,7 +3234,7 @@ impl DspState {
                 let amount =
                     (config.cross_mod + finite_mod(dst.amount(DST_CROSS_MOD))).clamp(0.0, 0.5);
                 let mod_active = amount > 0.0;
-                let (mut s1, mut s2) = if !mod_active {
+                let (s1, s2) = if !mod_active {
                     voice.xmod1 = 0.0;
                     voice.xmod2 = 0.0;
                     let s1 = voice.osc1.next_sample();
@@ -3244,19 +3267,14 @@ impl DspState {
                     };
                     (s1, s2)
                 };
-                // Equal-power center is 1/sqrt(2). Scale so spread 0 dual-mono L=R=sample
-                // matches the pre-spread mono path (full level on both channels).
-                let mono_center = std::f32::consts::SQRT_2;
                 let center_index1 = if config.supersaw1 { 3 } else { 0 };
                 let center_index2 = if config.supersaw2 { 3 } else { 0 };
                 let (gain1_l, gain1_r) = config.pan1[center_index1];
                 let (gain2_l, gain2_r) = config.pan2[center_index2];
-                let mut l1 = s1 * gain1_l * mono_center;
-                let mut r1 = s1 * gain1_r * mono_center;
-                let mut l2 = s2 * gain2_l * mono_center;
-                let mut r2 = s2 * gain2_r * mono_center;
-                let (center1, center_l1, center_r1) = (s1, l1, r1);
-                let (center2, center_l2, center_r2) = (s2, l2, r2);
+                let (mut l1, mut r1) = apply_unison_pan(s1, gain1_l, gain1_r);
+                let (mut l2, mut r2) = apply_unison_pan(s2, gain2_l, gain2_r);
+                let (center_l1, center_r1) = (l1, r1);
+                let (center_l2, center_r2) = (l2, r2);
                 for (index, (osc, &audible)) in voice
                     .osc1_extra
                     .iter_mut()
@@ -3273,15 +3291,15 @@ impl DspState {
                         osc.next_sample()
                     };
                     if sample.is_finite() {
-                        s1 += sample;
                         let pan_index = if config.supersaw1 {
                             supersaw_pan_index(index)
                         } else {
                             index + 1
                         };
                         let (gain_l, gain_r) = config.pan1[pan_index];
-                        l1 += sample * gain_l * mono_center;
-                        r1 += sample * gain_r * mono_center;
+                        let (pl, pr) = apply_unison_pan(sample, gain_l, gain_r);
+                        l1 += pl;
+                        r1 += pr;
                     }
                 }
                 for (index, (osc, &audible)) in voice
@@ -3300,31 +3318,27 @@ impl DspState {
                         osc.next_sample()
                     };
                     if sample.is_finite() {
-                        s2 += sample;
                         let pan_index = if config.supersaw2 {
                             supersaw_pan_index(index)
                         } else {
                             index + 1
                         };
                         let (gain_l, gain_r) = config.pan2[pan_index];
-                        l2 += sample * gain_l * mono_center;
-                        r2 += sample * gain_r * mono_center;
+                        let (pl, pr) = apply_unison_pan(sample, gain_l, gain_r);
+                        l2 += pl;
+                        r2 += pr;
                     }
                 }
                 if config.supersaw1 {
                     let mix = config.supersaw_mix1;
-                    s1 = center1 * (1.0 - mix) + (s1 - center1) * (mix / 6.0);
                     l1 = center_l1 * (1.0 - mix) + (l1 - center_l1) * (mix / 6.0);
                     r1 = center_r1 * (1.0 - mix) + (r1 - center_r1) * (mix / 6.0);
                 }
                 if config.supersaw2 {
                     let mix = config.supersaw_mix2;
-                    s2 = center2 * (1.0 - mix) + (s2 - center2) * (mix / 6.0);
                     l2 = center_l2 * (1.0 - mix) + (l2 - center_l2) * (mix / 6.0);
                     r2 = center_r2 * (1.0 - mix) + (r2 - center_r2) * (mix / 6.0);
                 }
-                s1 *= config.unison_scale1;
-                s2 *= config.unison_scale2;
                 l1 *= config.unison_scale1;
                 r1 *= config.unison_scale1;
                 l2 *= config.unison_scale2;
@@ -3349,13 +3363,12 @@ impl DspState {
                 let noise_color = noise_color_raw as i64;
                 let noise = next_noise_sample(&mut voice.noise, noise_color_index(noise_color))
                     * gain_noise;
-                let mix = s1 * gain1 + s2 * gain2 + sub + noise;
+                // Stereo after unison pan. Voice FX on mid; side dry.
                 let mut left = l1 * gain1 + l2 * gain2 + sub + noise;
                 let mut right = r1 * gain1 + r2 * gain2 + sub + noise;
                 let feedback_amount = (config.feedback_amount
                     + finite_mod(dst.amount(DST_FEEDBACK)))
                 .clamp(-1.0, 1.0);
-                let mono_before_feedback = mix;
                 let feedback_period = feedback_period(
                     sr,
                     voice.key,
@@ -3363,18 +3376,13 @@ impl DspState {
                     params.osc_feedback_transpose.value() + dst.amount(42),
                     params.osc_feedback_tune.value() + dst.amount(43),
                 );
-                let mix = voice.feedback.tick(
-                    mono_before_feedback,
+                let mid_in = 0.5 * (left + right);
+                let side = 0.5 * (left - right);
+                let mut mid = voice.feedback.tick(
+                    if mid_in.is_finite() { mid_in } else { 0.0 },
                     feedback_period * 2.0_f32.powf(glide_delta / 12.0),
                     feedback_amount,
                 );
-                if mono_before_feedback.abs() > 1e-20 {
-                    let feedback_ratio = mix / mono_before_feedback;
-                    left *= feedback_ratio;
-                    right *= feedback_ratio;
-                }
-                let mono_before_fx = mix;
-                let mut mix = mix;
                 if controls.filter_on {
                     let keytrack = (controls.keytrack + dst.amount(16)).clamp(-1.0, 1.0);
                     let fil_env_depth =
@@ -3410,7 +3418,7 @@ impl DspState {
                         tanh_on: controls.filter_tanh,
                         blend,
                     });
-                    let input = if mix.is_finite() { mix } else { 0.0 };
+                    let input = if mid.is_finite() { mid } else { 0.0 };
                     let pre_filter_input = if controls.filter_tanh {
                         soft_clip_tanh(input, drive)
                     } else {
@@ -3422,7 +3430,7 @@ impl DspState {
                                 let _ = voice.filter.set_params(cutoff, q);
                             }
                             let output = voice.filter.process_sample(pre_filter_input);
-                            mix = mix_svf_helm(&output, pre_filter_input, blend);
+                            mid = mix_svf_helm(&output, pre_filter_input, blend);
                         }
                         1 => {
                             let q = cascade_q(q);
@@ -3434,20 +3442,21 @@ impl DspState {
                             let middle =
                                 soft_clip_tanh(mix_svf_helm(&first, pre_filter_input, blend), 1.0);
                             let second = voice.filter2.process_sample(middle);
-                            mix = mix_svf_helm(&second, middle, blend);
+                            mid = mix_svf_helm(&second, middle, blend);
                         }
                         _ => {
                             let shelf = &mut voice.shelves[shelf_index];
+                            let shelf_gain_db = shelf_gain_db_from_resonance(resonance);
                             if filter_dirty {
-                                let _ = shelf.set_params(cutoff, q, drive_db);
+                                let _ = shelf.set_params(cutoff, 1.0, shelf_gain_db);
                             }
-                            mix = shelf.process_sample(pre_filter_input);
+                            mid = shelf.process_sample(pre_filter_input);
                         }
                     }
                 }
                 if controls.stutter_on {
-                    mix = voice.stutter.process_sample(
-                        mix,
+                    mid = voice.stutter.process_sample(
+                        mid,
                         stutter_hz(
                             params.stutter_frequency.value() + dst.amount(49),
                             params.stutter_sync.value(),
@@ -3482,9 +3491,9 @@ impl DspState {
                             let _ = filter.set_params(frequency, q, 0.0);
                         }
                         *amplitude = params.2;
-                        output += filter.process_sample(mix) * *amplitude;
+                        output += filter.process_sample(mid) * *amplitude;
                     }
-                    mix = if output.is_finite() { output } else { 0.0 };
+                    mid = if output.is_finite() { output } else { 0.0 };
                 }
                 let amp = src[usize::from(SRC_AMP_ENV)]
                     * master
@@ -3496,17 +3505,9 @@ impl DspState {
                     )
                     * (1.0 + finite_mod(voice.pn_amp_mod)).max(0.0)
                     * (1.0 + finite_mod(dst.amount(DST_AMP))).max(0.0);
-                let mono = mix * amp;
-                if mono_before_fx.abs() > 1e-20 {
-                    let fx_ratio = mix / mono_before_fx;
-                    left *= fx_ratio;
-                    right *= fx_ratio;
-                } else {
-                    left = mix;
-                    right = mix;
-                }
-                left *= amp;
-                right *= amp;
+                left = (mid + side) * amp;
+                right = (mid - side) * amp;
+                let mono = mid * amp;
                 let left_g = if voice.pan <= 0.0 {
                     1.0
                 } else {
@@ -5588,7 +5589,33 @@ mod mono_lfo_tempo_tests {
 
 #[cfg(test)]
 mod unison_formula_tests {
-    use super::{unison_ratio, unison_scale, unison_voice_count};
+    use super::{apply_unison_pan, unison_ratio, unison_scale, unison_voice_count};
+
+    #[test]
+    fn apply_unison_pan_center_is_full_dual_mono() {
+        let (l, r) = apply_unison_pan(
+            1.0,
+            std::f32::consts::FRAC_1_SQRT_2,
+            std::f32::consts::FRAC_1_SQRT_2,
+        );
+        assert!((l - 1.0).abs() < 1e-6);
+        assert!((r - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn apply_unison_pan_hard_left_stays_unit() {
+        let (l, r) = apply_unison_pan(1.0, 1.0, 0.0);
+        assert!((l - 1.0).abs() < 1e-6);
+        assert!(r.abs() < 1e-6);
+        assert!(l <= 1.0 + 1e-6);
+    }
+
+    #[test]
+    fn apply_unison_pan_hard_right_stays_unit() {
+        let (l, r) = apply_unison_pan(0.5, 0.0, 1.0);
+        assert!(l.abs() < 1e-6);
+        assert!((r - 0.5).abs() < 1e-6);
+    }
 
     #[test]
     fn scale_matches_helm_integer_half() {

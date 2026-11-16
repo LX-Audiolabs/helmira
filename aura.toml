@@ -1,0 +1,17 @@
+[vendor]
+name = "LX Audiolabs"
+id = "be.lxndr"
+url = "https://lx-audiolabs.dev"
+
+[[plugin]]
+name = "Helmira"
+bundle_id = "helmira"
+crate = "helmira"
+category = "instrument"
+
+# `cargo aura install --clap` base dir (appends CLAP).
+# Env CLAPINS overrides when set.
+# System path if preferred:
+#   clap = "C:\\Program Files\\Common Files\\CLAP"
+[install]
+dir = "%LOCALAPPDATA%\\Programs\\Common"

@@ -1,4 +1,7 @@
 /target/
+*.clap
+*.vst3
+*.lv2
 
 # Local planning / agent scratch — never publish (Forgejo or GitHub)
 /docs/

@@ -28,4 +28,24 @@ Unmodified Helm factory patches used as **test fixtures** are **CC BY 4.0**, not
 
 ## Build
 
-Rust 1.92+ and a working Windows native toolchain are required. Clone AURA next to this repo as `../AURA`. `cargo build --workspace` checks the code; `cargo test --workspace` runs tests. The CLAP binary is produced by AURA's export layer; packaging/host validation is still pending.
+Rust 1.92+ and a working Windows native toolchain are required. Clone AURA next to this repo as `../AURA`. `cargo build --workspace` checks the code; `cargo test --workspace` runs tests.
+
+### CLAP install (Windows)
+
+`aura.toml` holds vendor + install path (same vendor block as the LX catalog). Needs `cargo-aura` on PATH (`cargo install --path ../AURA/tools/cargo-aura`).
+
+```bash
+cargo aura install --clap --release
+# → %LOCALAPPDATA%\Programs\Common\CLAP\Helmira.clap
+# override: CLAPINS=C:\Program Files\Common Files\CLAP
+```
+
+Then rescan CLAP in the DAW (`com.lx-audiolabs.helmira`).
+
+Optional host validation:
+
+```bash
+clap-validator validate -j 1 path/to/Helmira.clap
+```
+
+**Note:** stock clap-validator 0.4.1 deadlocks on `preset-discovery-crawl` / `preset-discovery-load` when a plugin advertises **≥2 factory container presets** (Mutex re-lock in `begin_preset` → `flush_preset`). Helmira ships both Init and Basic Saw, so it hits this. AURA's discovery path is correct (confirmed with `aura-host` / direct crawl). Fix: apply `scripts/clap-validator-preset-discovery-mutex.patch` and rebuild the validator, or use a binary that includes that fix.

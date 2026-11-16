@@ -1050,6 +1050,7 @@ impl PluginLogic for Helmira {
             "helmira",
         );
         info.clap_id = "com.lx-audiolabs.helmira";
+        info.url = "https://lx-audiolabs.dev";
         info.category = PluginCategory::Instrument;
         info.accepts_midi_in = true;
         info.midi_input_dialect = aura::MidiDialect::Clap;
@@ -2054,6 +2055,45 @@ mod tests {
         render_block(&mut state, params, notes, 1024, 48_000.0).0
     }
 
+    fn stereo_peak(left: &[f32], right: &[f32]) -> f32 {
+        left.iter()
+            .copied()
+            .chain(right.iter().copied())
+            .map(f32::abs)
+            .fold(0.0, f32::max)
+    }
+
+    /// mono FX must not ratio-blow stereo when unison spread is open.
+    /// Old path: L/R *= filter(mix)/mix → zero-cross / image mismatch → overdrive.
+    #[test]
+    fn filter_with_unison_spread_peak_stays_sane() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(6, 1.0);
+        params.set_plain(9, 4.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(14, 0.0);
+        params.set_plain(17, 0.0);
+        params.set_plain(22, 7.0); // unison voices
+        params.set_plain(23, 10.0); // detune
+        params.set_plain(175, 1.0); // full spread
+        params.set_plain(142, 1.0); // filter on
+        params.set_plain(143, 72.0);
+        params.set_plain(144, 0.2);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 69, 1.0));
+        let (left, right, _) = render_block(&mut state, &params, notes, 2048, 48_000.0);
+        assert!(left.iter().chain(&right).all(|s| s.is_finite()));
+        let peak = stereo_peak(&left, &right);
+        assert!(peak > 1e-4, "must be audible");
+        // Master 0.8 + osc vol; sane voice path stays well under hard clip stack.
+        assert!(
+            peak < 4.0,
+            "spread+filter peak {peak} looks like mono/stereo ratio blow-up"
+        );
+    }
+
     fn differentiated_energy(samples: &[f32]) -> f32 {
         samples
             .windows(2)
@@ -2097,13 +2137,15 @@ mod tests {
         let params = HelmiraParams::default();
         params.set_plain(142, 1.0);
         params.set_plain(143, 64.0);
-        params.set_plain(144, 0.35);
+        // Resonance drives SVF Q and (style SH) shelf gain dB — keep non-mid for audible shelf.
+        params.set_plain(144, 0.85);
         params.set_plain(146, 0.5);
         params.set_plain(147, drive);
         params.set_plain(148, style);
         params.set_plain(149, shelf);
         render_filter_case(&params)
     }
+
     fn render_filter_shelf(resonance: f64) -> Vec<f32> {
         let params = HelmiraParams::default();
         params.set_plain(142, 1.0);
@@ -2114,7 +2156,6 @@ mod tests {
         params.set_plain(149, 2.0);
         render_filter_case(&params)
     }
-
 
     #[test]
     fn filter_drive_changes_timbre() {
@@ -2179,6 +2220,38 @@ mod tests {
                 .iter()
                 .zip(&modes[2])
                 .any(|(a, b)| (a - b).abs() > 1e-6)
+        );
+    }
+
+    /// Helm SH style: shelf gain comes from resonance (−24…+24 dB), not filter_drive.
+    /// Drive=0 + high resonance must still change the signal (old bug: gain always 0 dB → transparent).
+    #[test]
+    fn filter_shelf_resonance_sets_gain_even_with_drive_zero() {
+        let render = |res: f64| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(6, 1.0);
+            params.set_plain(9, 4.0);
+            params.set_plain(10, 0.0);
+            params.set_plain(14, 0.0);
+            params.set_plain(17, 0.0);
+            params.set_plain(142, 1.0);
+            params.set_plain(143, 72.0);
+            params.set_plain(144, res);
+            params.set_plain(147, 0.0); // drive 0 — must still shelf via resonance
+            params.set_plain(148, 2.0); // SH
+            params.set_plain(149, 2.0); // high shelf
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 69, 1.0));
+            render_block(&mut state, &params, notes, 2048, 48_000.0).0
+        };
+        let low = render(0.0);
+        let high = render(1.0);
+        assert!(low.iter().chain(&high).all(|s| s.is_finite()));
+        assert!(
+            low.iter().zip(&high).any(|(a, b)| (a - b).abs() > 1e-4),
+            "SH high shelf with resonance 0 vs 1 must differ at drive 0"
         );
     }
 

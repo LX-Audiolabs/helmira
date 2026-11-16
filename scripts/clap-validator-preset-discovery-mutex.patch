@@ -1,0 +1,38 @@
+--- a/src/plugin/preset_discovery/metadata_receiver.rs
++++ b/src/plugin/preset_discovery/metadata_receiver.rs
+@@ -383,20 +383,24 @@ impl MetadataReceiver {
+                 let load_key =
+                     unsafe { util::cstr_ptr_to_optional_string(load_key) }.context("Load key argument is invalid")?;
+ 
+-                let result = this.result.lock().unwrap();
+-                match (&*result, &load_key) {
+-                    (Err(_), _) => return Ok(false),
+-                    (Ok(Some(PresetFile::Single(_))), _) => anyhow::bail!(
+-                        "Calling 'begin_preset()' a second time for a non-container (no load key) preset file is not \
+-                         allowed"
+-                    ),
+-                    (Ok(Some(PresetFile::Container(_))), None) => anyhow::bail!(
+-                        "'begin_preset()' was called with a load key for the first time, and without a load key the \
+-                         second time. This is invalid behavior"
+-                    ),
+-                    _ => {}
++                // Keep the result lock scoped: flush_preset() also locks `result`, so holding
++                // the guard across that call deadlocks on the second container begin_preset.
++                {
++                    let result = this.result.lock().unwrap();
++                    match (&*result, &load_key) {
++                        (Err(_), _) => return Ok(false),
++                        (Ok(Some(PresetFile::Single(_))), _) => anyhow::bail!(
++                            "Calling 'begin_preset()' a second time for a non-container (no load key) preset file is not \
++                             allowed"
++                        ),
++                        (Ok(Some(PresetFile::Container(_))), None) => anyhow::bail!(
++                            "'begin_preset()' was called with a load key for the first time, and without a load key the \
++                             second time. This is invalid behavior"
++                        ),
++                        _ => {}
++                    }
+                 }
+ 
+                 // Container presets have a load key, single-preset files don't have a load key. The
+                 // name field is mandatory for container presets, and optional for non-container
