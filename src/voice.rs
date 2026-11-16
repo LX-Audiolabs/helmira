@@ -417,10 +417,10 @@ fn map_pre_delay_samples(ms: f32, sample_rate: f32) -> f32 {
     (ms * sample_rate / 1000.0).clamp(0.0, MAX_PRE_DELAY_SAMPLES_F)
 }
 
-fn make_reverb(sample_rate: f32, damping: f32, time: f32) -> BusReverb {
+fn make_reverb(sample_rate: f32, damping: f32, time: f32, size: f32) -> BusReverb {
     let mut reverb = BusReverb::new(sample_rate);
     reverb.set_damping(damping);
-    reverb.set_size(0.5);
+    reverb.set_size(map_reverb_size(size));
     reverb.set_time(time);
     reverb
 }
@@ -2634,7 +2634,7 @@ pub struct DspState {
 
 impl DspState {
     pub fn new(sample_rate: f64) -> Self {
-        Self::new_reverb(sample_rate, 0.5, 0.9)
+        Self::new_reverb(sample_rate, 0.5, 0.9, 0.5)
     }
 
     pub fn new_with_params(sample_rate: f64, params: &HelmiraParams) -> Self {
@@ -2642,10 +2642,11 @@ impl DspState {
             sample_rate,
             params.reverb_damping.value(),
             params.reverb_feedback.value(),
+            params.reverb_size.value(),
         )
     }
 
-    fn new_reverb(sample_rate: f64, damping: f32, feedback: f32) -> Self {
+    fn new_reverb(sample_rate: f64, damping: f32, feedback: f32, size: f32) -> Self {
         let sr = sanitize_sr(sample_rate);
         let mut pending_ends = NoteBuffer::new();
         pending_ends.reserve(MAX_VOICES);
@@ -2678,7 +2679,7 @@ impl DspState {
             delay_smoother: DelaySmoother::default(),
             dc_l: DcBlocker::new(),
             dc_r: DcBlocker::new(),
-            reverb: make_reverb(sr, damping, feedback),
+            reverb: make_reverb(sr, damping, feedback, size),
             reverb_pre_delay: DelayLine::new(MAX_PRE_DELAY_SAMPLES),
             reverb_pre_delay_r: DelayLine::new(MAX_PRE_DELAY_SAMPLES),
             mono_floor: MonoFloor::new(sr),
@@ -2701,7 +2702,7 @@ impl DspState {
     }
 
     pub fn reset(&mut self, sample_rate: f64) {
-        self.reset_reverb(sample_rate, 0.5, 0.9);
+        self.reset_reverb(sample_rate, 0.5, 0.9, 0.5);
     }
 
     pub fn reset_with_params(&mut self, sample_rate: f64, params: &HelmiraParams) {
@@ -2709,10 +2710,11 @@ impl DspState {
             sample_rate,
             params.reverb_damping.value(),
             params.reverb_feedback.value(),
+            params.reverb_size.value(),
         );
     }
 
-    fn reset_reverb(&mut self, sample_rate: f64, damping: f32, feedback: f32) {
+    fn reset_reverb(&mut self, sample_rate: f64, damping: f32, feedback: f32, size: f32) {
         let sr = sanitize_sr(sample_rate);
         self.sr = sr;
         self.scope_phase = 0;
@@ -2737,7 +2739,7 @@ impl DspState {
         self.reverb_pre_delay_r.clear();
         self.dc_l.reset();
         self.dc_r.reset();
-        self.reverb = make_reverb(sr, damping, feedback);
+        self.reverb = make_reverb(sr, damping, feedback, size);
         self.mono_floor = MonoFloor::new(sr);
         self.arp.clear();
         self.arp_rng = 0x4a7f_31d2;
@@ -6138,6 +6140,19 @@ mod block_controls_tests {
         assert!(!cache.update(LfoShape::Sine, 2.0));
         assert!(cache.update(LfoShape::Triangle, 2.0));
         assert!(cache.update(LfoShape::Triangle, 3.0));
+    }
+}
+
+#[cfg(test)]
+mod shelf_gain_map_tests {
+    use super::shelf_gain_db_from_resonance;
+
+    #[test]
+    fn shelf_gain_maps_resonance_to_helm_db_range() {
+        assert!((shelf_gain_db_from_resonance(0.0) - (-24.0)).abs() < 1e-5);
+        assert!((shelf_gain_db_from_resonance(0.5) - 0.0).abs() < 1e-5);
+        assert!((shelf_gain_db_from_resonance(1.0) - 24.0).abs() < 1e-5);
+        assert!((shelf_gain_db_from_resonance(f32::NAN) - 0.0).abs() < 1e-5);
     }
 }
 

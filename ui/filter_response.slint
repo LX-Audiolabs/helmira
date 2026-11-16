@@ -220,7 +220,7 @@ export component FilterResponse inherits Rectangle {
         + root.drive * 0.01 + root.style * 1000.0 + root.shelf * 10000.0
         + (root.soft-clip ? 0.001 : 0.0) + (root.active ? 0.0001 : 0.0);
     property <string> hover-display: root.shelf-mode
-        ? ("Filter Cutoff: " + root.cutoff + " · Drive: " + root.drive + " dB")
+        ? ("Filter Cutoff: " + root.cutoff + " · Shelf Gain: " + round(-24.0 + 48.0 * clamp(root.resonance, 0, 1)) + " dB")
         : ("Filter Cutoff: " + root.cutoff + " · Resonance: " + round(root.resonance * 100) + " %");
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
@@ -243,15 +243,17 @@ export component FilterResponse inherits Rectangle {
         let band = clamp(1 - abs(blend - 1), 0, 1);
         let high = clamp(blend - 1, 0, 1);
         let gain = (low + band * ratio + high * ratio * ratio) / max(denominator, 0.000000001);
-        // Drive dB → linear amp (same control as DSP filter_drive / shelf gain)
-        // drive=0 → 1 → flat shelf / no vertical shift on SVF sketch
+        // Drive dB → linear amp (DSP pre-filter drive only; SH shelf gain comes from resonance)
+        // drive=0 → 1 → no overall SVF lift
         let drive-amp = pow(10, clamp(root.drive, -12, 20) / 20);
-        // Q tightens shelf transition / peak width (Resonance V-bar still useful in SH mode)
-        let slope = max(response-q, 0.5);
-        let low-shelf = pow((drive-amp * drive-amp + pow(ratio, slope)) / (1 + pow(ratio, slope)), 0.5);
-        let peak-w = abs(ratio - 1 / max(ratio, 0.0001)) * response-q;
-        let band-shelf = 1 + (drive-amp - 1) / (1 + peak-w * peak-w);
-        let high-shelf = pow((1 + drive-amp * drive-amp * pow(ratio, slope)) / (1 + pow(ratio, slope)), 0.5);
+        // SH: resonance 0…1 → −24…+24 dB shelf gain (matches shelf_gain_db_from_resonance)
+        let shelf-gain-db = -24.0 + 48.0 * clamp(root.resonance, 0, 1);
+        let shelf-amp = pow(10, shelf-gain-db / 20);
+        let slope = 1.0;
+        let low-shelf = pow((shelf-amp * shelf-amp + pow(ratio, slope)) / (1 + pow(ratio, slope)), 0.5);
+        let peak-w = abs(ratio - 1 / max(ratio, 0.0001));
+        let band-shelf = 1 + (shelf-amp - 1) / (1 + peak-w * peak-w);
+        let high-shelf = pow((1 + shelf-amp * shelf-amp * pow(ratio, slope)) / (1 + pow(ratio, slope)), 0.5);
         let shelf-response = root.shelf < 0.5 ? low-shelf : (root.shelf < 1.5 ? band-shelf : high-shelf);
         // SVF 12/24: show drive as overall gain so knob moves the curve; soft-clip not modeled
         let svf-gain = (root.style >= 0.5 ? gain * gain : gain) * drive-amp;
@@ -343,14 +345,9 @@ export component FilterResponse inherits Rectangle {
             let h = max(parent.height / 1px, 1.0);
             root.cutoff = 28 + clamp((self.mouse-x / 1px) / w, 0, 1) * 99;
             root.cutoff_changed(root.cutoff);
-            if root.shelf-mode {
-                // Y → Drive dB (−12…20); matches shelf boost control
-                root.drive = -12 + (1.0 - clamp((self.mouse-y / 1px) / h, 0, 1)) * 32;
-                root.drive_changed(root.drive);
-            } else {
-                root.resonance = 1.0 - clamp((self.mouse-y / 1px) / h, 0, 1);
-                root.resonance_changed(root.resonance);
-            }
+            // Y → resonance in all modes (SH maps res → shelf gain dB in DSP)
+            root.resonance = 1.0 - clamp((self.mouse-y / 1px) / h, 0, 1);
+            root.resonance_changed(root.resonance);
         }
         moved => {
             if !self.pressed { return; }
@@ -359,13 +356,8 @@ export component FilterResponse inherits Rectangle {
             let h = max(parent.height / 1px, 1.0);
             root.cutoff = 28 + clamp((self.mouse-x / 1px) / w, 0, 1) * 99;
             root.cutoff_changed(root.cutoff);
-            if root.shelf-mode {
-                root.drive = -12 + (1.0 - clamp((self.mouse-y / 1px) / h, 0, 1)) * 32;
-                root.drive_changed(root.drive);
-            } else {
-                root.resonance = 1.0 - clamp((self.mouse-y / 1px) / h, 0, 1);
-                root.resonance_changed(root.resonance);
-            }
+            root.resonance = 1.0 - clamp((self.mouse-y / 1px) / h, 0, 1);
+            root.resonance_changed(root.resonance);
         }
     }
 }

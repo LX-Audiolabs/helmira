@@ -1041,10 +1041,9 @@ export component AppWindow inherits Window {
                                     VerticalLayout {
                                         padding: Lx.pad-sm;
                                         spacing: 4px;
-                                        // shortcut: type enum later (ID ≥ 187); SVF default subtitle
                                         OnTitle {
                                             title: "FILTER";
-                                            subtitle: "SVF";
+                                            subtitle: root.ui_style == 2 ? "SH" : "SVF";
                                             on <=> root.ui_filter_on;
                                             toggled(on) => {
                                                 root.ui_filter_on = on;
@@ -1135,7 +1134,7 @@ export component AppWindow inherits Window {
                                     mod-dest-id: 13;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 13);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); };
-                                                        hover-label: root.ui_style == 2 ? "Shelf Q (bandwidth)" : "Resonance";
+                                                        hover-label: root.ui_style == 2 ? "Shelf Gain (−24…+24 dB)" : "Resonance";
                                                         display-multiply: 100; hover-unit: "%";
                                                         value: root.resonance; minimum: 0; maximum: 1; default-value: 0.5;
                                                         changed(v) => {

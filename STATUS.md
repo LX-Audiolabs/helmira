@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-16** (SH shelf lock + delay smoothing/equal-power mix + denser reverb shipped; next free ID 206)
+Last update: **2026-11-16** (SH+Delay/Reverb ship closed incl. SH UI shelf-gain graph + init size from params; next free ID 206)
 
 ## Mission (short)
 
@@ -53,12 +53,13 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | **UI B′** | **Layout reorganize: LX header/footer, OSC\|Filter+LFO\|FX tabs, Arp+Step pack, MOD tabs (ENV/Matrix/KB Mods), ENV ADSR mini-displays, widget fit (toggles/cycles + ui_* aliases for host sync), logo UI zoom 75/100/125. Wave/tempo stay knobs (cardinality).** | branch `feat/ui-layout-bprime` |
 | **Step Play Mode** | **ID 191: Forward/Backward/Pendulum bounce; Rule 2 `index_from_step_count` + monotonic `step_count`. No Random index (Smooth Random covers motion).** | local |
 | **Arp Latch + Smooth Random clock** | **ID 192 Arp Latch (held persists past note-off; 1→0 clears+releases); IDs 193–195 Smooth Random Rate/Sync/Tempo(+Freeze) — product-local clocked mono DSP replaces AURA `SmoothRandom` (target draw at hz + glide).** | local |
-| **FX pimp v1** | **Dist type 3 = real SinFold (product-local; type 2 stays WaveFold); Reverb 174 renamed Time; IDs 196–198 Delay Spread/Damp/Ping-pong; IDs 199–200 Reverb Pre-Delay (product-local 100ms line) + Size (AURA `Reverb::set_size` RT-safe, combs preallocated 2×). R3 chorus deferred.** | local |
+| **FX pimp v1** | **Dist type 3 = real SinFold (product-local; type 2 stays WaveFold); Reverb 174 renamed Time; IDs 196–198 Delay Spread/Damp/Ping-pong; IDs 199–200 Reverb Pre-Delay + Size (product-local dense BusReverb). R3 chorus deferred.** | local |
 | **Voice performance strip** | **CLAP IDs 201–205: Polyphony, Pitch Bend Range, Portamento, Portamento Type, Legato; MIDI bend/CC1/aftertouch/sustain; Helm-style glide + legato envelope continuity.** | local branch |
 | **Mod matrix expand + routing UX** | **Sources 0–13, destinations 0–85, sparse 16 routes; source badges arm, destination drag writes bipolar route amount only.** | local branch |
-| **SH + Delay/Reverb ship** | **SH resonance locks −24…+24 dB shelf gain; delay equal-power mix + parameter smoothing; product-local dense stereo reverb with 0…1 usable Time range. IDs 165–174 and 196–200 unchanged; next free 206.** | local |
+| **SH + Delay/Reverb ship** | **SH resonance → −24…+24 dB shelf gain (drive = pre-filter only); ParamMod ID 144 hits SH shelf; delay √wet + FB/time/mix smoothing, spread/damp/PP kept; product-local `BusReverb` 8comb+4AP stereo, equal-power wet, Time 0…1→0.3…3s T60, L/R pre-delay. IDs 165–174, 196–200 unchanged; next free **206**.** | `main` @ `aed24fd` |
+| **SH UI Task 5** | **Filter graph SH: Y-drag + curve + Res bar = shelf gain (not drive/Q); subtitle SH; reverb init size from params.** | local |
 
-**Milestones 2–4 + M4.5 + M5a + M5b + M5b.1 + M5c.1 complete on `main`. Voice performance + expanded modulation routing complete on this feature branch; no push.**
+**Milestones 2–4 + M4.5 + M5a + M5b + M5b.1 + M5c.1 + SH/Delay/Reverb ship DSP on `main`. Voice performance + expanded mod routing on `main`. Next free ID **206**.**
 
 **CLAP IDs:** **1–205** claimed (gaps none intentional beyond assigned). Next free = **206**. IDs **201–205** = Polyphony, Pitch Bend Range, Portamento, Portamento Type, Legato. ID 1 = master; IDs **185–200** retain prior assignments.
 
@@ -104,33 +105,43 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 - Pendulum = bounce (ends once). **No** Random index mode (explicit non-goal; Smooth Random is the noise modulator).
 - Smooth Random rate/sync/tempo DSP + CLAP landed (IDs 193–195); next free **196**.
 
+## SH + Delay/Reverb ship (closed DSP)
+
+- Spec/plan (gitignored): `docs/superpowers/specs/2026-11-16-sh-delay-reverb-ship-design.md`, `docs/superpowers/plans/2026-11-16-sh-delay-reverb-ship.md`.
+- SH: `shelf_gain_db_from_resonance`; Q=1; ParamMod 144 on shelf path.
+- Delay: `equal_power_mix` + `DelaySmoother`; IDs 165–170, 196–198.
+- Reverb: `src/fx_bus.rs` `BusReverb`; stereo pre-delay L/R; IDs 171–174, 199–200; Time range 0…1.
+- Task 5 UI: SH graph Y-drag + curve + Res label = shelf gain; subtitle SH.
+- Reverb `make_reverb` takes size from params on init/reset.
+
 ## Next
 
 | Slice | What | IDs | Notes |
 | ---: | --- | ---: | --- |
+| *(open)* | pick next product slice | ≥206 | FX pimp backlog parked |
 
-**Path (live):** per-osc spread → voice filter→stutter→formant→velocity/amp; bus dist→delay→DC→reverb→out. Mono arp feeds voice notes.
-IDs 185–200: Sub Shuffle / Filter Soft Clip / Supersaw Mix ×2 / Mono Floor / Noise Color / Step Play Mode / Arp Latch / Smooth Random clock / Delay spread-damp-style / Reverb pre-delay-size. IDs 201–205: Polyphony / Pitch Bend Range / Portamento / Portamento Type / Legato.
+**Path (live):** per-osc spread → voice filter→stutter→formant→velocity/amp; bus dist→delay→DC→reverb→MonoFloor→out. Mono arp feeds voice notes.
+IDs 185–200: Sub Shuffle / Filter Soft Clip / Supersaw Mix ×2 / Mono Floor / Noise Color / Step Play Mode / Arp Latch / Smooth Random clock / Delay spread-damp-style / Reverb pre-delay-size. IDs 201–205: Polyphony / Pitch Bend Range / Portamento / Portamento Type / Legato. Next free **206**.
 
 **FX routing lock:** fixed Helm order only. Distortion stays **post voice-sum bus** (before delay). No Dist pre/post-filter switch — filter character is SC+Drive on the voice path; Dist is separate bus FX.
 
 **Host-only / CLAP product locks:**
 - **No BPM slider** (Helm standalone had one). Tempo = CLAP host transport; missing → 120 fallback already in DSP. Sync knobs keep division index only.
 - **No on-screen keyboard** (Helm bottom keys). Notes from host/MIDI only.
-- Later FX pimp: Rust/AURA ports of *needed* Vital-style algorithms only; no C++ wrap, no Vital reorder UI.
+- Later FX pimp backlog (BitCrush, delay aux, width, chorus): park only — no C++ wrap, no Vital reorder UI.
 
-**Plan (gitignored docs):** `docs/superpowers/plans/2026-11-10-m5c1-lfo-matrix-ui.md`
-**Spec:** `docs/superpowers/specs/2026-11-10-m5c1-lfo-matrix-ui-design.md`
+**Plan (closed):** `docs/superpowers/plans/2026-11-16-sh-delay-reverb-ship.md` (Tasks 0–6)
 
 ## AURA after M5b.1
 
 Primitives used: SVF, Biquad shelf, `soft_clip_tanh`, `db_to_amplitude`,
-FormantFilter/Vowel, Distortion, DelayLine, tempo helpers, Reverb setters,
-`DcBlocker`. Stutter product-local. Known product shortcuts:
-- distortion type 3 SinFold → WaveFold
+FormantFilter/Vowel, Distortion, DelayLine, tempo helpers, `DcBlocker`.
+Stutter, dense bus reverb (`BusReverb`), SinFold type 3 = product-local.
+Known product shortcuts:
 - exact-zero DC snap remains product policy in Helmira
-Promote only after failing product A/B — `../AURA/docs/helmira-driven-gaps.md` § M4 12–20.
-M4.5 uses existing `unison_voice_pan_gains` and tempo helpers. No AURA change required.
+- SH Peak shelf ≠ Helm band-shelf math exact (ship Peak)
+Promote AURA only after failing product A/B — `../AURA/docs/helmira-driven-gaps.md`.
+M4.5 uses existing `unison_voice_pan_gains` and tempo helpers. No AURA change required for SH/Delay/Reverb ship.
 
 ## Later (flag, not scheduled)
 
