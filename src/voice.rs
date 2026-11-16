@@ -2208,7 +2208,7 @@ fn unison_pan_table(voices: usize, spread: f32) -> [(f32, f32); MAX_UNISON] {
 #[inline]
 fn apply_unison_pan(sample: f32, gain_l: f32, gain_r: f32) -> (f32, f32) {
     let max_g = gain_l.abs().max(gain_r.abs());
-    if !(max_g > 1e-12) {
+    if max_g.is_nan() || max_g <= 1e-12 {
         return (0.0, 0.0);
     }
     let boost = 1.0 / max_g;

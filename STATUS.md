@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-16** (mid/side voice FX + SH shelf gain-from-res; plan SH/Delay/Reverb ship next; next free ID 206)
+Last update: **2026-11-16** (SH shelf lock + delay smoothing/equal-power mix + denser reverb shipped; next free ID 206)
 
 ## Mission (short)
 
@@ -56,6 +56,7 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | **FX pimp v1** | **Dist type 3 = real SinFold (product-local; type 2 stays WaveFold); Reverb 174 renamed Time; IDs 196–198 Delay Spread/Damp/Ping-pong; IDs 199–200 Reverb Pre-Delay (product-local 100ms line) + Size (AURA `Reverb::set_size` RT-safe, combs preallocated 2×). R3 chorus deferred.** | local |
 | **Voice performance strip** | **CLAP IDs 201–205: Polyphony, Pitch Bend Range, Portamento, Portamento Type, Legato; MIDI bend/CC1/aftertouch/sustain; Helm-style glide + legato envelope continuity.** | local branch |
 | **Mod matrix expand + routing UX** | **Sources 0–13, destinations 0–85, sparse 16 routes; source badges arm, destination drag writes bipolar route amount only.** | local branch |
+| **SH + Delay/Reverb ship** | **SH resonance locks −24…+24 dB shelf gain; delay equal-power mix + parameter smoothing; product-local dense stereo reverb with 0…1 usable Time range. IDs 165–174 and 196–200 unchanged; next free 206.** | local |
 
 **Milestones 2–4 + M4.5 + M5a + M5b + M5b.1 + M5c.1 complete on `main`. Voice performance + expanded modulation routing complete on this feature branch; no push.**
 
@@ -107,7 +108,6 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 
 | Slice | What | IDs | Notes |
 | ---: | --- | ---: | --- |
-| **SH + Delay/Reverb ship** | SH finetune lock; delay √wet+smooth; denser product-local reverb | keep 165–174, 196–200; next free **206** | Spec `docs/superpowers/specs/2026-11-16-sh-delay-reverb-ship-design.md` · Plan `docs/superpowers/plans/2026-11-16-sh-delay-reverb-ship.md` · Handoff `docs/planning/2026-11-16-codex-handoff-sh-delay-reverb.md` (gitignored docs) |
 
 **Path (live):** per-osc spread → voice filter→stutter→formant→velocity/amp; bus dist→delay→DC→reverb→out. Mono arp feeds voice notes.
 IDs 185–200: Sub Shuffle / Filter Soft Clip / Supersaw Mix ×2 / Mono Floor / Noise Color / Step Play Mode / Arp Latch / Smooth Random clock / Delay spread-damp-style / Reverb pre-delay-size. IDs 201–205: Polyphony / Pitch Bend Range / Portamento / Portamento Type / Legato.
