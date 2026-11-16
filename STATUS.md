@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-16** (SH+Delay/Reverb ship closed incl. SH UI shelf-gain graph + init size from params; next free ID 206)
+Last update: **2026-11-16** (formant ON level: √Q makeup on AURA BandPass bank; SH+Delay/Reverb ship closed; next free ID 206)
 
 ## Mission (short)
 

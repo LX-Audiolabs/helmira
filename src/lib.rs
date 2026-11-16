@@ -2375,6 +2375,34 @@ mod tests {
     }
 
     #[test]
+    fn formant_on_keeps_usable_level_vs_dry() {
+        let dry = render_formant_case(0.0, 0.5, 0.5);
+        let wet = render_formant_case(1.0, 0.5, 0.5);
+        let energy = |s: &[f32]| s.iter().map(|x| x * x).sum::<f32>();
+        let peak = |s: &[f32]| s.iter().map(|x| x.abs()).fold(0.0_f32, f32::max);
+        let ed = energy(&dry).max(1e-12);
+        let ew = energy(&wet);
+        let pd = peak(&dry).max(1e-12);
+        let pw = peak(&wet);
+        assert!(
+            ew / ed > 0.35,
+            "formant wet energy too low: ratio {}",
+            ew / ed
+        );
+        assert!(
+            pw / pd > 0.35,
+            "formant wet peak too low: ratio {}",
+            pw / pd
+        );
+        assert!(
+            ew / ed < 4.0,
+            "formant wet energy too loud: ratio {}",
+            ew / ed
+        );
+        assert!(wet.iter().all(|s| s.is_finite()));
+    }
+
+    #[test]
     fn formant_off_bypasses_processing() {
         let a = render_formant_case(0.0, 0.0, 0.0);
         let b = render_formant_case(0.0, 1.0, 1.0);

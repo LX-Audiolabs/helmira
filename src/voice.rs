@@ -3494,7 +3494,10 @@ impl DspState {
                         if formant_dirty {
                             let _ = filter.set_params(frequency, q, 0.0);
                         }
-                        *amplitude = params.2;
+                        // shortcut: AURA BandPass is unity-peak / constant-skirt; Helm uses
+                        // kGainedBandPass (gain ≫ 1). √Q makeup keeps ON playable until
+                        // formant bank gains a true gained-BP or Helm table port.
+                        *amplitude = params.2 * q.sqrt();
                         output += filter.process_sample(mid) * *amplitude;
                     }
                     mid = if output.is_finite() { output } else { 0.0 };
