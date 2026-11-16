@@ -4954,6 +4954,25 @@ mod fx_pimp_reverb_tests {
         assert!((half / dry - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-5);
     }
 
+    #[test]
+    fn reverb_time_endpoints_are_finite_and_tail_energy_is_monotone() {
+        let tail_energy = |time| {
+            let impulse = render_reverb_with_controls(0.0, 0.5, time, 1.0, 48_000);
+            assert!(impulse.iter().all(|sample| sample.is_finite()));
+            impulse[36_000..]
+                .iter()
+                .map(|sample| sample * sample)
+                .sum::<f32>()
+        };
+        let short = tail_energy(0.0);
+        let middle = tail_energy(0.5);
+        let long = tail_energy(1.0);
+        assert!(
+            short < middle && middle < long,
+            "tail energy {short}, {middle}, {long}"
+        );
+    }
+
     fn onset(samples: &[f32]) -> usize {
         samples
             .iter()

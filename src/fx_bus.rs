@@ -162,13 +162,12 @@ impl BusReverb {
 
     pub(crate) fn set_time(&mut self, value: f32) {
         let value = if value.is_finite() {
-            value.clamp(0.8, 1.0)
+            value.clamp(0.0, 1.0)
         } else {
-            0.9
+            0.85
         };
-        let normalized = (value - 0.8) * 5.0;
-        // 0.8…1.0 maps to 0.3…5.7 s; ID 174 range is opened in the next task.
-        let decay_seconds = 0.3 + 5.4 * normalized;
+        // ID 174 maps 0…1 to a 0.3…3.0 s T60 range.
+        let decay_seconds = 0.3 + 2.7 * value;
         self.left.set_time(decay_seconds, self.sample_rate);
         self.right.set_time(decay_seconds, self.sample_rate);
     }

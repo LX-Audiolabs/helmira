@@ -916,12 +916,7 @@ pub struct HelmiraParams {
     pub reverb_damping: FloatParam,
     #[param(id = 173, name = "Reverb Mix", range = "linear(0, 1)", default = 0.5)]
     pub reverb_dry_wet: FloatParam,
-    #[param(
-        id = 174,
-        name = "Reverb Time",
-        range = "linear(0.8, 1)",
-        default = 0.9
-    )]
+    #[param(id = 174, name = "Reverb Time", range = "linear(0, 1)", default = 0.85)]
     pub reverb_feedback: FloatParam,
     #[param(
         id = 199,
@@ -1250,6 +1245,28 @@ mod tests {
         let destination = HelmiraParams::default();
         assert!(decode_state(&destination, &blob));
         assert_eq!(destination.get_plain(1), Some(0.37));
+    }
+
+    #[test]
+    fn reverb_time_range_widens_without_reusing_id() {
+        let params = HelmiraParams::default();
+        assert_eq!(params.get_plain(174), Some(0.85));
+        let info = params
+            .param_infos()
+            .into_iter()
+            .find(|info| info.id == 174)
+            .unwrap();
+        assert_eq!((info.range.min(), info.range.max()), (0.0, 1.0));
+    }
+
+    #[test]
+    fn reverb_time_old_plain_value_decodes_after_range_widening() {
+        let source = HelmiraParams::default();
+        source.set_plain(174, 0.9);
+        let blob = encode_state(&source);
+        let destination = HelmiraParams::default();
+        assert!(decode_state(&destination, &blob));
+        assert_eq!(destination.get_plain(174), Some(0.9));
     }
 
     #[test]
@@ -1791,7 +1808,7 @@ mod tests {
             (171, "Reverb On", 0.0, 1.0, 0.0),
             (172, "Reverb Damping", 0.0, 1.0, 0.5),
             (173, "Reverb Mix", 0.0, 1.0, 0.5),
-            (174, "Reverb Time", 0.8, 1.0, 0.9),
+            (174, "Reverb Time", 0.0, 1.0, 0.85),
         ];
         let infos = params.param_infos();
         for (id, name, min, max, default) in expected {
