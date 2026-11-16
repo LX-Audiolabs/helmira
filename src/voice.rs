@@ -470,6 +470,7 @@ fn apply_dc(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn apply_reverb(
     params: &HelmiraParams,
     routes: &SparseModAccum,
@@ -477,7 +478,8 @@ fn apply_reverb(
     range: Range<usize>,
     sample_rate: f32,
     reverb: &mut BusReverb,
-    pre_delay: &mut DelayLine,
+    pre_delay_l: &mut DelayLine,
+    pre_delay_r: &mut DelayLine,
 ) {
     if params.reverb_on.value() < 0.5 {
         return;
@@ -502,13 +504,16 @@ fn apply_reverb(
     if buffer.num_outputs() == 1 {
         for index in range {
             let dry_sample = buffer.output(0)[index];
-            pre_delay.write(if dry_sample.is_finite() {
+            let input = if dry_sample.is_finite() {
                 dry_sample
             } else {
                 0.0
-            });
-            let delayed = pre_delay.read(pre_delay_samples);
-            let (wet_l, wet_r) = reverb.process_lr(delayed, delayed);
+            };
+            pre_delay_l.write(input);
+            pre_delay_r.write(input);
+            let delayed_l = pre_delay_l.read(pre_delay_samples);
+            let delayed_r = pre_delay_r.read(pre_delay_samples);
+            let (wet_l, wet_r) = reverb.process_lr(delayed_l, delayed_r);
             let wet_sample = 0.5 * (wet_l + wet_r);
             let output = dry_sample * dry_gain + wet_sample * wet_gain;
             buffer.output(0)[index] = if output.is_finite() { output } else { 0.0 };
@@ -517,10 +522,11 @@ fn apply_reverb(
         for index in range {
             let dry_l = buffer.output(0)[index];
             let dry_r = buffer.output(1)[index];
-            let mid = 0.5 * (dry_l + dry_r);
-            pre_delay.write(if mid.is_finite() { mid } else { 0.0 });
-            let delayed = pre_delay.read(pre_delay_samples);
-            let (wet_l, wet_r) = reverb.process_lr(delayed, delayed);
+            pre_delay_l.write(if dry_l.is_finite() { dry_l } else { 0.0 });
+            pre_delay_r.write(if dry_r.is_finite() { dry_r } else { 0.0 });
+            let delayed_l = pre_delay_l.read(pre_delay_samples);
+            let delayed_r = pre_delay_r.read(pre_delay_samples);
+            let (wet_l, wet_r) = reverb.process_lr(delayed_l, delayed_r);
             let left = dry_l * dry_gain + wet_l * wet_gain;
             let right = dry_r * dry_gain + wet_r * wet_gain;
             buffer.output(0)[index] = if left.is_finite() { left } else { 0.0 };
@@ -2607,6 +2613,7 @@ pub struct DspState {
     dc_r: DcBlocker,
     reverb: BusReverb,
     reverb_pre_delay: DelayLine,
+    reverb_pre_delay_r: DelayLine,
     mono_floor: MonoFloor,
     arp: ArpEngine,
     arp_rng: u32,
@@ -2673,6 +2680,7 @@ impl DspState {
             dc_r: DcBlocker::new(),
             reverb: make_reverb(sr, damping, feedback),
             reverb_pre_delay: DelayLine::new(MAX_PRE_DELAY_SAMPLES),
+            reverb_pre_delay_r: DelayLine::new(MAX_PRE_DELAY_SAMPLES),
             mono_floor: MonoFloor::new(sr),
             arp: ArpEngine::new(),
             arp_rng: 0x4a7f_31d2,
@@ -2726,6 +2734,7 @@ impl DspState {
         self.delay_damp_r = 0.0;
         self.delay_smoother = DelaySmoother::default();
         self.reverb_pre_delay.clear();
+        self.reverb_pre_delay_r.clear();
         self.dc_l.reset();
         self.dc_r.reset();
         self.reverb = make_reverb(sr, damping, feedback);
@@ -3437,7 +3446,9 @@ impl DspState {
                         }
                         _ => {
                             let shelf = &mut voice.shelves[shelf_index];
-                            let shelf_gain_db = shelf_gain_db_from_resonance(resonance);
+                            let shelf_gain_db = shelf_gain_db_from_resonance(
+                                resonance + finite_mod(voice.pn_res_mod),
+                            );
                             if filter_dirty {
                                 let _ = shelf.set_params(cutoff, 1.0, shelf_gain_db);
                             }
@@ -3574,6 +3585,7 @@ impl DspState {
             self.sr,
             &mut self.reverb,
             &mut self.reverb_pre_delay,
+            &mut self.reverb_pre_delay_r,
         );
         let master_gain = (1.0 + routes.amount(55)).max(0.0);
         for channel in 0..buffer.num_outputs() {
@@ -4921,6 +4933,7 @@ mod fx_pimp_reverb_tests {
         let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, frames);
         let mut reverb = BusReverb::new(48_000.0);
         let mut pre = DelayLine::new(MAX_PRE_DELAY_SAMPLES);
+        let mut pre_r = DelayLine::new(MAX_PRE_DELAY_SAMPLES);
         apply_reverb(
             &params,
             &SparseModAccum::default(),
@@ -4929,8 +4942,36 @@ mod fx_pimp_reverb_tests {
             48_000.0,
             &mut reverb,
             &mut pre,
+            &mut pre_r,
         );
         left
+    }
+
+    fn render_reverb_side_impulse(frames: usize) -> (Vec<f32>, Vec<f32>) {
+        let params = HelmiraParams::default();
+        params.set_plain(171, 1.0);
+        params.set_plain(173, 1.0);
+        params.set_plain(174, 0.9);
+        let mut left = vec![0.0f32; frames];
+        let mut right = vec![0.0f32; frames];
+        left[0] = 1.0;
+        right[0] = -1.0;
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, frames);
+        let mut reverb = BusReverb::new(48_000.0);
+        let mut pre = DelayLine::new(MAX_PRE_DELAY_SAMPLES);
+        let mut pre_r = DelayLine::new(MAX_PRE_DELAY_SAMPLES);
+        apply_reverb(
+            &params,
+            &SparseModAccum::default(),
+            &mut buffer,
+            0..frames,
+            48_000.0,
+            &mut reverb,
+            &mut pre,
+            &mut pre_r,
+        );
+        (left, right)
     }
 
     #[test]
@@ -4952,6 +4993,16 @@ mod fx_pimp_reverb_tests {
         let dry = render_reverb_with_controls(0.0, 0.5, 0.9, 0.0, 1)[0];
         let half = render_reverb_with_controls(0.0, 0.5, 0.9, 0.5, 1)[0];
         assert!((half / dry - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-5);
+    }
+
+    #[test]
+    fn reverb_preserves_stereo_side_input_in_wet_signal() {
+        let (left, right) = render_reverb_side_impulse(8_000);
+        let energy = left.iter().chain(&right).map(|x| x * x).sum::<f32>();
+        assert!(
+            energy > 1e-6,
+            "stereo side impulse lost in reverb: {energy}"
+        );
     }
 
     #[test]

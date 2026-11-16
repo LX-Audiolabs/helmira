@@ -1310,11 +1310,47 @@ mod tests {
         render_block(&mut state, &params, notes, 512, 48_000.0).0
     }
 
+    fn render_sh_res_param_mod(amount: f64) -> Vec<f32> {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(6, 1.0);
+        params.set_plain(9, 4.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(17, 0.0);
+        params.set_plain(142, 1.0);
+        params.set_plain(143, 72.0);
+        params.set_plain(144, 0.5);
+        params.set_plain(148, 2.0); // SH
+        params.set_plain(149, 2.0); // high shelf
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 7, 60, 1.0));
+        notes.push(NoteEvent {
+            sample_offset: 1,
+            note_id: 7,
+            port_index: 0,
+            channel: 0,
+            key: 60,
+            kind: NoteEventKind::ParamMod {
+                param_id: 144,
+                amount,
+            },
+        });
+        render_block(&mut state, &params, notes, 512, 48_000.0).0
+    }
+
     #[test]
     fn param_mod_cutoff_changes_timbre_per_note() {
         let low = render_param_mod(143, -0.5);
         let high = render_param_mod(143, 0.5);
         assert!(low.iter().zip(high).any(|(a, b)| (a - b).abs() > 1e-5));
+    }
+
+    #[test]
+    fn param_mod_resonance_changes_sh_shelf_gain_per_note() {
+        let lower = render_sh_res_param_mod(-0.4);
+        let higher = render_sh_res_param_mod(0.4);
+        assert!(lower.iter().zip(higher).any(|(a, b)| (a - b).abs() > 1e-5));
     }
 
     #[test]
