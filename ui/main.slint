@@ -2157,7 +2157,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 77;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 77);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Reverb Time"; display-multiply: 100; hover-unit: "%"; label: "TIME"; value <=> root.reverb_fb; minimum: 0.8; maximum: 1; default-value: 0.9; small: true; changed(v) => { root.reverb_fb_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Reverb Time"; display-multiply: 100; hover-unit: "%"; label: "TIME"; value <=> root.reverb_fb; minimum: 0; maximum: 1; default-value: 0.85; small: true; changed(v) => { root.reverb_fb_changed(v); } }
                                         LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 78;
