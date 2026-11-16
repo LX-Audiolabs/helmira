@@ -208,6 +208,65 @@ fn apply_distortion(
     }
 }
 
+fn equal_power_mix(mix: f32) -> (f32, f32) {
+    let mix = if mix.is_finite() {
+        mix.clamp(0.0, 1.0)
+    } else {
+        0.5
+    };
+    ((1.0 - mix).sqrt(), mix.sqrt())
+}
+
+#[derive(Clone, Copy)]
+struct DelaySmoother {
+    feedback: f32,
+    dry: f32,
+    wet: f32,
+    delay_l_samples: f32,
+    delay_r_samples: f32,
+    initialized: bool,
+}
+
+impl Default for DelaySmoother {
+    fn default() -> Self {
+        Self {
+            feedback: 0.0,
+            dry: 1.0,
+            wet: 0.0,
+            delay_l_samples: 1.0,
+            delay_r_samples: 1.0,
+            initialized: false,
+        }
+    }
+}
+
+impl DelaySmoother {
+    fn advance(
+        &mut self,
+        coeff: f32,
+        feedback: f32,
+        dry: f32,
+        wet: f32,
+        delay_l_samples: f32,
+        delay_r_samples: f32,
+    ) {
+        if !self.initialized {
+            self.feedback = feedback;
+            self.dry = dry;
+            self.wet = wet;
+            self.delay_l_samples = delay_l_samples;
+            self.delay_r_samples = delay_r_samples;
+            self.initialized = true;
+            return;
+        }
+        self.feedback += coeff * (feedback - self.feedback);
+        self.dry += coeff * (dry - self.dry);
+        self.wet += coeff * (wet - self.wet);
+        self.delay_l_samples += coeff * (delay_l_samples - self.delay_l_samples);
+        self.delay_r_samples += coeff * (delay_r_samples - self.delay_r_samples);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn apply_delay(
     params: &HelmiraParams,
@@ -220,6 +279,7 @@ fn apply_delay(
     delay_r: &mut DelayLine,
     damp_l: &mut f32,
     damp_r: &mut f32,
+    smoother: &mut DelaySmoother,
 ) {
     if params.delay_on.value() < 0.5 {
         return;
@@ -260,21 +320,32 @@ fn apply_delay(
     let coeff = 1.0 - damp * damp;
     let delay_l_samples = (base_delay * (1.0 - spread * 0.5)).clamp(1.0, MAX_DELAY_SAMPLES_F);
     let delay_r_samples = (base_delay * (1.0 + spread * 0.5)).clamp(1.0, MAX_DELAY_SAMPLES_F);
+    let (dry, wet) = equal_power_mix(mix);
+    let smoothing = 1.0 - (-1.0 / (sample_rate.max(1.0) * 0.01)).exp();
 
     if buffer.num_outputs() == 1 {
         for sample in &mut buffer.output(0)[range] {
+            smoother.advance(smoothing, feedback, dry, wet, base_delay, base_delay);
             let input = if sample.is_finite() { *sample } else { 0.0 };
-            let delayed = delay_l.read(base_delay);
+            let delayed = delay_l.read(smoother.delay_l_samples);
             *damp_l = *damp_l + coeff * (delayed - *damp_l);
-            let written = input + *damp_l * feedback;
+            let written = input + *damp_l * smoother.feedback;
             delay_l.write(if written.is_finite() { written } else { 0.0 });
-            let output = input * (1.0 - mix) + delayed * mix;
+            let output = input * smoother.dry + delayed * smoother.wet;
             *sample = if output.is_finite() { output } else { 0.0 };
         }
         return;
     }
 
     for index in range {
+        smoother.advance(
+            smoothing,
+            feedback,
+            dry,
+            wet,
+            delay_l_samples,
+            delay_r_samples,
+        );
         let in_l = if buffer.output(0)[index].is_finite() {
             buffer.output(0)[index]
         } else {
@@ -285,19 +356,25 @@ fn apply_delay(
         } else {
             0.0
         };
-        let d_l = delay_l.read(delay_l_samples);
-        let d_r = delay_r.read(delay_r_samples);
+        let d_l = delay_l.read(smoother.delay_l_samples);
+        let d_r = delay_r.read(smoother.delay_r_samples);
         *damp_l = *damp_l + coeff * (d_l - *damp_l);
         *damp_r = *damp_r + coeff * (d_r - *damp_r);
         let (w_l, w_r) = if style == 1.0 {
-            (in_l + *damp_r * feedback, in_r + *damp_l * feedback)
+            (
+                in_l + *damp_r * smoother.feedback,
+                in_r + *damp_l * smoother.feedback,
+            )
         } else {
-            (in_l + *damp_l * feedback, in_r + *damp_r * feedback)
+            (
+                in_l + *damp_l * smoother.feedback,
+                in_r + *damp_r * smoother.feedback,
+            )
         };
         delay_l.write(if w_l.is_finite() { w_l } else { 0.0 });
         delay_r.write(if w_r.is_finite() { w_r } else { 0.0 });
-        let out_l = in_l * (1.0 - mix) + d_l * mix;
-        let out_r = in_r * (1.0 - mix) + d_r * mix;
+        let out_l = in_l * smoother.dry + d_l * smoother.wet;
+        let out_r = in_r * smoother.dry + d_r * smoother.wet;
         buffer.output(0)[index] = if out_l.is_finite() { out_l } else { 0.0 };
         buffer.output(1)[index] = if out_r.is_finite() { out_r } else { 0.0 };
     }
@@ -2511,6 +2588,7 @@ pub struct DspState {
     delay_r: DelayLine,
     delay_damp_l: f32,
     delay_damp_r: f32,
+    delay_smoother: DelaySmoother,
     dc_l: DcBlocker,
     dc_r: DcBlocker,
     reverb: Reverb,
@@ -2576,6 +2654,7 @@ impl DspState {
             delay_r: DelayLine::new(MAX_DELAY_SAMPLES),
             delay_damp_l: 0.0,
             delay_damp_r: 0.0,
+            delay_smoother: DelaySmoother::default(),
             dc_l: DcBlocker::new(),
             dc_r: DcBlocker::new(),
             reverb: make_reverb(sr, damping, feedback),
@@ -2631,6 +2710,7 @@ impl DspState {
         self.delay_r.clear();
         self.delay_damp_l = 0.0;
         self.delay_damp_r = 0.0;
+        self.delay_smoother = DelaySmoother::default();
         self.reverb_pre_delay.clear();
         self.dc_l.reset();
         self.dc_r.reset();
@@ -3491,6 +3571,7 @@ impl DspState {
             &mut self.delay_r,
             &mut self.delay_damp_l,
             &mut self.delay_damp_r,
+            &mut self.delay_smoother,
         );
         apply_dc(buffer, from..to, &mut self.dc_l, &mut self.dc_r);
         apply_reverb(
@@ -4606,6 +4687,72 @@ mod smooth_random_clock_tests {
 mod fx_pimp_delay_tests {
     use super::*;
 
+    #[test]
+    fn delay_equal_power_mix_half_preserves_more_dry_energy_than_linear() {
+        let (dry, wet) = equal_power_mix(0.5);
+        assert!((dry * dry + wet * wet - 1.0).abs() < 1e-6);
+        assert!((dry - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-6);
+        assert!((wet - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-6);
+    }
+
+    #[test]
+    fn delay_feedback_smoothed_no_impulse_spike_on_param_jump() {
+        let params = HelmiraParams::default();
+        params.set_plain(165, 1.0);
+        params.set_plain(166, 0.0);
+        params.set_plain(167, 0.5);
+        params.set_plain(168, 4.0);
+        params.set_plain(169, 0.0);
+        let mut delay_l = DelayLine::new(MAX_DELAY_SAMPLES);
+        let mut delay_r = DelayLine::new(MAX_DELAY_SAMPLES);
+        let mut damp_l = 0.0;
+        let mut damp_r = 0.0;
+        let mut smoother = DelaySmoother::default();
+        let mut left = vec![0.0; 64];
+        let mut right = vec![0.0; 64];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 64);
+        apply_delay(
+            &params,
+            &SparseModAccum::default(),
+            &mut buffer,
+            0..64,
+            48_000.0,
+            120.0,
+            &mut delay_l,
+            &mut delay_r,
+            &mut damp_l,
+            &mut damp_r,
+            &mut smoother,
+        );
+        let previous_delay = smoother.delay_l_samples;
+
+        params.set_plain(166, 0.9);
+        params.set_plain(168, -2.0);
+        let mut left = [1.0];
+        let mut right = [0.0];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 1);
+        apply_delay(
+            &params,
+            &SparseModAccum::default(),
+            &mut buffer,
+            0..1,
+            48_000.0,
+            120.0,
+            &mut delay_l,
+            &mut delay_r,
+            &mut damp_l,
+            &mut damp_r,
+            &mut smoother,
+        );
+        let target_delay = (48_000.0 / helm_exp_hz(-2.0)).min(MAX_DELAY_SAMPLES_F);
+        assert!(smoother.feedback > 0.0 && smoother.feedback < 0.9);
+        assert!(smoother.delay_l_samples > previous_delay);
+        assert!(smoother.delay_l_samples < target_delay);
+        assert!(left[0].is_finite() && left[0].abs() < 2.0);
+    }
+
     fn render_delay_stereo(
         spread: f32,
         damp: f32,
@@ -4634,6 +4781,7 @@ mod fx_pimp_delay_tests {
         let mut dr = DelayLine::new(MAX_DELAY_SAMPLES);
         let mut damp_l = 0.0f32;
         let mut damp_r = 0.0f32;
+        let mut smoother = DelaySmoother::default();
         apply_delay(
             &params,
             &SparseModAccum::default(),
@@ -4645,6 +4793,7 @@ mod fx_pimp_delay_tests {
             &mut dr,
             &mut damp_l,
             &mut damp_r,
+            &mut smoother,
         );
         (left, right)
     }
@@ -4698,6 +4847,7 @@ mod fx_pimp_delay_tests {
         let mut delay_r = DelayLine::new(MAX_DELAY_SAMPLES);
         let mut damp_l = 0.0;
         let mut damp_r = 0.0;
+        let mut smoother = DelaySmoother::default();
 
         apply_delay(
             &params,
@@ -4710,6 +4860,7 @@ mod fx_pimp_delay_tests {
             &mut delay_r,
             &mut damp_l,
             &mut damp_r,
+            &mut smoother,
         );
 
         assert!(
