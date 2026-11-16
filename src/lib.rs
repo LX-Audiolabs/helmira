@@ -2104,6 +2104,17 @@ mod tests {
         params.set_plain(149, shelf);
         render_filter_case(&params)
     }
+    fn render_filter_shelf(resonance: f64) -> Vec<f32> {
+        let params = HelmiraParams::default();
+        params.set_plain(142, 1.0);
+        params.set_plain(143, 64.0);
+        params.set_plain(144, resonance);
+        params.set_plain(147, 0.0);
+        params.set_plain(148, 2.0);
+        params.set_plain(149, 2.0);
+        render_filter_case(&params)
+    }
+
 
     #[test]
     fn filter_drive_changes_timbre() {
@@ -2168,6 +2179,28 @@ mod tests {
                 .iter()
                 .zip(&modes[2])
                 .any(|(a, b)| (a - b).abs() > 1e-6)
+        );
+    }
+
+    #[test]
+    fn filter_shelf_low_vs_high_differ_at_same_res() {
+        let low = render_filter_style(2.0, 0.0, 0.0);
+        let high = render_filter_style(2.0, 0.0, 2.0);
+        assert!(
+            low.iter().zip(&high).any(|(a, b)| (a - b).abs() > 1e-4),
+            "low and high SH shelves should differ at equal resonance and zero drive"
+        );
+    }
+
+    #[test]
+    fn filter_shelf_mid_resonance_between_extremes_energy() {
+        let energy = |samples: &[f32]| samples.iter().map(|sample| sample * sample).sum::<f32>();
+        let low = energy(&render_filter_shelf(0.0));
+        let mid = energy(&render_filter_shelf(0.5));
+        let high = energy(&render_filter_shelf(1.0));
+        assert!(
+            low < mid && mid < high,
+            "high-shelf energy should increase with resonance: {low}, {mid}, {high}"
         );
     }
 
