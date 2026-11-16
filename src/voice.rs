@@ -13,7 +13,6 @@ use aura::dsp::mod_route_table::{ModRoute, ModRouteTable};
 use aura::dsp::modulation::{Lfo, LfoShape};
 use aura::dsp::oscillator::{Oscillator, Waveform};
 use aura::dsp::panning::{PanLaw, unison_voice_pan_gains};
-use aura::dsp::reverb::Reverb;
 use aura::dsp::synth::formant::Vowel;
 use aura::dsp::tempo::{hz_from_tempo, phase_from_beats};
 use aura::midi::MidiStatus;
@@ -22,6 +21,7 @@ use aura::prelude::*;
 
 use crate::HelmiraParams;
 use crate::arp::{ArpEngine, ArpEvent, ArpOutBuf, ArpPattern};
+use crate::fx_bus::BusReverb;
 
 const MAX_VOICES: usize = 32;
 const MAX_UNISON: usize = 15;
@@ -400,14 +400,6 @@ fn map_reverb_damping(value: f32) -> f32 {
     }
 }
 
-fn map_reverb_feedback(value: f32) -> f32 {
-    if value.is_finite() {
-        value.clamp(0.8, 1.0)
-    } else {
-        0.9
-    }
-}
-
 fn map_reverb_size(value: f32) -> f32 {
     if value.is_finite() {
         value.clamp(0.0, 1.0)
@@ -425,15 +417,12 @@ fn map_pre_delay_samples(ms: f32, sample_rate: f32) -> f32 {
     (ms * sample_rate / 1000.0).clamp(0.0, MAX_PRE_DELAY_SAMPLES_F)
 }
 
-fn make_reverb(sample_rate: f32, damping: f32, feedback: f32) -> Reverb {
-    Reverb::new(
-        map_reverb_feedback(feedback),
-        map_reverb_damping(damping),
-        0.0,
-        1.0,
-        sample_rate,
-    )
-    .unwrap_or_else(|_| unreachable!("sanitized sample rate permits valid reverb parameters"))
+fn make_reverb(sample_rate: f32, damping: f32, time: f32) -> BusReverb {
+    let mut reverb = BusReverb::new(sample_rate);
+    reverb.set_damping(damping);
+    reverb.set_size(0.5);
+    reverb.set_time(time);
+    reverb
 }
 
 fn apply_dc(
@@ -487,7 +476,7 @@ fn apply_reverb(
     buffer: &mut AudioBuffer<'_, f32>,
     range: Range<usize>,
     sample_rate: f32,
-    reverb: &mut Reverb,
+    reverb: &mut BusReverb,
     pre_delay: &mut DelayLine,
 ) {
     if params.reverb_on.value() < 0.5 {
@@ -496,12 +485,10 @@ fn apply_reverb(
     reverb.set_damping(map_reverb_damping(
         params.reverb_damping.value() + routes.amount(75),
     ));
-    reverb.set_decay(map_reverb_feedback(
-        params.reverb_feedback.value() + routes.amount(77),
-    ));
     reverb.set_size(map_reverb_size(
         params.reverb_size.value() + routes.amount(79),
     ));
+    reverb.set_time(params.reverb_feedback.value() + routes.amount(77));
     let pre_delay_samples = map_pre_delay_samples(
         params.reverb_pre_delay.value() + routes.amount(78),
         sample_rate,
@@ -511,15 +498,19 @@ fn apply_reverb(
     } else {
         0.5
     };
-    reverb.mix = 1.0;
+    let (dry_gain, wet_gain) = equal_power_mix(mix);
     if buffer.num_outputs() == 1 {
         for index in range {
-            let dry = buffer.output(0)[index];
-            pre_delay.write(if dry.is_finite() { dry } else { 0.0 });
+            let dry_sample = buffer.output(0)[index];
+            pre_delay.write(if dry_sample.is_finite() {
+                dry_sample
+            } else {
+                0.0
+            });
             let delayed = pre_delay.read(pre_delay_samples);
-            let (wet_l, wet_r) = reverb.process_sample(delayed);
-            let wet = 0.5 * (wet_l + wet_r);
-            let output = dry * (1.0 - mix) + wet * mix;
+            let (wet_l, wet_r) = reverb.process_lr(delayed, delayed);
+            let wet_sample = 0.5 * (wet_l + wet_r);
+            let output = dry_sample * dry_gain + wet_sample * wet_gain;
             buffer.output(0)[index] = if output.is_finite() { output } else { 0.0 };
         }
     } else {
@@ -529,9 +520,9 @@ fn apply_reverb(
             let mid = 0.5 * (dry_l + dry_r);
             pre_delay.write(if mid.is_finite() { mid } else { 0.0 });
             let delayed = pre_delay.read(pre_delay_samples);
-            let (wet_l, wet_r) = reverb.process_sample(delayed);
-            let left = dry_l * (1.0 - mix) + wet_l * mix;
-            let right = dry_r * (1.0 - mix) + wet_r * mix;
+            let (wet_l, wet_r) = reverb.process_lr(delayed, delayed);
+            let left = dry_l * dry_gain + wet_l * wet_gain;
+            let right = dry_r * dry_gain + wet_r * wet_gain;
             buffer.output(0)[index] = if left.is_finite() { left } else { 0.0 };
             buffer.output(1)[index] = if right.is_finite() { right } else { 0.0 };
         }
@@ -2614,7 +2605,7 @@ pub struct DspState {
     delay_smoother: DelaySmoother,
     dc_l: DcBlocker,
     dc_r: DcBlocker,
-    reverb: Reverb,
+    reverb: BusReverb,
     reverb_pre_delay: DelayLine,
     mono_floor: MonoFloor,
     arp: ArpEngine,
@@ -4906,11 +4897,21 @@ mod fx_pimp_reverb_tests {
     use super::*;
 
     fn render_reverb_stereo(pre_delay_ms: f32, size: f32, frames: usize) -> Vec<f32> {
+        render_reverb_with_controls(pre_delay_ms, size, 0.9, 1.0, frames)
+    }
+
+    fn render_reverb_with_controls(
+        pre_delay_ms: f32,
+        size: f32,
+        time: f32,
+        mix: f32,
+        frames: usize,
+    ) -> Vec<f32> {
         let params = HelmiraParams::default();
         params.set_plain(171, 1.0); // reverb on
         params.set_plain(172, 0.5); // damping
-        params.set_plain(173, 1.0); // wet only
-        params.set_plain(174, 0.9); // time
+        params.set_plain(173, f64::from(mix));
+        params.set_plain(174, f64::from(time));
         params.set_plain(199, f64::from(pre_delay_ms));
         params.set_plain(200, f64::from(size));
         let mut left = vec![0.0f32; frames];
@@ -4918,7 +4919,7 @@ mod fx_pimp_reverb_tests {
         left[0] = 1.0; // impulse
         let mut outputs = [&mut left[..], &mut right[..]];
         let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, frames);
-        let mut reverb = make_reverb(48_000.0, 0.5, 0.9);
+        let mut reverb = BusReverb::new(48_000.0);
         let mut pre = DelayLine::new(MAX_PRE_DELAY_SAMPLES);
         apply_reverb(
             &params,
@@ -4930,6 +4931,27 @@ mod fx_pimp_reverb_tests {
             &mut pre,
         );
         left
+    }
+
+    #[test]
+    fn reverb_impulse_tail_energy_after_half_second_above_floor() {
+        let impulse = render_reverb_stereo(0.0, 0.5, 48_000);
+        let tail_energy = impulse[36_000..]
+            .iter()
+            .map(|sample| sample * sample)
+            .sum::<f32>();
+        assert!(impulse.iter().all(|sample| sample.is_finite()));
+        assert!(
+            tail_energy > 0.0001,
+            "tail energy {tail_energy} should beat pre-slice 0.00005896"
+        );
+    }
+
+    #[test]
+    fn reverb_equal_power_mix_at_half() {
+        let dry = render_reverb_with_controls(0.0, 0.5, 0.9, 0.0, 1)[0];
+        let half = render_reverb_with_controls(0.0, 0.5, 0.9, 0.5, 1)[0];
+        assert!((half / dry - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-5);
     }
 
     fn onset(samples: &[f32]) -> usize {
