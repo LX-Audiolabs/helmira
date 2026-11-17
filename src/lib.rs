@@ -11,6 +11,7 @@ use std::sync::Arc;
 use aura::prelude::*;
 
 pub(crate) mod arp;
+mod controls;
 mod editor;
 mod file_dialog;
 mod fx_bus;
