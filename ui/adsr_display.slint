@@ -14,6 +14,7 @@ export component AdsrStageBar inherits Rectangle {
     in property <float> mod-current-amount: 0.0;
     callback changed(float);
     callback mod-amount-changed(int, int, float);
+    callback mod-inspect(int, int);
 
     height: 14px;
     vertical-stretch: 0;
@@ -24,7 +25,7 @@ export component AdsrStageBar inherits Rectangle {
     clip: true;
 
     property <float> norm: clamp((root.value - root.minimum) / max(root.maximum - root.minimum, 0.0001), 0, 1);
-    property <string> hover-display: root.hover-label + ": " + root.value;
+    property <string> hover-display: root.hover-label + ": " + root.value + (root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? "  mod " + round(ta.amount-preview * 100.0) / 100.0 : "");
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     // Free-geometry children without x default to CENTER in FemtoVG — pin left.
@@ -39,33 +40,58 @@ export component AdsrStageBar inherits Rectangle {
     ta := TouchArea {
         property <float> amount-start: 0.0;
         property <float> start-y: 0.0;
+        property <float> amount-preview: 0.0;
         property <bool> amount-drag-active: false;
+        property <bool> block-base-drag: false;
+        property <bool> suppress-click: false;
         changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
         function apply_x(mx: length) {
             let n = clamp((mx / 1px) / max(parent.width / 1px, 1.0), 0, 1);
             root.value = root.minimum + n * (root.maximum - root.minimum);
             root.changed(root.value);
         }
-        clicked => { if root.mod-armed-source < 0 || root.mod-dest-id < 0 { self.apply_x(self.mouse-x); } }
+        clicked => {
+            if self.suppress-click { self.suppress-click = false; return; }
+            if root.mod-armed-source < 0 || root.mod-dest-id < 0 { self.apply_x(self.mouse-x); }
+        }
         moved => {
-            if !self.pressed { return; }
+            if !self.pressed || self.block-base-drag { return; }
+            if self.amount-drag-active && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                self.amount-preview = clamp(self.amount-start + (self.start-y - self.mouse-y / 1px) * 0.006, -1, 1);
+                root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, self.amount-preview);
+                return;
+            }
             if root.mod-armed-source >= 0 && root.mod-dest-id >= 0 { return; }
             self.apply_x(self.mouse-x);
         }
         pointer-event(e) => {
-            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left && !e.modifiers.control {
+                self.block-base-drag = false;
+                self.suppress-click = false;
+            }
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
                 self.amount-drag-active = false;
-                root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, 0.0);
-            } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                self.block-base-drag = false;
+                self.suppress-click = false;
                 root.value = root.default-value;
                 root.changed(root.value);
+            } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.left && e.modifiers.control {
+                self.amount-drag-active = false;
+                self.block-base-drag = true;
+                self.suppress-click = true;
+                if root.mod-armed-source >= 0 && root.mod-dest-id >= 0 { root.mod-inspect(0, root.mod-dest-id); }
             } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.left && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                self.block-base-drag = false;
+                self.suppress-click = false;
                 self.amount-drag-active = true;
                 self.amount-start = root.mod-current-amount;
                 self.start-y = self.mouse-y / 1px;
+                self.amount-preview = root.mod-current-amount;
             } else if e.kind == PointerEventKind.up && self.amount-drag-active && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
                 self.amount-drag-active = false;
-                root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, clamp(self.amount-start + (self.start-y - self.mouse-y / 1px) * 0.006, -1, 1));
+                root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, self.amount-preview);
+            } else if e.kind == PointerEventKind.up {
+                self.block-base-drag = false;
             }
         }
     }

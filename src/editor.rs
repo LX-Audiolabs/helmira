@@ -53,6 +53,22 @@ mod mod_route_editor_tests {
         assert_eq!(params.get_plain(61), Some(8.0));
         assert_eq!(params.get_plain(62), Some(-0.25));
     }
+
+    #[test]
+    fn apply_mod_amount_does_not_write_destination_clap_id() {
+        let params = HelmiraParams::default();
+        let cutoff_before = params.get_plain(143);
+        let updates = write_route_plains(2, 3, 2, 0.5);
+
+        assert!(!updates.iter().any(|(id, _)| *id == 143));
+        for (id, plain) in updates {
+            params.set_plain(id, plain);
+        }
+        assert_eq!(params.get_plain(60), Some(3.0));
+        assert_eq!(params.get_plain(61), Some(2.0));
+        assert_eq!(params.get_plain(62), Some(0.5));
+        assert_eq!(params.get_plain(143), cutoff_before);
+    }
 }
 
 const EDITABLE_ROUTE_COUNT: usize = 16;
