@@ -69,6 +69,26 @@ mod mod_route_editor_tests {
         assert_eq!(params.get_plain(62), Some(0.5));
         assert_eq!(params.get_plain(143), cutoff_before);
     }
+
+    #[test]
+    fn clearing_unmapped_route_when_full_preserves_every_route() {
+        let params = Arc::new(HelmiraParams::default());
+        for slot in 0..EDITABLE_ROUTE_COUNT {
+            let slot_id = u32::try_from(slot).unwrap();
+            let first_id = 54 + slot_id * 3;
+            params.set_plain(first_id, f64::from(slot_id));
+            params.set_plain(first_id + 1, f64::from(slot_id + 1));
+            params.set_plain(first_id + 2, 0.25);
+        }
+        let before: Vec<_> = (54..102).map(|id| params.get_plain(id)).collect();
+        let ctx = LxPluginContext::new(params.clone(), PluginContext::new(params.clone()));
+        let overwrite_cursor = Cell::new(9);
+
+        apply_mod_amount(&ctx, &overwrite_cursor, 13, 85, 0.0);
+
+        assert_eq!((54..102).map(|id| params.get_plain(id)).collect::<Vec<_>>(), before);
+        assert_eq!(overwrite_cursor.get(), 9);
+    }
 }
 
 const EDITABLE_ROUTE_COUNT: usize = 16;
@@ -99,6 +119,26 @@ fn pick_route_slot(plains: &RoutePlains, src: u16, dst: u16, overwrite_cursor: &
     let slot = usize::from(*overwrite_cursor % EDITABLE_ROUTE_COUNT as u8);
     *overwrite_cursor = (*overwrite_cursor + 1) % EDITABLE_ROUTE_COUNT as u8;
     slot
+}
+
+fn route_slot_for_update(
+    plains: &RoutePlains,
+    src: u16,
+    dst: u16,
+    amount: f32,
+    overwrite_cursor: &mut u8,
+) -> Option<usize> {
+    if !amount.is_finite() || amount.abs() < 1.0e-6 {
+        return plains.iter().position(|(route_src, route_dst, route_amount)| {
+            route_amount.is_finite()
+                && route_amount.abs() >= 1.0e-6
+                && route_src.is_finite()
+                && route_dst.is_finite()
+                && route_src.round() == f64::from(src)
+                && route_dst.round() == f64::from(dst)
+        });
+    }
+    Some(pick_route_slot(plains, src, dst, overwrite_cursor))
 }
 
 fn write_route_plains(slot: usize, src: u16, dst: u16, amount: f32) -> [(u32, f64); 3] {
@@ -485,7 +525,15 @@ fn apply_mod_amount(
         )
     });
     let mut next_overwrite = overwrite_cursor.get();
-    let slot = pick_route_slot(&plains, src as u16, dst as u16, &mut next_overwrite);
+    let Some(slot) = route_slot_for_update(
+        &plains,
+        src as u16,
+        dst as u16,
+        amount,
+        &mut next_overwrite,
+    ) else {
+        return;
+    };
     overwrite_cursor.set(next_overwrite);
     let updates = write_route_plains(slot, src as u16, dst as u16, amount);
     let infos = ctx.params.param_infos();

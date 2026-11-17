@@ -37,7 +37,8 @@ export component LxKnob inherits VerticalLayout {
         if root.display-decimals == 1 { return "\{round(v * 10.0) / 10.0}"; }
         return "\{round(v * 100.0) / 100.0}";
     }
-    property <string> hover-display: root.hover-label + ": " + (root.display-multiply == 1.0 ? root.format-display(root.value) : round(root.value * root.display-multiply)) + (root.hover-unit == "" ? "" : " " + root.hover-unit) + (root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? "  mod " + root.format-display(ta.mod_preview_amount) : "");
+    pure function format-mod-amount(v: float) -> string { return "\{round(v * 100.0) / 100.0}"; }
+    property <string> hover-display: root.hover-label + ": " + (root.display-multiply == 1.0 ? root.format-display(root.value) : round(root.value * root.display-multiply)) + (root.hover-unit == "" ? "" : " " + root.hover-unit) + (root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? "  mod " + root.format-mod-amount(ta.mod_drag_active ? ta.mod_preview_amount : root.mod-current-amount) : "");
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     spacing: Lx.knob-gap;
@@ -257,6 +258,7 @@ export component LxKnob inherits VerticalLayout {
             property <float> mod_start_amount;
             property <float> mod_preview_amount;
             property <bool> mod_drag_active: false;
+            property <bool> mod_drag_moved: false;
             property <bool> mod_block_base_drag: false;
 
             pointer-event(event) => {
@@ -276,17 +278,18 @@ export component LxKnob inherits VerticalLayout {
                     } else if event.button == PointerEventButton.left {
                         self.mod_block_base_drag = false;
                         self.mod_drag_active = root.mod-armed-source >= 0 && root.mod-dest-id >= 0;
+                        self.mod_drag_moved = false;
                         self.drag_start_y = self.mouse-y;
                         self.drag_start_norm = root.norm;
                         self.mod_start_amount = root.mod-current-amount;
                         self.mod_preview_amount = root.mod-current-amount;
                     }
-                } else if event.kind == PointerEventKind.up && self.mod_drag_active {
-                    self.mod_drag_active = false;
-                    if root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                } else if event.kind == PointerEventKind.up {
+                    if self.mod_drag_active && self.mod_drag_moved && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
                         root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, self.mod_preview_amount);
                     }
-                } else if event.kind == PointerEventKind.up {
+                    self.mod_drag_active = false;
+                    self.mod_drag_moved = false;
                     self.mod_block_base_drag = false;
                 }
             }
@@ -294,6 +297,8 @@ export component LxKnob inherits VerticalLayout {
                 if root.enabled && self.pressed {
                     if self.mod_block_base_drag { return; }
                     if self.mod_drag_active && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                        if self.mouse-y == self.drag_start_y { return; }
+                        self.mod_drag_moved = true;
                         self.mod_preview_amount = clamp(
                             self.mod_start_amount
                                 + (self.drag_start_y - self.mouse_y) / 1px * 0.006,
