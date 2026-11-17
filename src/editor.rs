@@ -466,6 +466,28 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
                     };
                 }
                 helmira_controls!(sync_plain_row);
+                // shortcut: full-table indication later
+                macro_rules! sync_indication_row {
+                    ($(($stem:ident, $id:literal);)*) => {
+                        paste::paste! {
+                            $(ui.[<set_ $stem _indication>](i32::from(ctx.params.indication_code($id)));)*
+                        }
+                    };
+                }
+                sync_indication_row! {
+                    (master, 1);
+                    (osc1_vol, 6);
+                    (osc1_transpose, 7);
+                    (osc2_vol, 10);
+                    (osc2_transpose, 11);
+                    (fil_env_depth, 36);
+                    (cutoff, 143);
+                    (resonance, 144);
+                    (drive, 147);
+                    (mono_floor, 189);
+                    (osc1_tune, 8);
+                    (osc2_tune, 12);
+                }
             }
             let fresh = ctx.params.output_tap.drain();
             if !fresh.is_empty() {

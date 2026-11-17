@@ -109,20 +109,28 @@ export component AppWindow inherits Window {
     in-out property <int> ui_smooth_rnd_sync: 0;
 
     in-out property <float> master: 0.8;
+    in property <int> master_indication: 0;
     in-out property <float> mono_floor: 0;
+    in property <int> mono_floor_indication: 0;
     in-out property <float> osc1_vol: 0.5477226;
+    in property <int> osc1_vol_indication: 0;
     in-out property <float> osc1_wave: 4;
     in-out property <float> osc1_transpose: 0;
+    in property <int> osc1_transpose_indication: 0;
     in-out property <float> osc1_tune: 0;
+    in property <int> osc1_tune_indication: 0;
     in-out property <float> osc1_uni_voices: 1;
     in-out property <float> osc1_uni_detune: 10;
     in-out property <float> osc1_harm: 0;
     in-out property <float> osc1_spread: 0;
     in-out property <float> osc1_supersaw_mix: 0.5;
     in-out property <float> osc2_vol: 0.5477226;
+    in property <int> osc2_vol_indication: 0;
     in-out property <float> osc2_wave: 4;
     in-out property <float> osc2_transpose: 0;
+    in property <int> osc2_transpose_indication: 0;
     in-out property <float> osc2_tune: 0;
+    in property <int> osc2_tune_indication: 0;
     in-out property <float> osc2_uni_voices: 1;
     in-out property <float> osc2_uni_detune: 10;
     in-out property <float> osc2_harm: 0;
@@ -140,14 +148,18 @@ export component AppWindow inherits Window {
     in-out property <float> noise_color: 0;
     in-out property <float> filter_on: 0;
     in-out property <float> cutoff: 80;
+    in property <int> cutoff_indication: 0;
     in-out property <float> resonance: 0.5;
+    in property <int> resonance_indication: 0;
     in-out property <float> keytrack: 0;
     in-out property <float> blend: 0;
     in-out property <float> drive: 0;
+    in property <int> drive_indication: 0;
     in-out property <float> filter_tanh: 0;
     in-out property <float> style: 0;
     in-out property <float> shelf: 0;
     in-out property <float> fil_env_depth: 0;
+    in property <int> fil_env_depth_indication: 0;
     in-out property <float> amp_a: 0.109545;
     in-out property <float> amp_d: 1.5;
     in-out property <float> amp_s: 1;
@@ -652,7 +664,7 @@ export component AppWindow inherits Window {
                                     mod-dest-id: 55;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 55);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
-                        hover-label: "Master"; value <=> root.master;
+                        hover-label: "Master"; indication: root.master_indication; value <=> root.master;
                         minimum: 0; maximum: 1; default-value: 0.8;
                         changed(v) => { root.master_changed(v); }
                     }
@@ -669,7 +681,7 @@ export component AppWindow inherits Window {
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                         hover-label: "Mono Floor"; hover-unit: "Hz";
                         display-decimals: 0;
-                        value <=> root.mono_floor;
+                        indication: root.mono_floor_indication; value <=> root.mono_floor;
                         minimum: 0; maximum: 300; default-value: 0;
                         changed(v) => { root.mono_floor_changed(v); }
                     }
@@ -796,6 +808,7 @@ export component AppWindow inherits Window {
                                     mod-dest-id: 11;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 11);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 1 Tune";
+                                                    indication: root.osc1_tune_indication;
                                                     label: "TUNE"; value <=> root.osc1_tune; minimum: -1; maximum: 1;
                                                     default-value: 0; small: true;
                                                     changed(v) => { root.osc1_tune_changed(v); }
@@ -805,6 +818,7 @@ export component AppWindow inherits Window {
                                     mod-dest-id: 9;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 9);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 1 Transpose"; hover-unit: "st";
+                                                    indication: root.osc1_transpose_indication;
                                                     label: "TRANS"; value <=> root.osc1_transpose; minimum: -48; maximum: 48;
                                                     step: 1; default-value: 0; small: true;
                                                     changed(v) => { root.osc1_transpose_changed(v); }
@@ -939,6 +953,7 @@ export component AppWindow inherits Window {
                                     mod-dest-id: 10;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 10);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 2 Transpose"; hover-unit: "st";
+                                                    indication: root.osc2_transpose_indication;
                                                     label: "TRANS"; value <=> root.osc2_transpose; minimum: -48; maximum: 48;
                                                     step: 1; default-value: 0; small: true;
                                                     changed(v) => { root.osc2_transpose_changed(v); }
@@ -948,6 +963,7 @@ export component AppWindow inherits Window {
                                     mod-dest-id: 12;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 12);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 2 Tune";
+                                                    indication: root.osc2_tune_indication;
                                                     label: "TUNE"; value <=> root.osc2_tune; minimum: -1; maximum: 1;
                                                     default-value: 0; small: true;
                                                     changed(v) => { root.osc2_tune_changed(v); }
@@ -1072,7 +1088,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 3;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 3);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 1 Volume"; value <=> root.osc1_vol; minimum: 0; maximum: 1; default-value: 0.5477226; changed(v) => { root.osc1_vol_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 1 Volume"; indication: root.osc1_vol_indication; value <=> root.osc1_vol; minimum: 0; maximum: 1; default-value: 0.5477226; changed(v) => { root.osc1_vol_changed(v); } }
                                             }
                                             HorizontalLayout {
                                                 spacing: 5px;
@@ -1081,7 +1097,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 4;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 4);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 2 Volume"; value <=> root.osc2_vol; minimum: 0; maximum: 1; default-value: 0.5477226; changed(v) => { root.osc2_vol_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 2 Volume"; indication: root.osc2_vol_indication; value <=> root.osc2_vol; minimum: 0; maximum: 1; default-value: 0.5477226; changed(v) => { root.osc2_vol_changed(v); } }
                                             }
                                         }
                                         HorizontalLayout {
@@ -1225,6 +1241,7 @@ export component AppWindow inherits Window {
                                     mod-dest-id: 13;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 13);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
+                                                        indication: root.resonance_indication;
                                                         hover-label: root.ui_style == 2 ? "Shelf Gain (−24…+24 dB)" : "Resonance";
                                                         display-multiply: 100; hover-unit: "%";
                                                         value: root.resonance; minimum: 0; maximum: 1; default-value: 0.5;
@@ -1240,6 +1257,7 @@ export component AppWindow inherits Window {
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 2);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Cutoff";
                                                     height: 12px;
+                                                    indication: root.cutoff_indication;
                                                     value: root.cutoff; minimum: 28; maximum: 127; default-value: 80;
                                                     changed(v) => {
                                                         root.cutoff = v;
@@ -1259,6 +1277,7 @@ export component AppWindow inherits Window {
                                                     HorizontalLayout {
                                                         alignment: center;
                                                         LxKnob {
+                                                        indication: root.drive_indication;
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 15;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 15);
@@ -1276,6 +1295,7 @@ export component AppWindow inherits Window {
                                                     HorizontalLayout {
                                                         alignment: center;
                                                         LxKnob {
+                                                        indication: root.fil_env_depth_indication;
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 17;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 17);

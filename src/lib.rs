@@ -7,6 +7,7 @@
 //! Not Helm-identical.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use aura::prelude::*;
 
@@ -17,6 +18,16 @@ mod file_dialog;
 mod fx_bus;
 mod preset;
 mod voice;
+
+const INDICATION_SLOTS: usize = 256;
+
+struct ParamIndicationStore([AtomicU8; INDICATION_SLOTS]);
+
+impl Default for ParamIndicationStore {
+    fn default() -> Self {
+        Self(std::array::from_fn(|_| AtomicU8::new(0)))
+    }
+}
 
 #[derive(Params)]
 pub struct HelmiraParams {
@@ -36,6 +47,8 @@ pub struct HelmiraParams {
     pub(crate) output_peak_l: std::sync::atomic::AtomicU32,
     #[skip]
     pub(crate) output_peak_r: std::sync::atomic::AtomicU32,
+    #[skip]
+    indication: ParamIndicationStore,
 
     #[param(
         id = 189,
@@ -1036,11 +1049,42 @@ pub struct HelmiraParams {
     pub osc_2_supersaw_mix: FloatParam,
 }
 
+impl HelmiraParams {
+    fn indication_code(&self, id: u32) -> u8 {
+        usize::try_from(id)
+            .ok()
+            .and_then(|index| self.indication.0.get(index))
+            .map_or(0, |slot| slot.load(Ordering::Relaxed))
+    }
+
+    fn set_indication_bit(&self, id: u32, bit: u8, enabled: bool) {
+        let Ok(index) = usize::try_from(id) else {
+            return;
+        };
+        let Some(slot) = self.indication.0.get(index) else {
+            return;
+        };
+        if enabled {
+            slot.fetch_or(bit, Ordering::Relaxed);
+        } else {
+            slot.fetch_and(!bit, Ordering::Relaxed);
+        }
+    }
+}
+
 pub struct Helmira;
 
 impl PluginLogic for Helmira {
     type Params = HelmiraParams;
     type DspState = voice::DspState;
+
+    fn on_param_mapping(params: &Self::Params, param_id: u32, has_mapping: bool) {
+        params.set_indication_bit(param_id, 1, has_mapping);
+    }
+
+    fn on_param_automation(params: &Self::Params, param_id: u32, automation_state: u32) {
+        params.set_indication_bit(param_id, 2, automation_state != 0);
+    }
 
     fn info() -> PluginInfo {
         let mut info = PluginInfo::new(
@@ -1174,6 +1218,31 @@ mod tests {
                 info.id
             );
         }
+    }
+
+    #[test]
+    fn param_indication_mapping_bit_sets_and_clears() {
+        let params = HelmiraParams::default();
+        Helmira::on_param_mapping(&params, 143, true);
+        assert_eq!(params.indication_code(143) & 1, 1);
+        Helmira::on_param_mapping(&params, 143, false);
+        assert_eq!(params.indication_code(143) & 1, 0);
+    }
+
+    #[test]
+    fn param_indication_automation_nonzero_sets_bit() {
+        let params = HelmiraParams::default();
+        Helmira::on_param_automation(&params, 1, 2);
+        assert_ne!(params.indication_code(1) & 2, 0);
+        Helmira::on_param_automation(&params, 1, 0);
+        assert_eq!(params.indication_code(1) & 2, 0);
+    }
+
+    #[test]
+    fn param_indication_ignores_out_of_range_id() {
+        let params = HelmiraParams::default();
+        Helmira::on_param_mapping(&params, 9999, true);
+        assert_eq!(params.indication_code(9999), 0);
     }
 
     #[test]

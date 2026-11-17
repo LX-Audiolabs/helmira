@@ -23,7 +23,7 @@ export component LxKnob inherits VerticalLayout {
     in property <bool> logarithmic: false;
     // Greyed + no drag (e.g. Mensor Ceil S / Soft S when clip M/S off).
     in property <bool> enabled: true;
-    // 0=none  1=mapped (hardware ctrl)  2=auto present  3=playing  4=recording
+    // 0=none 1=mapped 2=automation present 3=both
     in property <int> indication: 0;
     in property <int> mod-armed-source: -1;
     in property <int> mod-dest-id: -1;
@@ -226,17 +226,16 @@ export component LxKnob inherits VerticalLayout {
             drop-shadow-color: Lx.shadow-hard;
         }
 
-        // Param-indication dot — top-right corner of the disc.
+        // Param-indication rim. Host states collapse to mapped/automation bits.
         if root.indication != 0: Rectangle {
-            x: root.diameter - 7px;
+            x: 1px;
             y: 1px;
-            width: 6px;
-            height: 6px;
-            border-radius: 3px;
-            background: root.indication == 1 ? #e8c040  // mapped = amber
-                : root.indication == 3 ? #40c060        // playing = green
-                : root.indication == 4 ? #e84040        // recording = red
-                : #4090e0;                               // present = blue
+            width: root.diameter - 2px;
+            height: root.diameter - 2px;
+            border-radius: self.width / 2;
+            background: transparent;
+            border-width: 1px;
+            border-color: Lx.amber;
         }
 
         if root.mod-armed-source >= 0 && root.mod-dest-id >= 0: Rectangle {

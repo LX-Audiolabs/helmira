@@ -10,6 +10,7 @@ export component FilterVBar inherits Rectangle {
     in property <float> minimum: 0.0;
     in property <float> maximum: 1.0;
     in property <float> default-value: 0.5;
+    in property <int> indication: 0;
     in property <int> mod-armed-source: -1;
     in property <int> mod-dest-id: -1;
     in property <float> mod-current-amount: 0.0;
@@ -21,7 +22,7 @@ export component FilterVBar inherits Rectangle {
     horizontal-stretch: 0;
     background: Lx.well-hi;
     border-width: 1px;
-    border-color: root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? Lx.amber : Lx.stage-rim;
+    border-color: root.indication != 0 || (root.mod-armed-source >= 0 && root.mod-dest-id >= 0) ? Lx.amber : Lx.stage-rim;
     border-radius: 2px;
     clip: true;
 
@@ -122,6 +123,7 @@ export component FilterHBar inherits Rectangle {
     in property <float> minimum: 0.0;
     in property <float> maximum: 1.0;
     in property <float> default-value: 0.5;
+    in property <int> indication: 0;
     in property <bool> bipolar: false;
     // true: snap to integer stops (shelf LOW/BAND/HIGH). Blend stays continuous.
     in property <bool> discrete: false;
@@ -137,7 +139,7 @@ export component FilterHBar inherits Rectangle {
     horizontal-stretch: 1;
     background: Lx.well-hi;
     border-width: 1px;
-    border-color: root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? Lx.amber : Lx.stage-rim;
+    border-color: root.indication != 0 || (root.mod-armed-source >= 0 && root.mod-dest-id >= 0) ? Lx.amber : Lx.stage-rim;
     border-radius: 2px;
     clip: true;
 
