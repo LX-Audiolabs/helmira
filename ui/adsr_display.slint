@@ -119,6 +119,8 @@ component AdsrGraphHandle inherits Rectangle {
     in property <float> x-default: 0.0;
     in property <float> y-default: 0.0;
     in property <string> hover-label: "Stage";
+    // shortcut: stacked A/D at A≈0+D≈0 + high S share one center; bias hit so both stay grabable. Visual stay on path.
+    in property <length> hit-offset-x: -3px;
     in-out property <float> x-value: 0.0;
     in-out property <float> y-value: 0.0;
     out property <bool> hovered: hit.has-hover;
@@ -142,7 +144,7 @@ component AdsrGraphHandle inherits Rectangle {
     opacity: root.graph-hot ? 1.0 : 0.0;
 
     hit := TouchArea {
-        x: -3px; y: -3px; width: 12px; height: 12px;
+        x: root.hit-offset-x; y: -3px; width: 12px; height: 12px;
         mouse-cursor: root.has-x && root.has-y ? MouseCursor.move : root.has-x ? MouseCursor.ew-resize : MouseCursor.ns-resize;
         property <float> start-mouse-x: 0.0;
         property <float> start-mouse-y: 0.0;
@@ -375,6 +377,8 @@ export component AdsrDisplay inherits Rectangle {
                     graph-height: graph.height;
                     graph-hot: graph.graph-hot;
                     has-x: true; has-y: true;
+                    // Prefer right lip so D stays hit when stacked under A.
+                    hit-offset-x: -1px;
                     x-maximum: root.d-max; x-default: root.d-default; y-default: root.s-default;
                     x-value <=> root.d; y-value <=> root.s;
                     hover-label: root.title + " Decay / Sustain";
@@ -389,6 +393,8 @@ export component AdsrDisplay inherits Rectangle {
                     graph-height: graph.height;
                     graph-hot: graph.graph-hot;
                     has-x: true; has-y: false;
+                    // Prefer left lip so A stays hit when stacked on D.
+                    hit-offset-x: -5px;
                     x-maximum: root.a-max; x-default: root.a-default;
                     x-value <=> root.a;
                     hover-label: root.title + " Attack";
