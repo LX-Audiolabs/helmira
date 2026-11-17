@@ -4107,6 +4107,86 @@ mod tests {
     }
 
     #[test]
+    fn expression_vibrato_shifts_pitch_vs_baseline() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        let mut shifted = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        notes.push(NoteEvent {
+            sample_offset: 0,
+            note_id: 1,
+            port_index: 0,
+            channel: 0,
+            key: 60,
+            kind: NoteEventKind::Expression {
+                id: NoteExpression::Vibrato,
+                value: 1.0,
+            },
+        });
+        let (shifted, _, _) = render_block(&mut shifted, &params, notes, 512, 48_000.0);
+
+        let mut baseline = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        let (baseline, _, _) = render_block(&mut baseline, &params, notes, 512, 48_000.0);
+
+        assert!(shifted.iter().zip(baseline).any(|(a, b)| (a - b).abs() > 1e-5));
+    }
+
+    #[test]
+    fn expression_brightness_raises_cutoff_timbre() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(142, 1.0);
+        params.set_plain(143, 50.0);
+        let mut brighter = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        notes.push(NoteEvent {
+            sample_offset: 0,
+            note_id: 1,
+            port_index: 0,
+            channel: 0,
+            key: 60,
+            kind: NoteEventKind::Expression {
+                id: NoteExpression::Brightness,
+                value: 1.0,
+            },
+        });
+        let (brighter, _, _) = render_block(&mut brighter, &params, notes, 512, 48_000.0);
+
+        let mut baseline = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        let (baseline, _, _) = render_block(&mut baseline, &params, notes, 512, 48_000.0);
+
+        assert!(brighter.iter().zip(baseline).any(|(a, b)| (a - b).abs() > 1e-5));
+    }
+
+    #[test]
+    fn expression_expression_zero_silences_like_volume() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        notes.push(NoteEvent {
+            sample_offset: 0,
+            note_id: 1,
+            port_index: 0,
+            channel: 0,
+            key: 60,
+            kind: NoteEventKind::Expression {
+                id: NoteExpression::Expression,
+                value: 0.0,
+            },
+        });
+        let (left, right, _) = render_block(&mut state, &params, notes, 32, 48_000.0);
+        assert!(left.iter().chain(&right).all(|sample| sample.abs() < 1e-7));
+    }
+
+    #[test]
     fn expression_pan_right_leaves_left_silent() {
         let params = HelmiraParams::default();
         params.set_plain(1, 1.0);

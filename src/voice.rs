@@ -977,6 +977,9 @@ struct Voice {
     pan: f32,
     tuning: f32,
     pressure: f32,
+    vibrato: f32,
+    brightness: f32,
+    expression: f32,
     velocity: f32,
     arp_owned: bool,
     pn_amp_mod: f32,
@@ -1031,6 +1034,9 @@ impl Voice {
             pan: 0.0,
             tuning: 0.0,
             pressure: 1.0,
+            vibrato: 0.0,
+            brightness: 0.0,
+            expression: 1.0,
             velocity: 0.0,
             arp_owned: false,
             pn_amp_mod: 0.0,
@@ -1046,6 +1052,9 @@ impl Voice {
         self.pan = 0.0;
         self.tuning = 0.0;
         self.pressure = 1.0;
+        self.vibrato = 0.0;
+        self.brightness = 0.0;
+        self.expression = 1.0;
     }
 }
 
@@ -2481,10 +2490,16 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                             apply_voice_hz(voice, params);
                         }
                         NoteExpression::Pressure => voice.pressure = value_f32.clamp(0.0, 1.0),
-                        NoteExpression::Vibrato
-                        | NoteExpression::Expression
-                        | NoteExpression::Brightness
-                        | NoteExpression::Other(_) => {}
+                        NoteExpression::Vibrato => {
+                            voice.vibrato = finite_mod(value_f32.clamp(-1.0, 1.0)) * 2.0;
+                        }
+                        NoteExpression::Expression => {
+                            voice.expression = finite_mod(value_f32.clamp(0.0, 1.0));
+                        }
+                        NoteExpression::Brightness => {
+                            voice.brightness = finite_mod(value_f32.clamp(0.0, 1.0)) * 48.0;
+                        }
+                        NoteExpression::Other(_) => {}
                     }
                 }
             }
@@ -3197,6 +3212,7 @@ impl DspState {
                 let glide_delta = voice.glide_note - target_note;
                 let pitch = finite_mod(dst.amount(DST_PITCH))
                     + finite_mod(voice.pn_pitch_mod)
+                    + finite_mod(voice.vibrato)
                     + pitch_bend
                     + glide_delta;
                 let pitch1 = pitch
@@ -3391,7 +3407,9 @@ impl DspState {
                         (controls.fil_env_depth + dst.amount(17)).clamp(-64.0, 64.0);
                     let blend = (controls.filter_blend + dst.amount(14)).clamp(0.0, 2.0);
                     let cutoff = filter_cutoff_hz(
-                        controls.cutoff + finite_mod(voice.pn_cutoff_mod),
+                        controls.cutoff
+                            + finite_mod(voice.brightness)
+                            + finite_mod(voice.pn_cutoff_mod),
                         keytrack,
                         voice.key,
                         voice.tuning,
@@ -3506,6 +3524,7 @@ impl DspState {
                     * master
                     * voice.volume.clamp(0.0, 4.0)
                     * voice.pressure.clamp(0.0, 1.0)
+                    * voice.expression.clamp(0.0, 1.0)
                     * velocity_amp_mul(
                         voice.velocity,
                         (controls.velocity_track + dst.amount(52)).clamp(-1.0, 1.0),
@@ -5934,6 +5953,40 @@ mod param_mod_tests {
         assert_eq!(state.voices[0].pn_cutoff_mod, 0.0);
         assert_eq!(state.voices[0].pn_res_mod, 0.0);
         assert_eq!(state.voices[0].pn_drive_mod, 0.0);
+    }
+
+    #[test]
+    fn expression_defaults_restore_on_retrigger() {
+        let params = HelmiraParams::default();
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        for (id, value) in [
+            (NoteExpression::Vibrato, 1.0),
+            (NoteExpression::Brightness, 1.0),
+            (NoteExpression::Expression, 0.0),
+        ] {
+            apply_event(
+                &mut state,
+                &params,
+                NoteEvent {
+                    sample_offset: 0,
+                    note_id: 1,
+                    port_index: 0,
+                    channel: 0,
+                    key: 60,
+                    kind: NoteEventKind::Expression { id, value },
+                },
+            );
+        }
+        assert_eq!(state.voices[0].vibrato, 2.0);
+        assert_eq!(state.voices[0].brightness, 48.0);
+        assert_eq!(state.voices[0].expression, 0.0);
+
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+
+        assert_eq!(state.voices[0].vibrato, 0.0);
+        assert_eq!(state.voices[0].brightness, 0.0);
+        assert_eq!(state.voices[0].expression, 1.0);
     }
 
     #[test]
