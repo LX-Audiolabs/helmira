@@ -1,3 +1,12 @@
+// AURA lift contract (later, not this slice).
+// Lift only when a second large AURA editor needs the same 1:1 plain map.
+// Each plugin keeps its control table: Slint stems, CLAP IDs, alias kinds.
+// AURA may own generic bind, sync, and bool/int alias expansion helpers.
+// Keep automation_handler(ctx, id) generic and panic on unknown IDs.
+// Keep sync_plain's finite guard and 1.0e-4 epsilon unchanged.
+// Test each plugin's table against its Params IDs and load-bearing names.
+// No AURA source or API changes in this slice.
+
 macro_rules! helmira_controls {
     ($m:ident) => {
         $m! {
