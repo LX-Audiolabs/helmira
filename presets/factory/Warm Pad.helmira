@@ -1,0 +1,6 @@
+{
+  "format": "helmira", "version": 1, "name": "Warm Pad", "author": "LX Audiolabs",
+  "category": "Factory", "license": "GPL-3.0-or-later", "changes": "",
+  "parameters": {"6": 0.72, "9": 4, "10": 0.62, "13": 5, "14": 0.18, "142": 1, "143": 62, "144": 0.38, "2": 0.8, "3": 2.4, "4": 0.78, "5": 2.5, "171": 1, "173": 0.22},
+  "source_helm": null, "warnings": []
+}

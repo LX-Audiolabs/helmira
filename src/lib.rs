@@ -1113,7 +1113,7 @@ impl PluginLogic for Helmira {
     }
 
     fn factory_presets() -> &'static [FactoryPreset] {
-        static PRESETS: std::sync::OnceLock<[FactoryPreset; 2]> = std::sync::OnceLock::new();
+        static PRESETS: std::sync::OnceLock<[FactoryPreset; 6]> = std::sync::OnceLock::new();
         PRESETS
             .get_or_init(|| {
                 let load = |text: &str| {
@@ -1136,6 +1136,34 @@ impl PluginLogic for Helmira {
                         name: "Basic Saw",
                         state: FactoryPresetState::Blob(load(include_str!(
                             "../presets/factory/Basic Saw.helmira"
+                        ))),
+                    },
+                    FactoryPreset {
+                        key: "warm-pad",
+                        name: "Warm Pad",
+                        state: FactoryPresetState::Blob(load(include_str!(
+                            "../presets/factory/Warm Pad.helmira"
+                        ))),
+                    },
+                    FactoryPreset {
+                        key: "mono-bass",
+                        name: "Mono Bass",
+                        state: FactoryPresetState::Blob(load(include_str!(
+                            "../presets/factory/Mono Bass.helmira"
+                        ))),
+                    },
+                    FactoryPreset {
+                        key: "pluck",
+                        name: "Pluck",
+                        state: FactoryPresetState::Blob(load(include_str!(
+                            "../presets/factory/Pluck.helmira"
+                        ))),
+                    },
+                    FactoryPreset {
+                        key: "noise-hit",
+                        name: "Noise Hit",
+                        state: FactoryPresetState::Blob(load(include_str!(
+                            "../presets/factory/Noise Hit.helmira"
                         ))),
                     },
                 ]
@@ -1264,6 +1292,46 @@ mod tests {
         assert_eq!(params.get_plain(143), Some(90.0));
         assert_eq!(params.get_plain(2), Some(0.01));
         assert_eq!(params.get_plain(5), Some(0.2));
+    }
+
+    #[test]
+    fn factory_presets_include_new_pack_keys() {
+        let keys: Vec<_> = Helmira::factory_presets()
+            .iter()
+            .map(|preset| preset.key)
+            .collect();
+        for key in ["warm-pad", "mono-bass", "pluck", "noise-hit"] {
+            assert!(keys.contains(&key), "missing {key}");
+        }
+    }
+
+    #[test]
+    fn new_factory_presets_are_audible_and_differ_from_init() {
+        let render = |key: &str| {
+            let params = HelmiraParams::default();
+            let preset = Helmira::factory_presets()
+                .iter()
+                .find(|preset| preset.key == key)
+                .expect("factory preset");
+            assert!(aura::apply_factory_preset(&params, preset));
+            instant_amp(&params);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 60, 1.0));
+            render_block(&mut state, &params, notes, 2048, 48_000.0).0
+        };
+        let init = render("init");
+        for key in ["warm-pad", "mono-bass", "pluck", "noise-hit"] {
+            let samples = render(key);
+            assert!(signal_energy(&samples) > 1e-4, "{key} is silent");
+            assert!(
+                samples
+                    .iter()
+                    .zip(&init)
+                    .any(|(sample, init)| (sample - init).abs() > 1e-5),
+                "{key} matches Init"
+            );
+        }
     }
 
     #[test]

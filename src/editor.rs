@@ -619,6 +619,10 @@ fn factory_text(key: &str) -> Option<&'static str> {
     match key {
         "Init" => Some(include_str!("../presets/factory/Init.helmira")),
         "Basic Saw" => Some(include_str!("../presets/factory/Basic Saw.helmira")),
+        "Warm Pad" => Some(include_str!("../presets/factory/Warm Pad.helmira")),
+        "Mono Bass" => Some(include_str!("../presets/factory/Mono Bass.helmira")),
+        "Pluck" => Some(include_str!("../presets/factory/Pluck.helmira")),
+        "Noise Hit" => Some(include_str!("../presets/factory/Noise Hit.helmira")),
         _ => None,
     }
 }
@@ -640,9 +644,20 @@ fn browser_entries(params: &HelmiraParams) -> (Vec<PresetEntry>, Vec<slint::Shar
     let mut entries = vec![
         PresetEntry::Factory("Init"),
         PresetEntry::Factory("Basic Saw"),
+        PresetEntry::Factory("Warm Pad"),
+        PresetEntry::Factory("Mono Bass"),
+        PresetEntry::Factory("Pluck"),
+        PresetEntry::Factory("Noise Hit"),
     ];
     let mut labels: Vec<slint::SharedString> =
-        vec!["Factory · Init".into(), "Factory · Basic Saw".into()];
+        vec![
+            "Factory · Init".into(),
+            "Factory · Basic Saw".into(),
+            "Factory · Warm Pad".into(),
+            "Factory · Mono Bass".into(),
+            "Factory · Pluck".into(),
+            "Factory · Noise Hit".into(),
+        ];
     if let Ok(dir) = user_preset_dir()
         && let Ok(files) = std::fs::read_dir(dir)
     {
