@@ -977,7 +977,9 @@ struct Voice {
     pan: f32,
     tuning: f32,
     pressure: f32,
+    /// Vibrato depth in semitones (CLAP 0..1 → 0..2 st peak). LFO is voice.vibrato_phase.
     vibrato: f32,
+    vibrato_phase: f32,
     brightness: f32,
     expression: f32,
     velocity: f32,
@@ -1038,6 +1040,7 @@ impl Voice {
             tuning: 0.0,
             pressure: 1.0,
             vibrato: 0.0,
+            vibrato_phase: 0.0,
             brightness: 0.0,
             expression: 1.0,
             velocity: 0.0,
@@ -1059,6 +1062,7 @@ impl Voice {
         self.tuning = 0.0;
         self.pressure = 1.0;
         self.vibrato = 0.0;
+        self.vibrato_phase = 0.0;
         self.brightness = 0.0;
         self.expression = 1.0;
     }
@@ -2503,12 +2507,14 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                         }
                         NoteExpression::Pressure => voice.pressure = value_f32.clamp(0.0, 1.0),
                         NoteExpression::Vibrato => {
-                            voice.vibrato = finite_mod(value_f32.clamp(-1.0, 1.0)) * 2.0;
+                            // CLAP vibrato 0..1 = depth. Peak ±2 st @ 5.5 Hz sine.
+                            voice.vibrato = finite_mod(value_f32.clamp(0.0, 1.0)) * 2.0;
                         }
                         NoteExpression::Expression => {
                             voice.expression = finite_mod(value_f32.clamp(0.0, 1.0));
                         }
                         NoteExpression::Brightness => {
+                            // 0..1 → 0..48 MIDI notes on cutoff / high-shelf path.
                             voice.brightness = finite_mod(value_f32.clamp(0.0, 1.0)) * 48.0;
                         }
                         NoteExpression::Other(_) => {}
@@ -3225,9 +3231,18 @@ impl DspState {
                     target_note
                 };
                 let glide_delta = voice.glide_note - target_note;
+                // shortcut: fixed 5.5 Hz vibrato LFO until host/expression rate exists.
+                const VIBRATO_HZ: f32 = 5.5;
+                let vibrato_lfo = if voice.vibrato.abs() > 1e-8 {
+                    let phase = voice.vibrato_phase;
+                    voice.vibrato_phase = (phase + VIBRATO_HZ / sr).rem_euclid(1.0);
+                    (phase * std::f32::consts::TAU).sin() * finite_mod(voice.vibrato)
+                } else {
+                    0.0
+                };
                 let pitch = finite_mod(dst.amount(DST_PITCH))
                     + finite_mod(voice.pn_pitch_mod)
-                    + finite_mod(voice.vibrato)
+                    + vibrato_lfo
                     + pitch_bend
                     + glide_delta;
                 let pitch1 = pitch
@@ -3428,11 +3443,10 @@ impl DspState {
                 );
                 if controls.filter_on {
                     let keytrack = (controls.keytrack + dst.amount(16)).clamp(-1.0, 1.0);
-                    let fil_env_depth =
-                        (controls.fil_env_depth
-                            + dst.amount(17)
-                            + finite_mod(voice.pn_fil_env_depth_mod))
-                        .clamp(-64.0, 64.0);
+                    let fil_env_depth = (controls.fil_env_depth
+                        + dst.amount(17)
+                        + finite_mod(voice.pn_fil_env_depth_mod))
+                    .clamp(-64.0, 64.0);
                     let blend = (controls.filter_blend + dst.amount(14)).clamp(0.0, 2.0);
                     let cutoff = filter_cutoff_hz(
                         controls.cutoff
@@ -3503,6 +3517,18 @@ impl DspState {
                             mid = shelf.process_sample(pre_filter_input);
                         }
                     }
+                } else if voice.brightness.abs() > 1e-6 {
+                    // Filter off: map brightness onto high shelf so MPE still changes timbre.
+                    let input = if mid.is_finite() { mid } else { 0.0 };
+                    let brightness_n = (finite_mod(voice.brightness) / 48.0).clamp(0.0, 1.0);
+                    let shelf = &mut voice.shelves[2];
+                    let _ = shelf.set_params(
+                        2_000.0_f32.min(sr * 0.45).max(200.0),
+                        std::f32::consts::FRAC_1_SQRT_2,
+                        brightness_n * 12.0,
+                    );
+                    let out = shelf.process_sample(input);
+                    mid = if out.is_finite() { out } else { 0.0 };
                 }
                 if controls.stutter_on {
                     mid = voice.stutter.process_sample(
