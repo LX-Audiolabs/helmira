@@ -3477,10 +3477,13 @@ impl DspState {
                 let feedback_amount = (config.feedback_amount
                     + finite_mod(dst.amount(DST_FEEDBACK)))
                 .clamp(-1.0, 1.0);
+                let track_tuning = finite_mod(voice.tuning)
+                    + finite_mod(voice.host_tuning_st)
+                    + finite_mod(voice.ump_pb_st);
                 let feedback_period = feedback_period(
                     sr,
                     voice.key,
-                    voice.tuning + pitch_bend,
+                    track_tuning + pitch_bend,
                     params.osc_feedback_transpose.value() + dst.amount(42),
                     params.osc_feedback_tune.value() + dst.amount(43),
                 );
@@ -3504,7 +3507,7 @@ impl DspState {
                             + finite_mod(voice.pn_cutoff_mod),
                         keytrack,
                         voice.key,
-                        voice.tuning,
+                        track_tuning,
                         src[usize::from(SRC_FIL_ENV)],
                         fil_env_depth,
                         finite_mod(dst.amount(DST_FIL_CUTOFF)),

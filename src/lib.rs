@@ -3915,6 +3915,79 @@ mod tests {
     }
 
     #[test]
+    fn host_tuning_moves_filter_keytrack_on_noise_only() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(6, 0.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(14, 0.0);
+        params.set_plain(17, 1.0);
+        params.set_plain(142, 1.0);
+        params.set_plain(143, 60.0);
+        params.set_plain(144, 0.7);
+        params.set_plain(145, 1.0);
+        params.set_plain(146, 0.0);
+        let note = || {
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 48, 1.0));
+            notes
+        };
+        let mut equal = Helmira::init(&params, 48_000.0);
+        let (equal, _, _) = render_block(&mut equal, &params, note(), 2048, 48_000.0);
+        let mut tuned = Helmira::init(&params, 48_000.0);
+        let (tuned, _, _) = render_with_tuning(
+            &mut tuned,
+            &params,
+            note(),
+            MidiBuffer::new(),
+            Tuning::new(Arc::new(FixedTuning {
+                offset_st: 24.0,
+                play: true,
+            })),
+            2048,
+            48_000.0,
+        );
+        assert!(equal.iter().any(|s| s.abs() > 1e-4));
+        assert!(tuned.iter().any(|s| s.abs() > 1e-4));
+        assert!(equal.iter().zip(&tuned).any(|(a, b)| (a - b).abs() > 1e-4));
+    }
+
+    #[test]
+    fn host_tuning_moves_feedback_period_on_noise_only() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(6, 0.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(14, 0.0);
+        params.set_plain(17, 1.0);
+        params.set_plain(19, 0.7);
+        params.set_plain(142, 0.0);
+        let note = || {
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 48, 1.0));
+            notes
+        };
+        let mut equal = Helmira::init(&params, 48_000.0);
+        let (equal, _, _) = render_block(&mut equal, &params, note(), 2048, 48_000.0);
+        let mut tuned = Helmira::init(&params, 48_000.0);
+        let (tuned, _, _) = render_with_tuning(
+            &mut tuned,
+            &params,
+            note(),
+            MidiBuffer::new(),
+            Tuning::new(Arc::new(FixedTuning {
+                offset_st: 24.0,
+                play: true,
+            })),
+            2048,
+            48_000.0,
+        );
+        assert!(equal.iter().any(|s| s.abs() > 1e-4));
+        assert!(tuned.iter().any(|s| s.abs() > 1e-4));
+        assert!(equal.iter().zip(&tuned).any(|(a, b)| (a - b).abs() > 1e-4));
+    }
+
+    #[test]
     fn tuning_changed_bumps_generation() {
         let params = HelmiraParams::default();
         let mut state = Helmira::init(&params, 48_000.0);
