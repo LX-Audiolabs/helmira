@@ -1510,6 +1510,7 @@ dependencies = [
  "lx-aura",
  "lx-aura-build",
  "lx-aura-editor",
+ "paste",
  "serde_json",
  "slint",
  "windows-sys 0.61.2",

@@ -211,12 +211,14 @@ macro_rules! helmira_controls {
 }
 pub(crate) use helmira_controls;
 
+#[cfg(test)]
 macro_rules! collect_id {
     ($(($stem:ident, $id:literal, $alias:ident);)*) => {
         [$($id,)*]
     };
 }
 
+#[cfg(test)]
 pub(crate) const PLAIN_IDS: &[u32] = &helmira_controls!(collect_id);
 
 #[cfg(test)]
