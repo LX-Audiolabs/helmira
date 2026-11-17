@@ -985,6 +985,9 @@ struct Voice {
     pn_amp_mod: f32,
     pn_pitch_mod: f32,
     pn_cutoff_mod: f32,
+    pn_osc1_vol_mod: f32,
+    pn_osc2_vol_mod: f32,
+    pn_fil_env_depth_mod: f32,
     pn_res_mod: f32,
     pn_drive_mod: f32,
 }
@@ -1042,6 +1045,9 @@ impl Voice {
             pn_amp_mod: 0.0,
             pn_pitch_mod: 0.0,
             pn_cutoff_mod: 0.0,
+            pn_osc1_vol_mod: 0.0,
+            pn_osc2_vol_mod: 0.0,
+            pn_fil_env_depth_mod: 0.0,
             pn_res_mod: 0.0,
             pn_drive_mod: 0.0,
         }
@@ -1999,6 +2005,9 @@ fn retarget_legato(
     voice.pn_amp_mod = 0.0;
     voice.pn_pitch_mod = 0.0;
     voice.pn_cutoff_mod = 0.0;
+    voice.pn_osc1_vol_mod = 0.0;
+    voice.pn_osc2_vol_mod = 0.0;
+    voice.pn_fil_env_depth_mod = 0.0;
     voice.pn_res_mod = 0.0;
     voice.pn_drive_mod = 0.0;
     voice.note_random = note_random;
@@ -2322,6 +2331,9 @@ fn start_note(
     voice.pn_amp_mod = 0.0;
     voice.pn_pitch_mod = 0.0;
     voice.pn_cutoff_mod = 0.0;
+    voice.pn_osc1_vol_mod = 0.0;
+    voice.pn_osc2_vol_mod = 0.0;
+    voice.pn_fil_env_depth_mod = 0.0;
     voice.pn_res_mod = 0.0;
     voice.pn_drive_mod = 0.0;
     voice.note_id = note_id;
@@ -2519,7 +2531,10 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                 }
                 match param_id {
                     1 => voice.pn_amp_mod = amount,
+                    6 => voice.pn_osc1_vol_mod = amount,
                     7 | 11 => voice.pn_pitch_mod = amount * 48.0,
+                    10 => voice.pn_osc2_vol_mod = amount,
+                    36 => voice.pn_fil_env_depth_mod = amount,
                     143 => voice.pn_cutoff_mod = amount * 64.0,
                     144 => voice.pn_res_mod = amount,
                     147 => voice.pn_drive_mod = amount * 20.0,
@@ -3361,8 +3376,18 @@ impl DspState {
                 r1 *= config.unison_scale1;
                 l2 *= config.unison_scale2;
                 r2 *= config.unison_scale2;
-                let gain1 = osc_gain(config.raw1 + finite_mod(dst.amount(DST_OSC1_VOLUME)));
-                let gain2 = osc_gain(config.raw2 + finite_mod(dst.amount(DST_OSC2_VOLUME)));
+                let gain1 = osc_gain(
+                    (config.raw1
+                        + finite_mod(voice.pn_osc1_vol_mod)
+                        + finite_mod(dst.amount(DST_OSC1_VOLUME)))
+                    .clamp(0.0, 1.0),
+                );
+                let gain2 = osc_gain(
+                    (config.raw2
+                        + finite_mod(voice.pn_osc2_vol_mod)
+                        + finite_mod(dst.amount(DST_OSC2_VOLUME)))
+                    .clamp(0.0, 1.0),
+                );
                 let gain_sub = osc_gain(config.raw_sub + finite_mod(dst.amount(DST_SUB_VOLUME)));
                 let gain_noise =
                     osc_gain(config.raw_noise + finite_mod(dst.amount(DST_NOISE_VOLUME)));
@@ -3404,7 +3429,10 @@ impl DspState {
                 if controls.filter_on {
                     let keytrack = (controls.keytrack + dst.amount(16)).clamp(-1.0, 1.0);
                     let fil_env_depth =
-                        (controls.fil_env_depth + dst.amount(17)).clamp(-64.0, 64.0);
+                        (controls.fil_env_depth
+                            + dst.amount(17)
+                            + finite_mod(voice.pn_fil_env_depth_mod))
+                        .clamp(-64.0, 64.0);
                     let blend = (controls.filter_blend + dst.amount(14)).clamp(0.0, 2.0);
                     let cutoff = filter_cutoff_hz(
                         controls.cutoff
@@ -5945,12 +5973,21 @@ mod param_mod_tests {
         let mut state = DspState::new(48_000.0);
         start_note(&mut state, &params, 0, 1, 60, 1.0);
         apply_event(&mut state, &params, mod_event(1, 60, 143, 0.5));
+        apply_event(&mut state, &params, mod_event(1, 60, 6, 0.25));
+        apply_event(&mut state, &params, mod_event(1, 60, 10, 0.25));
+        apply_event(&mut state, &params, mod_event(1, 60, 36, 12.0));
         assert_eq!(state.voices[0].pn_cutoff_mod, 32.0);
+        assert_eq!(state.voices[0].pn_osc1_vol_mod, 0.25);
+        assert_eq!(state.voices[0].pn_osc2_vol_mod, 0.25);
+        assert_eq!(state.voices[0].pn_fil_env_depth_mod, 12.0);
 
         start_note(&mut state, &params, 0, 1, 60, 1.0);
         assert_eq!(state.voices[0].pn_amp_mod, 0.0);
         assert_eq!(state.voices[0].pn_pitch_mod, 0.0);
         assert_eq!(state.voices[0].pn_cutoff_mod, 0.0);
+        assert_eq!(state.voices[0].pn_osc1_vol_mod, 0.0);
+        assert_eq!(state.voices[0].pn_osc2_vol_mod, 0.0);
+        assert_eq!(state.voices[0].pn_fil_env_depth_mod, 0.0);
         assert_eq!(state.voices[0].pn_res_mod, 0.0);
         assert_eq!(state.voices[0].pn_drive_mod, 0.0);
     }

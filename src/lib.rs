@@ -81,7 +81,8 @@ pub struct HelmiraParams {
         id = 6,
         name = "Osc 1 Volume",
         range = "linear(0, 1)",
-        default = 0.5477225575
+        default = 0.5477225575,
+        flags = "automatable | modulatable | modulatable_per_note"
     )]
     pub osc_1_volume: FloatParam,
 
@@ -116,7 +117,8 @@ pub struct HelmiraParams {
         id = 10,
         name = "Osc 2 Volume",
         range = "linear(0, 1)",
-        default = 0.5477225575
+        default = 0.5477225575,
+        flags = "automatable | modulatable | modulatable_per_note"
     )]
     pub osc_2_volume: FloatParam,
 
@@ -302,7 +304,8 @@ pub struct HelmiraParams {
         name = "Fil Env Depth",
         range = "linear(-128, 128)",
         default = 0.0,
-        unit = "st"
+        unit = "st",
+        flags = "automatable | modulatable | modulatable_per_note"
     )]
     pub fil_env_depth: FloatParam,
 
@@ -1160,7 +1163,7 @@ mod tests {
 
     #[test]
     fn per_note_modulatable_flags_on_core_targets() {
-        const PER_NOTE: &[u32] = &[1, 7, 11, 143, 144, 147];
+        const PER_NOTE: &[u32] = &[1, 6, 7, 10, 11, 36, 143, 144, 147];
         let params = HelmiraParams::default();
         for info in params.param_infos() {
             let want = PER_NOTE.contains(&info.id);
@@ -1290,13 +1293,18 @@ mod tests {
     fn render_param_mod(param_id: u32, amount: f64) -> Vec<f32> {
         let params = HelmiraParams::default();
         instant_amp(&params);
-        params.set_plain(6, 1.0);
+        params.set_plain(6, if param_id == 10 { 0.0 } else { 1.0 });
         params.set_plain(9, 4.0);
-        params.set_plain(10, 0.0);
+        params.set_plain(10, if param_id == 10 { 0.5 } else { 0.0 });
         params.set_plain(17, 0.0);
         params.set_plain(142, 1.0);
         params.set_plain(143, 72.0);
         params.set_plain(144, 0.2);
+        if param_id == 36 {
+            params.set_plain(32, 0.0);
+            params.set_plain(33, 4.0);
+            params.set_plain(34, 0.0);
+        }
         let mut state = Helmira::init(&params, 48_000.0);
         let mut notes = NoteBuffer::new();
         notes.push(NoteEvent::on(0, 7, 60, 1.0));
@@ -1366,6 +1374,27 @@ mod tests {
         let base = render_param_mod(1, 0.0);
         let louder = render_param_mod(1, 0.5);
         assert!(signal_energy(&base) < signal_energy(&louder));
+    }
+
+    #[test]
+    fn param_mod_osc1_vol_changes_level() {
+        let base = render_param_mod(6, 0.0);
+        let lower = render_param_mod(6, -0.25);
+        assert!(signal_energy(&lower) < signal_energy(&base));
+    }
+
+    #[test]
+    fn param_mod_osc2_vol_changes_level_with_osc1_muted() {
+        let base = render_param_mod(10, 0.0);
+        let lower = render_param_mod(10, -0.25);
+        assert!(signal_energy(&lower) < signal_energy(&base));
+    }
+
+    #[test]
+    fn param_mod_fil_env_depth_changes_cutoff_motion() {
+        let base = render_param_mod(36, 0.0);
+        let modulated = render_param_mod(36, 48.0);
+        assert!(base.iter().zip(modulated).any(|(a, b)| (a - b).abs() > 1e-5));
     }
 
     fn render_two_note_cutoff_mods(second_amount: f64) -> Vec<f32> {
