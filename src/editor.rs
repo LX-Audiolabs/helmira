@@ -86,7 +86,10 @@ mod mod_route_editor_tests {
 
         apply_mod_amount(&ctx, &overwrite_cursor, 13, 85, 0.0);
 
-        assert_eq!((54..102).map(|id| params.get_plain(id)).collect::<Vec<_>>(), before);
+        assert_eq!(
+            (54..102).map(|id| params.get_plain(id)).collect::<Vec<_>>(),
+            before
+        );
         assert_eq!(overwrite_cursor.get(), 9);
     }
 }
@@ -129,14 +132,16 @@ fn route_slot_for_update(
     overwrite_cursor: &mut u8,
 ) -> Option<usize> {
     if !amount.is_finite() || amount.abs() < 1.0e-6 {
-        return plains.iter().position(|(route_src, route_dst, route_amount)| {
-            route_amount.is_finite()
-                && route_amount.abs() >= 1.0e-6
-                && route_src.is_finite()
-                && route_dst.is_finite()
-                && route_src.round() == f64::from(src)
-                && route_dst.round() == f64::from(dst)
-        });
+        return plains
+            .iter()
+            .position(|(route_src, route_dst, route_amount)| {
+                route_amount.is_finite()
+                    && route_amount.abs() >= 1.0e-6
+                    && route_src.is_finite()
+                    && route_dst.is_finite()
+                    && route_src.round() == f64::from(src)
+                    && route_dst.round() == f64::from(dst)
+            });
     }
     Some(pick_route_slot(plains, src, dst, overwrite_cursor))
 }
@@ -547,13 +552,9 @@ fn apply_mod_amount(
         )
     });
     let mut next_overwrite = overwrite_cursor.get();
-    let Some(slot) = route_slot_for_update(
-        &plains,
-        src as u16,
-        dst as u16,
-        amount,
-        &mut next_overwrite,
-    ) else {
+    let Some(slot) =
+        route_slot_for_update(&plains, src as u16, dst as u16, amount, &mut next_overwrite)
+    else {
         return;
     };
     overwrite_cursor.set(next_overwrite);
@@ -649,15 +650,14 @@ fn browser_entries(params: &HelmiraParams) -> (Vec<PresetEntry>, Vec<slint::Shar
         PresetEntry::Factory("Pluck"),
         PresetEntry::Factory("Noise Hit"),
     ];
-    let mut labels: Vec<slint::SharedString> =
-        vec![
-            "Factory · Init".into(),
-            "Factory · Basic Saw".into(),
-            "Factory · Warm Pad".into(),
-            "Factory · Mono Bass".into(),
-            "Factory · Pluck".into(),
-            "Factory · Noise Hit".into(),
-        ];
+    let mut labels: Vec<slint::SharedString> = vec![
+        "Factory · Init".into(),
+        "Factory · Basic Saw".into(),
+        "Factory · Warm Pad".into(),
+        "Factory · Mono Bass".into(),
+        "Factory · Pluck".into(),
+        "Factory · Noise Hit".into(),
+    ];
     if let Ok(dir) = user_preset_dir()
         && let Ok(files) = std::fs::read_dir(dir)
     {
