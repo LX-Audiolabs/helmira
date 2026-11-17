@@ -1314,11 +1314,10 @@ mod tests {
                 .find(|preset| preset.key == key)
                 .expect("factory preset");
             assert!(aura::apply_factory_preset(&params, preset));
-            instant_amp(&params);
             let mut state = Helmira::init(&params, 48_000.0);
             let mut notes = NoteBuffer::new();
             notes.push(NoteEvent::on(0, 1, 60, 1.0));
-            render_block(&mut state, &params, notes, 2048, 48_000.0).0
+            render_block(&mut state, &params, notes, 8192, 48_000.0).0
         };
         let init = render("init");
         for key in ["warm-pad", "mono-bass", "pluck", "noise-hit"] {
