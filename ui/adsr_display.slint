@@ -145,8 +145,10 @@ component AdsrGraphHandle inherits Rectangle {
         changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-label : ""; }
         moved => {
             if !self.pressed { return; }
-            let dx = (self.mouse-x / 1px - self.start-mouse-x) / max(root.graph-width / 1px, 1.0);
-            let dy = (self.start-mouse-y - self.mouse-y / 1px) / max(root.graph-height / 1px, 1.0);
+            let pointer-x = (self.absolute-position.x + self.mouse-x) / 1px;
+            let pointer-y = (self.absolute-position.y + self.mouse-y) / 1px;
+            let dx = (pointer-x - self.start-mouse-x) / max(root.graph-width / 1px, 1.0);
+            let dy = (self.start-mouse-y - pointer-y) / max(root.graph-height / 1px, 1.0);
             if root.has-x {
                 root.x-value = clamp(self.start-x-value + dx * root.x-maximum, 0, root.x-maximum);
                 root.x-changed(root.x-value);
@@ -158,8 +160,8 @@ component AdsrGraphHandle inherits Rectangle {
         }
         pointer-event(e) => {
             if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
-                self.start-mouse-x = self.mouse-x / 1px;
-                self.start-mouse-y = self.mouse-y / 1px;
+                self.start-mouse-x = (self.absolute-position.x + self.mouse-x) / 1px;
+                self.start-mouse-y = (self.absolute-position.y + self.mouse-y) / 1px;
                 self.start-x-value = root.x-value;
                 self.start-y-value = root.y-value;
                 root.drag-state(true);
