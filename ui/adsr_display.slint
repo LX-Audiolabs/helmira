@@ -192,7 +192,7 @@ export component AdsrDisplay inherits Rectangle {
             vertical-stretch: 1;
 
             // GRAPH — min-width so stretch can never collapse to 0
-            Rectangle {
+            graph := Rectangle {
                 horizontal-stretch: 1;
                 min-width: 120px;
                 vertical-stretch: 1;
@@ -201,6 +201,16 @@ export component AdsrDisplay inherits Rectangle {
                 border-color: Lx.stage-rim;
                 border-radius: 2px;
                 clip: true;
+
+                property <bool> drag-active: false;
+                property <bool> graph-hot: graph-ta.has-hover || a-hit.has-hover || d-hit.has-hover || s-hit.has-hover || r-hit.has-hover || graph.drag-active;
+
+                graph-ta := TouchArea {
+                    x: 0px;
+                    y: 0px;
+                    width: 100%;
+                    height: 100%;
+                }
 
                 for row in 4: Rectangle {
                     x: 0px;
@@ -248,6 +258,63 @@ export component AdsrDisplay inherits Rectangle {
                     stroke: Lx.amber-hot;
                     stroke-width: 2px;
                     fill: transparent;
+                }
+
+                a-dot := Rectangle {
+                    x: parent.width * root.peak-x / 100.0 - 3px;
+                    y: parent.height * 8.0 / 60.0 - 3px;
+                    width: 6px;
+                    height: 6px;
+                    border-radius: 3px;
+                    background: Lx.amber-hot;
+                    opacity: graph.graph-hot ? 1.0 : 0.0;
+                    a-hit := TouchArea {
+                        x: -3px; y: -3px; width: 12px; height: 12px;
+                        mouse-cursor: MouseCursor.ew-resize;
+                        changed has-hover => { Lx.hover-text = self.has-hover ? root.title + " Attack" : ""; }
+                    }
+                }
+                d-dot := Rectangle {
+                    x: parent.width * root.decay-x / 100.0 - 3px;
+                    y: parent.height * root.sus-y / 60.0 - 3px;
+                    width: 6px;
+                    height: 6px;
+                    border-radius: 3px;
+                    background: Lx.amber-hot;
+                    opacity: graph.graph-hot ? 1.0 : 0.0;
+                    d-hit := TouchArea {
+                        x: -3px; y: -3px; width: 12px; height: 12px;
+                        mouse-cursor: MouseCursor.move;
+                        changed has-hover => { Lx.hover-text = self.has-hover ? root.title + " Decay / Sustain" : ""; }
+                    }
+                }
+                s-dot := Rectangle {
+                    x: parent.width * root.sus-x / 100.0 - 3px;
+                    y: parent.height * root.sus-y / 60.0 - 3px;
+                    width: 6px;
+                    height: 6px;
+                    border-radius: 3px;
+                    background: Lx.amber-hot;
+                    opacity: graph.graph-hot ? 1.0 : 0.0;
+                    s-hit := TouchArea {
+                        x: -3px; y: -3px; width: 12px; height: 12px;
+                        mouse-cursor: MouseCursor.ns-resize;
+                        changed has-hover => { Lx.hover-text = self.has-hover ? root.title + " Sustain" : ""; }
+                    }
+                }
+                r-dot := Rectangle {
+                    x: parent.width * ((root.sus-x + 100.0) / 2.0) / 100.0 - 3px;
+                    y: parent.height * ((root.sus-y + 56.0) / 2.0) / 60.0 - 3px;
+                    width: 6px;
+                    height: 6px;
+                    border-radius: 3px;
+                    background: Lx.amber-hot;
+                    opacity: graph.graph-hot ? 1.0 : 0.0;
+                    r-hit := TouchArea {
+                        x: -3px; y: -3px; width: 12px; height: 12px;
+                        mouse-cursor: MouseCursor.ew-resize;
+                        changed has-hover => { Lx.hover-text = self.has-hover ? root.title + " Release" : ""; }
+                    }
                 }
             }
 
