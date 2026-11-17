@@ -55,7 +55,7 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | **Arp Latch + Smooth Random clock** | **ID 192 Arp Latch (held persists past note-off; 1→0 clears+releases); IDs 193–195 Smooth Random Rate/Sync/Tempo(+Freeze) — product-local clocked mono DSP replaces AURA `SmoothRandom` (target draw at hz + glide).** | local |
 | **FX pimp v1** | **Dist type 3 = real SinFold (product-local; type 2 stays WaveFold); Reverb 174 renamed Time; IDs 196–198 Delay Spread/Damp/Ping-pong; IDs 199–200 Reverb Pre-Delay + Size (product-local dense BusReverb). R3 chorus deferred.** | local |
 | **Voice performance strip** | **CLAP IDs 201–205: Polyphony, Pitch Bend Range, Portamento, Portamento Type, Legato; MIDI bend/CC1/aftertouch/sustain; Helm-style glide + legato envelope continuity.** | local branch |
-| **Mod matrix expand + routing UX** | **Sources 0–13, destinations 0–85, sparse 16 routes; source badges arm, destination drag writes bipolar route amount only.** | local branch |
+| **Mod matrix expand + routing UX** | **Sources 0–13, destinations 0–85, sparse 16 routes; source badges arm; armed drag edits route amount live; Ctrl+click inspects and disconnects routes; RMB keeps base-default reset.** | local branch |
 | **SH + Delay/Reverb ship** | **SH resonance → −24…+24 dB shelf gain (drive = pre-filter only); ParamMod ID 144 hits SH shelf; delay √wet + FB/time/mix smoothing, spread/damp/PP kept; product-local `BusReverb` 8comb+4AP stereo, equal-power wet, Time 0…1→0.3…3s T60, L/R pre-delay. IDs 165–174, 196–200 unchanged; next free **206**.** | `main` @ `aed24fd` |
 | **SH UI Task 5** | **Filter graph SH: Y-drag + curve + Res bar = shelf gain (not drive/Q); subtitle SH; reverb init size from params.** | local |
 
@@ -68,6 +68,8 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 **Sources:** IDs 0–9 existing; 10 aftertouch, 11 note, 12 mod wheel, 13 raw pitch wheel. Route `src` max **13**.
 
 **Destinations:** IDs 0–12 remain locked; IDs 13–85 add filter/envelopes, oscillator/unison/formant/stutter, LFO/step and FX controls. Route `dst` max **85**; 16 editable route slots remain IDs 54–101.
+
+**Manual host checks pending:** armed drag changes only route amount live; re-arm starts from stored amount; RMB resets cutoff to 80 and preserves route; Ctrl+click source/destination lists connections; row and “Disconnect all” remove routes; empty inspect stays closed; disarmed drag still changes base value.
 
 ## M5a (merged)
 
