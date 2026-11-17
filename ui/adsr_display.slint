@@ -123,7 +123,9 @@ export component AdsrDisplay inherits Rectangle {
     callback s_changed(float);
     callback r_changed(float);
     callback source_clicked(int);
+    callback inspect(int);
     callback mod_amount_changed(int, int, float);
+    callback mod_inspect(int, int);
 
     width: 100%;
     height: 120px;
@@ -163,6 +165,7 @@ export component AdsrDisplay inherits Rectangle {
                 source-id: root.source-id;
                 armed-source: root.armed-source;
                 clicked(id) => { root.source_clicked(id); }
+                inspect(id) => { root.inspect(id); }
             }
             Text {
                 text: root.title;
@@ -252,6 +255,7 @@ export component AdsrDisplay inherits Rectangle {
                         mod-armed-source: root.armed-source; mod-dest-id: root.dest-base-id < 0 ? -1 : root.dest-base-id;
                         mod-current-amount: root.mod-amount-a;
                         mod-amount-changed(src, dst, amount) => { root.mod_amount_changed(src, dst, amount); }
+                        mod-inspect(kind, id) => { root.mod_inspect(kind, id); }
                         value <=> root.a; minimum: 0; maximum: root.a-max; default-value: root.a-default;
                         hover-label: root.title + " Attack";
                         changed(v) => { root.a_changed(v); }
@@ -265,6 +269,7 @@ export component AdsrDisplay inherits Rectangle {
                         mod-armed-source: root.armed-source; mod-dest-id: root.dest-base-id < 0 ? -1 : root.dest-base-id + 1;
                         mod-current-amount: root.mod-amount-d;
                         mod-amount-changed(src, dst, amount) => { root.mod_amount_changed(src, dst, amount); }
+                        mod-inspect(kind, id) => { root.mod_inspect(kind, id); }
                         value <=> root.d; minimum: 0; maximum: root.d-max; default-value: root.d-default;
                         hover-label: root.title + " Decay";
                         changed(v) => { root.d_changed(v); }
@@ -278,6 +283,7 @@ export component AdsrDisplay inherits Rectangle {
                         mod-armed-source: root.armed-source; mod-dest-id: root.dest-base-id < 0 ? -1 : root.dest-base-id + 2;
                         mod-current-amount: root.mod-amount-s;
                         mod-amount-changed(src, dst, amount) => { root.mod_amount_changed(src, dst, amount); }
+                        mod-inspect(kind, id) => { root.mod_inspect(kind, id); }
                         value <=> root.s; minimum: 0; maximum: 1; default-value: root.s-default;
                         hover-label: root.title + " Sustain";
                         changed(v) => { root.s_changed(v); }
@@ -291,6 +297,7 @@ export component AdsrDisplay inherits Rectangle {
                         mod-armed-source: root.armed-source; mod-dest-id: root.dest-base-id < 0 ? -1 : root.dest-base-id + 3;
                         mod-current-amount: root.mod-amount-r;
                         mod-amount-changed(src, dst, amount) => { root.mod_amount_changed(src, dst, amount); }
+                        mod-inspect(kind, id) => { root.mod_inspect(kind, id); }
                         value <=> root.r; minimum: 0; maximum: root.r-max; default-value: root.r-default;
                         hover-label: root.title + " Release";
                         changed(v) => { root.r_changed(v); }

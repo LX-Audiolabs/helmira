@@ -5,6 +5,7 @@ export component ModSourceBadge inherits Rectangle {
     in property <int> source-id: -1;
     in property <int> armed-source: -1;
     callback clicked(int);
+    callback inspect(int);
     width: 24px;
     height: 24px;
     border-radius: 12px;
@@ -33,6 +34,18 @@ export component ModSourceBadge inherits Rectangle {
     }
 
     TouchArea {
-        clicked => { if root.source-id >= 0 { root.clicked(root.source-id); } }
+        property <bool> suppress-click: false;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left && e.modifiers.control {
+                self.suppress-click = true;
+                if root.source-id >= 0 { root.inspect(root.source-id); }
+            } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                self.suppress-click = false;
+            }
+        }
+        clicked => {
+            if self.suppress-click { self.suppress-click = false; return; }
+            if root.source-id >= 0 { root.clicked(root.source-id); }
+        }
     }
 }
