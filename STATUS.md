@@ -60,6 +60,7 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | **SH UI Task 5** | **Filter graph SH: Y-drag + curve + Res bar = shelf gain (not drive/Q); subtitle SH; reverb init size from params.** | local |
 | **ADSR graph handles** | **ENV graph hover dots drag A/D/S/R; bars + host callbacks follow; RMB stage default; no new CLAP IDs.** | branch `feat/adsr-graph-handles` |
 | **CLAP excellence P1–P3/P5** | **Param mapping/automation indication; Vibrato/Brightness/Expression; honest per-note targets 6/10/36; Warm Pad, Mono Bass, Pluck, Noise Hit factory presets. IDs 1–205 unchanged; next free 206.** | branch `feat/clap-excellence-p1-p3-p5` |
+| **CLAP excellence P4/P6/P7** | **Scientific note names 0–127; host `relative_offset`/`should_play` + `tuning_changed` generation; thin UMP per-note pitch bend ±48 st. IDs 1–205 unchanged; next free 206.** | branch `feat/clap-excellence-p4-p6-p7` |
 
 **Milestones 2–4 + M4.5 + M5a + M5b + M5b.1 + M5c.1 + SH/Delay/Reverb ship DSP on `main`. Voice performance + expanded mod routing on `main`. Next free ID **206**.**
 
