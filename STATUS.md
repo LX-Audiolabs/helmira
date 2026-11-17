@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-17** (single-source editor control table drives bind, sync, and UI aliases; next free ID 206; formant ON level: √Q makeup; SH+Delay/Reverb ship closed)
+Last update: **2026-11-17** (ADSR graph hover handles edit A/D/S/R; single-source editor control table; next free ID 206; formant ON level: √Q makeup; SH+Delay/Reverb ship closed)
 
 ## Mission (short)
 
@@ -58,6 +58,7 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | **Mod matrix expand + routing UX** | **Sources 0–13, destinations 0–85, sparse 16 routes; source badges arm; armed drag edits route amount live; Ctrl+click inspects and disconnects routes; RMB keeps base-default reset.** | local branch |
 | **SH + Delay/Reverb ship** | **SH resonance → −24…+24 dB shelf gain (drive = pre-filter only); ParamMod ID 144 hits SH shelf; delay √wet + FB/time/mix smoothing, spread/damp/PP kept; product-local `BusReverb` 8comb+4AP stereo, equal-power wet, Time 0…1→0.3…3s T60, L/R pre-delay. IDs 165–174, 196–200 unchanged; next free **206**.** | `main` @ `aed24fd` |
 | **SH UI Task 5** | **Filter graph SH: Y-drag + curve + Res bar = shelf gain (not drive/Q); subtitle SH; reverb init size from params.** | local |
+| **ADSR graph handles** | **ENV graph hover dots drag A/D/S/R; bars + host callbacks follow; RMB stage default; no new CLAP IDs.** | branch `feat/adsr-graph-handles` |
 
 **Milestones 2–4 + M4.5 + M5a + M5b + M5b.1 + M5c.1 + SH/Delay/Reverb ship DSP on `main`. Voice performance + expanded mod routing on `main`. Next free ID **206**.**
 
