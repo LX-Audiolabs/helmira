@@ -126,6 +126,13 @@ component AdsrGraphHandle inherits Rectangle {
     callback y-changed(float);
     callback drag-state(bool);
 
+    property <string> hover-display: root.has-x && root.has-y
+        ? root.hover-label + ": " + root.x-value + " / " + root.y-value
+        : root.has-x
+            ? root.hover-label + ": " + root.x-value
+            : root.hover-label + ": " + root.y-value;
+    changed hover-display => { if hit.has-hover { Lx.hover-text = root.hover-display; } }
+
     x: root.graph-width * root.view-x / 100.0 - 3px;
     y: root.graph-height * root.view-y / 60.0 - 3px;
     width: 6px;
@@ -142,7 +149,7 @@ component AdsrGraphHandle inherits Rectangle {
         property <float> start-x-value: 0.0;
         property <float> start-y-value: 0.0;
 
-        changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-label : ""; }
+        changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
         moved => {
             if !self.pressed { return; }
             let pointer-x = (self.absolute-position.x + self.mouse-x) / 1px;
@@ -166,10 +173,12 @@ component AdsrGraphHandle inherits Rectangle {
                 self.start-y-value = root.y-value;
                 root.drag-state(true);
             } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                // Dual-axis handles (Decay) must reset both channels, not only X.
                 if root.has-x {
                     root.x-value = root.x-default;
                     root.x-changed(root.x-value);
-                } else if root.has-y {
+                }
+                if root.has-y {
                     root.y-value = root.y-default;
                     root.y-changed(root.y-value);
                 }
