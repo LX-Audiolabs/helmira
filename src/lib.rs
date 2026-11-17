@@ -7,15 +7,27 @@
 //! Not Helm-identical.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use aura::prelude::*;
 
 pub(crate) mod arp;
+mod controls;
 mod editor;
 mod file_dialog;
 mod fx_bus;
 mod preset;
 mod voice;
+
+const INDICATION_SLOTS: usize = 256;
+
+struct ParamIndicationStore([AtomicU8; INDICATION_SLOTS]);
+
+impl Default for ParamIndicationStore {
+    fn default() -> Self {
+        Self(std::array::from_fn(|_| AtomicU8::new(0)))
+    }
+}
 
 #[derive(Params)]
 pub struct HelmiraParams {
@@ -35,6 +47,8 @@ pub struct HelmiraParams {
     pub(crate) output_peak_l: std::sync::atomic::AtomicU32,
     #[skip]
     pub(crate) output_peak_r: std::sync::atomic::AtomicU32,
+    #[skip]
+    indication: ParamIndicationStore,
 
     #[param(
         id = 189,
@@ -80,7 +94,8 @@ pub struct HelmiraParams {
         id = 6,
         name = "Osc 1 Volume",
         range = "linear(0, 1)",
-        default = 0.5477225575
+        default = 0.5477225575,
+        flags = "automatable | modulatable | modulatable_per_note"
     )]
     pub osc_1_volume: FloatParam,
 
@@ -115,7 +130,8 @@ pub struct HelmiraParams {
         id = 10,
         name = "Osc 2 Volume",
         range = "linear(0, 1)",
-        default = 0.5477225575
+        default = 0.5477225575,
+        flags = "automatable | modulatable | modulatable_per_note"
     )]
     pub osc_2_volume: FloatParam,
 
@@ -301,7 +317,8 @@ pub struct HelmiraParams {
         name = "Fil Env Depth",
         range = "linear(-128, 128)",
         default = 0.0,
-        unit = "st"
+        unit = "st",
+        flags = "automatable | modulatable | modulatable_per_note"
     )]
     pub fil_env_depth: FloatParam,
 
@@ -1032,11 +1049,42 @@ pub struct HelmiraParams {
     pub osc_2_supersaw_mix: FloatParam,
 }
 
+impl HelmiraParams {
+    fn indication_code(&self, id: u32) -> u8 {
+        usize::try_from(id)
+            .ok()
+            .and_then(|index| self.indication.0.get(index))
+            .map_or(0, |slot| slot.load(Ordering::Relaxed))
+    }
+
+    fn set_indication_bit(&self, id: u32, bit: u8, enabled: bool) {
+        let Ok(index) = usize::try_from(id) else {
+            return;
+        };
+        let Some(slot) = self.indication.0.get(index) else {
+            return;
+        };
+        if enabled {
+            slot.fetch_or(bit, Ordering::Relaxed);
+        } else {
+            slot.fetch_and(!bit, Ordering::Relaxed);
+        }
+    }
+}
+
 pub struct Helmira;
 
 impl PluginLogic for Helmira {
     type Params = HelmiraParams;
     type DspState = voice::DspState;
+
+    fn on_param_mapping(params: &Self::Params, param_id: u32, has_mapping: bool) {
+        params.set_indication_bit(param_id, 1, has_mapping);
+    }
+
+    fn on_param_automation(params: &Self::Params, param_id: u32, automation_state: u32) {
+        params.set_indication_bit(param_id, 2, automation_state != 0);
+    }
 
     fn info() -> PluginInfo {
         let mut info = PluginInfo::new(
@@ -1065,7 +1113,7 @@ impl PluginLogic for Helmira {
     }
 
     fn factory_presets() -> &'static [FactoryPreset] {
-        static PRESETS: std::sync::OnceLock<[FactoryPreset; 2]> = std::sync::OnceLock::new();
+        static PRESETS: std::sync::OnceLock<[FactoryPreset; 6]> = std::sync::OnceLock::new();
         PRESETS
             .get_or_init(|| {
                 let load = |text: &str| {
@@ -1088,6 +1136,34 @@ impl PluginLogic for Helmira {
                         name: "Basic Saw",
                         state: FactoryPresetState::Blob(load(include_str!(
                             "../presets/factory/Basic Saw.helmira"
+                        ))),
+                    },
+                    FactoryPreset {
+                        key: "warm-pad",
+                        name: "Warm Pad",
+                        state: FactoryPresetState::Blob(load(include_str!(
+                            "../presets/factory/Warm Pad.helmira"
+                        ))),
+                    },
+                    FactoryPreset {
+                        key: "mono-bass",
+                        name: "Mono Bass",
+                        state: FactoryPresetState::Blob(load(include_str!(
+                            "../presets/factory/Mono Bass.helmira"
+                        ))),
+                    },
+                    FactoryPreset {
+                        key: "pluck",
+                        name: "Pluck",
+                        state: FactoryPresetState::Blob(load(include_str!(
+                            "../presets/factory/Pluck.helmira"
+                        ))),
+                    },
+                    FactoryPreset {
+                        key: "noise-hit",
+                        name: "Noise Hit",
+                        state: FactoryPresetState::Blob(load(include_str!(
+                            "../presets/factory/Noise Hit.helmira"
                         ))),
                     },
                 ]
@@ -1159,7 +1235,7 @@ mod tests {
 
     #[test]
     fn per_note_modulatable_flags_on_core_targets() {
-        const PER_NOTE: &[u32] = &[1, 7, 11, 143, 144, 147];
+        const PER_NOTE: &[u32] = &[1, 6, 7, 10, 11, 36, 143, 144, 147];
         let params = HelmiraParams::default();
         for info in params.param_infos() {
             let want = PER_NOTE.contains(&info.id);
@@ -1170,6 +1246,31 @@ mod tests {
                 info.id
             );
         }
+    }
+
+    #[test]
+    fn param_indication_mapping_bit_sets_and_clears() {
+        let params = HelmiraParams::default();
+        Helmira::on_param_mapping(&params, 143, true);
+        assert_eq!(params.indication_code(143) & 1, 1);
+        Helmira::on_param_mapping(&params, 143, false);
+        assert_eq!(params.indication_code(143) & 1, 0);
+    }
+
+    #[test]
+    fn param_indication_automation_nonzero_sets_bit() {
+        let params = HelmiraParams::default();
+        Helmira::on_param_automation(&params, 1, 2);
+        assert_ne!(params.indication_code(1) & 2, 0);
+        Helmira::on_param_automation(&params, 1, 0);
+        assert_eq!(params.indication_code(1) & 2, 0);
+    }
+
+    #[test]
+    fn param_indication_ignores_out_of_range_id() {
+        let params = HelmiraParams::default();
+        Helmira::on_param_mapping(&params, 9999, true);
+        assert_eq!(params.indication_code(9999), 0);
     }
 
     #[test]
@@ -1191,6 +1292,45 @@ mod tests {
         assert_eq!(params.get_plain(143), Some(90.0));
         assert_eq!(params.get_plain(2), Some(0.01));
         assert_eq!(params.get_plain(5), Some(0.2));
+    }
+
+    #[test]
+    fn factory_presets_include_new_pack_keys() {
+        let keys: Vec<_> = Helmira::factory_presets()
+            .iter()
+            .map(|preset| preset.key)
+            .collect();
+        for key in ["warm-pad", "mono-bass", "pluck", "noise-hit"] {
+            assert!(keys.contains(&key), "missing {key}");
+        }
+    }
+
+    #[test]
+    fn new_factory_presets_are_audible_and_differ_from_init() {
+        let render = |key: &str| {
+            let params = HelmiraParams::default();
+            let preset = Helmira::factory_presets()
+                .iter()
+                .find(|preset| preset.key == key)
+                .expect("factory preset");
+            assert!(aura::apply_factory_preset(&params, preset));
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 60, 1.0));
+            render_block(&mut state, &params, notes, 8192, 48_000.0).0
+        };
+        let init = render("init");
+        for key in ["warm-pad", "mono-bass", "pluck", "noise-hit"] {
+            let samples = render(key);
+            assert!(signal_energy(&samples) > 1e-4, "{key} is silent");
+            assert!(
+                samples
+                    .iter()
+                    .zip(&init)
+                    .any(|(sample, init)| (sample - init).abs() > 1e-5),
+                "{key} matches Init"
+            );
+        }
     }
 
     #[test]
@@ -1289,13 +1429,18 @@ mod tests {
     fn render_param_mod(param_id: u32, amount: f64) -> Vec<f32> {
         let params = HelmiraParams::default();
         instant_amp(&params);
-        params.set_plain(6, 1.0);
+        params.set_plain(6, if param_id == 10 { 0.0 } else { 1.0 });
         params.set_plain(9, 4.0);
-        params.set_plain(10, 0.0);
+        params.set_plain(10, if param_id == 10 { 0.5 } else { 0.0 });
         params.set_plain(17, 0.0);
         params.set_plain(142, 1.0);
         params.set_plain(143, 72.0);
         params.set_plain(144, 0.2);
+        if param_id == 36 {
+            params.set_plain(32, 0.0);
+            params.set_plain(33, 4.0);
+            params.set_plain(34, 0.0);
+        }
         let mut state = Helmira::init(&params, 48_000.0);
         let mut notes = NoteBuffer::new();
         notes.push(NoteEvent::on(0, 7, 60, 1.0));
@@ -1365,6 +1510,31 @@ mod tests {
         let base = render_param_mod(1, 0.0);
         let louder = render_param_mod(1, 0.5);
         assert!(signal_energy(&base) < signal_energy(&louder));
+    }
+
+    #[test]
+    fn param_mod_osc1_vol_changes_level() {
+        let base = render_param_mod(6, 0.0);
+        let lower = render_param_mod(6, -0.25);
+        assert!(signal_energy(&lower) < signal_energy(&base));
+    }
+
+    #[test]
+    fn param_mod_osc2_vol_changes_level_with_osc1_muted() {
+        let base = render_param_mod(10, 0.0);
+        let lower = render_param_mod(10, -0.25);
+        assert!(signal_energy(&lower) < signal_energy(&base));
+    }
+
+    #[test]
+    fn param_mod_fil_env_depth_changes_cutoff_motion() {
+        let base = render_param_mod(36, 0.0);
+        let modulated = render_param_mod(36, 48.0);
+        assert!(
+            base.iter()
+                .zip(modulated)
+                .any(|(a, b)| (a - b).abs() > 1e-5)
+        );
     }
 
     fn render_two_note_cutoff_mods(second_amount: f64) -> Vec<f32> {
@@ -4103,6 +4273,168 @@ mod tests {
                 .chain(right_tuning.iter())
                 .all(|s| s.is_finite())
         );
+    }
+
+    fn zero_cross_count(samples: &[f32]) -> usize {
+        samples
+            .windows(2)
+            .filter(|w| (w[0] > 0.0) != (w[1] > 0.0))
+            .count()
+    }
+
+    #[test]
+    fn expression_vibrato_modulates_pitch_over_time() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(6, 1.0);
+        params.set_plain(9, 4.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(17, 0.0);
+
+        let render = |expr: Option<(NoteExpression, f64)>, key: i16| {
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, key, 1.0));
+            if let Some((id, value)) = expr {
+                notes.push(NoteEvent {
+                    sample_offset: 0,
+                    note_id: 1,
+                    port_index: 0,
+                    channel: 0,
+                    key,
+                    kind: NoteEventKind::Expression { id, value },
+                });
+            }
+            render_block(&mut state, &params, notes, 10_000, 48_000.0).0
+        };
+
+        let vibrato = render(Some((NoteExpression::Vibrato, 1.0)), 60);
+        let baseline = render(None, 60);
+        let static_detune = render(Some((NoteExpression::Tuning, 2.0)), 60);
+
+        assert!(
+            vibrato
+                .iter()
+                .zip(&baseline)
+                .any(|(a, b)| (a - b).abs() > 1e-4)
+        );
+
+        // Half-period windows at ~5.5 Hz vibrato: pitch must move, unlike static +2 st.
+        let w = 2_000;
+        let half_period = 4_364; // round(48_000 / 5.5 / 2)
+        let vib_zc_a = zero_cross_count(&vibrato[..w]) as f32;
+        let vib_zc_b = zero_cross_count(&vibrato[half_period..half_period + w]) as f32;
+        let det_zc_a = zero_cross_count(&static_detune[..w]) as f32;
+        let det_zc_b = zero_cross_count(&static_detune[half_period..half_period + w]) as f32;
+        assert!(vib_zc_a > 8.0 && vib_zc_b > 8.0, "vibrato windows silent");
+        let vib_rel = (vib_zc_a - vib_zc_b).abs() / vib_zc_a.max(vib_zc_b);
+        let det_rel = (det_zc_a - det_zc_b).abs() / det_zc_a.max(det_zc_b);
+        assert!(
+            vib_rel > 0.03,
+            "vibrato zc stable ({vib_rel}); static detune not LFO"
+        );
+        assert!(
+            vib_rel > det_rel + 0.015,
+            "vibrato zc swing {vib_rel} not above static {det_rel}"
+        );
+    }
+
+    #[test]
+    fn expression_brightness_raises_cutoff_timbre() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(142, 1.0);
+        params.set_plain(143, 50.0);
+        params.set_plain(6, 1.0);
+        params.set_plain(9, 4.0);
+        params.set_plain(10, 0.0);
+        let mut brighter = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        notes.push(NoteEvent {
+            sample_offset: 0,
+            note_id: 1,
+            port_index: 0,
+            channel: 0,
+            key: 60,
+            kind: NoteEventKind::Expression {
+                id: NoteExpression::Brightness,
+                value: 1.0,
+            },
+        });
+        let (brighter, _, _) = render_block(&mut brighter, &params, notes, 2048, 48_000.0);
+
+        let mut baseline = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        let (baseline, _, _) = render_block(&mut baseline, &params, notes, 2048, 48_000.0);
+
+        assert!(
+            brighter
+                .iter()
+                .zip(baseline)
+                .any(|(a, b)| (a - b).abs() > 1e-4)
+        );
+    }
+
+    #[test]
+    fn expression_brightness_works_with_filter_off() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(142, 0.0);
+        params.set_plain(6, 1.0);
+        params.set_plain(9, 4.0);
+        params.set_plain(10, 0.0);
+        let mut brighter = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        notes.push(NoteEvent {
+            sample_offset: 0,
+            note_id: 1,
+            port_index: 0,
+            channel: 0,
+            key: 60,
+            kind: NoteEventKind::Expression {
+                id: NoteExpression::Brightness,
+                value: 1.0,
+            },
+        });
+        let (brighter, _, _) = render_block(&mut brighter, &params, notes, 2048, 48_000.0);
+
+        let mut baseline = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        let (baseline, _, _) = render_block(&mut baseline, &params, notes, 2048, 48_000.0);
+
+        assert!(
+            brighter
+                .iter()
+                .zip(baseline)
+                .any(|(a, b)| (a - b).abs() > 1e-4),
+            "brightness silent when filter off"
+        );
+    }
+
+    #[test]
+    fn expression_expression_zero_silences_like_volume() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        notes.push(NoteEvent {
+            sample_offset: 0,
+            note_id: 1,
+            port_index: 0,
+            channel: 0,
+            key: 60,
+            kind: NoteEventKind::Expression {
+                id: NoteExpression::Expression,
+                value: 0.0,
+            },
+        });
+        let (left, right, _) = render_block(&mut state, &params, notes, 32, 48_000.0);
+        assert!(left.iter().chain(&right).all(|sample| sample.abs() < 1e-7));
     }
 
     #[test]

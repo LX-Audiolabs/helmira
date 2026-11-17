@@ -1,0 +1,6 @@
+{
+  "format": "helmira", "version": 1, "name": "Noise Hit", "author": "LX Audiolabs",
+  "category": "Factory", "license": "GPL-3.0-or-later", "changes": "",
+  "parameters": {"6": 0.12, "9": 4, "10": 0.08, "13": 4, "17": 0.78, "142": 1, "143": 96, "144": 0.18, "2": 0.001, "3": 0.16, "4": 0.0, "5": 0.08},
+  "source_helm": null, "warnings": []
+}

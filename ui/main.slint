@@ -13,9 +13,33 @@ import { FilterResponse, FilterHBar, FilterVBar } from "filter_response.slint";
 import { FormantXy } from "formant_xy.slint";
 import { OnTitle } from "on_title.slint";
 
+component ModRouteInspectRow inherits Rectangle {
+    in property <string> label: "";
+    callback disconnect();
+    height: 26px;
+    background: row-hit.has-hover ? Lx.control-hover : Lx.control;
+    border-radius: Lx.radius-sm;
+    Text {
+        x: 8px;
+        width: parent.width - 16px;
+        height: 100%;
+        text: root.label;
+        color: Lx.text;
+        font-size: 11px;
+        vertical-alignment: center;
+    }
+    row-hit := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.disconnect(); }
+    }
+}
 export component AppWindow inherits Window {
     in-out property <int> armed_mod_src: -1;
+    in-out property <bool> mod_inspect_open: false;
+    in-out property <int> mod_inspect_kind: 0;
+    in-out property <int> mod_inspect_id: -1;
     title: "Helmira";
+    forward-focus: inspect-keys;
     // Two 390px columns plus a 300px performance column, with 6px gutters.
     preferred-width: 1104px;
     preferred-height: 688px;
@@ -85,20 +109,28 @@ export component AppWindow inherits Window {
     in-out property <int> ui_smooth_rnd_sync: 0;
 
     in-out property <float> master: 0.8;
+    in property <int> master_indication: 0;
     in-out property <float> mono_floor: 0;
+    in property <int> mono_floor_indication: 0;
     in-out property <float> osc1_vol: 0.5477226;
+    in property <int> osc1_vol_indication: 0;
     in-out property <float> osc1_wave: 4;
     in-out property <float> osc1_transpose: 0;
+    in property <int> osc1_transpose_indication: 0;
     in-out property <float> osc1_tune: 0;
+    in property <int> osc1_tune_indication: 0;
     in-out property <float> osc1_uni_voices: 1;
     in-out property <float> osc1_uni_detune: 10;
     in-out property <float> osc1_harm: 0;
     in-out property <float> osc1_spread: 0;
     in-out property <float> osc1_supersaw_mix: 0.5;
     in-out property <float> osc2_vol: 0.5477226;
+    in property <int> osc2_vol_indication: 0;
     in-out property <float> osc2_wave: 4;
     in-out property <float> osc2_transpose: 0;
+    in property <int> osc2_transpose_indication: 0;
     in-out property <float> osc2_tune: 0;
+    in property <int> osc2_tune_indication: 0;
     in-out property <float> osc2_uni_voices: 1;
     in-out property <float> osc2_uni_detune: 10;
     in-out property <float> osc2_harm: 0;
@@ -116,14 +148,18 @@ export component AppWindow inherits Window {
     in-out property <float> noise_color: 0;
     in-out property <float> filter_on: 0;
     in-out property <float> cutoff: 80;
+    in property <int> cutoff_indication: 0;
     in-out property <float> resonance: 0.5;
+    in property <int> resonance_indication: 0;
     in-out property <float> keytrack: 0;
     in-out property <float> blend: 0;
     in-out property <float> drive: 0;
+    in property <int> drive_indication: 0;
     in-out property <float> filter_tanh: 0;
     in-out property <float> style: 0;
     in-out property <float> shelf: 0;
     in-out property <float> fil_env_depth: 0;
+    in property <int> fil_env_depth_indication: 0;
     in-out property <float> amp_a: 0.109545;
     in-out property <float> amp_d: 1.5;
     in-out property <float> amp_s: 1;
@@ -309,6 +345,73 @@ export component AppWindow inherits Window {
         if round(root.route_15_src) == source * 1.0 && round(root.route_15_dst) == destination * 1.0 { return root.route_15_amt; }
         if round(root.route_16_src) == source * 1.0 && round(root.route_16_dst) == destination * 1.0 { return root.route_16_amt; }
         return 0;
+    }
+    pure function mod_source_name(id: int) -> string {
+        if id >= 0 && id <= 13 {
+            return ["Amp Envelope", "Mod Envelope", "Filter Envelope", "Poly LFO", "Mono LFO 1", "Mono LFO 2", "Random", "Smooth Random", "Step Sequencer", "Velocity", "Aftertouch", "Note", "Mod Wheel", "Pitch Wheel"][id];
+        }
+        return "source \{id}";
+    }
+    pure function mod_dest_name(id: int) -> string {
+        if id >= 0 && id <= 85 {
+            return ["Pitch", "Amp", "Filter Cutoff", "OSC 1 Volume", "OSC 2 Volume", "Sub Volume", "Noise Volume", "Cross Mod", "Feedback", "OSC 1 Transpose", "OSC 2 Transpose", "OSC 1 Tune", "OSC 2 Tune", "Resonance", "Filter Blend", "Filter Drive", "Keytrack", "Filter Envelope Depth", "Amp Attack", "Amp Decay", "Amp Sustain", "Amp Release", "Mod Attack", "Mod Decay", "Mod Sustain", "Mod Release", "Filter Attack", "Filter Decay", "Filter Sustain", "Filter Release", "OSC 1 Waveform", "OSC 2 Waveform", "Sub Waveform", "Sub Shuffle", "OSC 1 Unison Voices", "OSC 1 Unison Detune", "OSC 2 Unison Voices", "OSC 2 Unison Detune", "OSC 1 Spread", "OSC 2 Spread", "OSC 1 Supersaw Mix", "OSC 2 Supersaw Mix", "Feedback Transpose", "Feedback Tune", "Poly LFO Amount", "Poly LFO Rate", "Poly LFO Waveform", "Formant X", "Formant Y", "Stutter Frequency", "Stutter Resample Frequency", "Stutter Softness", "Velocity Tracking", "Pitch Bend Range", "Portamento", "Master", "Mono LFO 1 Amount", "Mono LFO 1 Rate", "Mono LFO 1 Waveform", "Mono LFO 2 Amount", "Mono LFO 2 Rate", "Mono LFO 2 Waveform", "Smooth Random Amount", "Smooth Random Smooth", "Smooth Random Rate", "Step Rate", "Step Smoothing", "Step Count", "Distortion Drive", "Distortion Mix", "Delay Feedback", "Delay Mix", "Delay Rate", "Delay Spread", "Delay Damp", "Reverb Damping", "Reverb Mix", "Reverb Time", "Reverb Pre-Delay", "Reverb Size", "Arp Rate", "Arp Gate", "Arp Octaves", "Arp Pattern", "Noise Color", "Mono Floor"][id];
+        }
+        return "dest \{id}";
+    }
+    pure function inspect_route_matches(src: float, dst: float, amount: float) -> bool {
+        return abs(amount) >= 0.000001 && (root.mod_inspect_kind == 0
+            ? round(dst) == root.mod_inspect_id * 1.0
+            : round(src) == root.mod_inspect_id * 1.0);
+    }
+    pure function inspect_match_count() -> int {
+        return (root.inspect_route_matches(root.route_01_src, root.route_01_dst, root.route_01_amt) ? 1 : 0)
+            + (root.inspect_route_matches(root.route_02_src, root.route_02_dst, root.route_02_amt) ? 1 : 0)
+            + (root.inspect_route_matches(root.route_03_src, root.route_03_dst, root.route_03_amt) ? 1 : 0)
+            + (root.inspect_route_matches(root.route_04_src, root.route_04_dst, root.route_04_amt) ? 1 : 0)
+            + (root.inspect_route_matches(root.route_05_src, root.route_05_dst, root.route_05_amt) ? 1 : 0)
+            + (root.inspect_route_matches(root.route_06_src, root.route_06_dst, root.route_06_amt) ? 1 : 0)
+            + (root.inspect_route_matches(root.route_07_src, root.route_07_dst, root.route_07_amt) ? 1 : 0)
+            + (root.inspect_route_matches(root.route_08_src, root.route_08_dst, root.route_08_amt) ? 1 : 0)
+            + (root.inspect_route_matches(root.route_09_src, root.route_09_dst, root.route_09_amt) ? 1 : 0)
+            + (root.inspect_route_matches(root.route_10_src, root.route_10_dst, root.route_10_amt) ? 1 : 0)
+            + (root.inspect_route_matches(root.route_11_src, root.route_11_dst, root.route_11_amt) ? 1 : 0)
+            + (root.inspect_route_matches(root.route_12_src, root.route_12_dst, root.route_12_amt) ? 1 : 0)
+            + (root.inspect_route_matches(root.route_13_src, root.route_13_dst, root.route_13_amt) ? 1 : 0)
+            + (root.inspect_route_matches(root.route_14_src, root.route_14_dst, root.route_14_amt) ? 1 : 0)
+            + (root.inspect_route_matches(root.route_15_src, root.route_15_dst, root.route_15_amt) ? 1 : 0)
+            + (root.inspect_route_matches(root.route_16_src, root.route_16_dst, root.route_16_amt) ? 1 : 0);
+    }
+    function open_mod_inspect(kind: int, id: int) {
+        root.mod_inspect_kind = kind;
+        root.mod_inspect_id = id;
+        root.mod_inspect_open = root.inspect_match_count() > 0;
+        if root.mod_inspect_open { inspect-keys.focus(); }
+    }
+    function refresh_mod_inspect() {
+        if root.inspect_match_count() == 0 { root.mod_inspect_open = false; }
+    }
+    function disconnect_inspected_route(src: int, dst: int) {
+        root.mod_amount_changed(src, dst, 0);
+        root.refresh_mod_inspect();
+    }
+    function disconnect_all_inspected() {
+        if root.inspect_route_matches(root.route_01_src, root.route_01_dst, root.route_01_amt) { root.route_01_amt = 0; root.mod_amount_changed(round(root.route_01_src), round(root.route_01_dst), 0); }
+        if root.inspect_route_matches(root.route_02_src, root.route_02_dst, root.route_02_amt) { root.route_02_amt = 0; root.mod_amount_changed(round(root.route_02_src), round(root.route_02_dst), 0); }
+        if root.inspect_route_matches(root.route_03_src, root.route_03_dst, root.route_03_amt) { root.route_03_amt = 0; root.mod_amount_changed(round(root.route_03_src), round(root.route_03_dst), 0); }
+        if root.inspect_route_matches(root.route_04_src, root.route_04_dst, root.route_04_amt) { root.route_04_amt = 0; root.mod_amount_changed(round(root.route_04_src), round(root.route_04_dst), 0); }
+        if root.inspect_route_matches(root.route_05_src, root.route_05_dst, root.route_05_amt) { root.route_05_amt = 0; root.mod_amount_changed(round(root.route_05_src), round(root.route_05_dst), 0); }
+        if root.inspect_route_matches(root.route_06_src, root.route_06_dst, root.route_06_amt) { root.route_06_amt = 0; root.mod_amount_changed(round(root.route_06_src), round(root.route_06_dst), 0); }
+        if root.inspect_route_matches(root.route_07_src, root.route_07_dst, root.route_07_amt) { root.route_07_amt = 0; root.mod_amount_changed(round(root.route_07_src), round(root.route_07_dst), 0); }
+        if root.inspect_route_matches(root.route_08_src, root.route_08_dst, root.route_08_amt) { root.route_08_amt = 0; root.mod_amount_changed(round(root.route_08_src), round(root.route_08_dst), 0); }
+        if root.inspect_route_matches(root.route_09_src, root.route_09_dst, root.route_09_amt) { root.route_09_amt = 0; root.mod_amount_changed(round(root.route_09_src), round(root.route_09_dst), 0); }
+        if root.inspect_route_matches(root.route_10_src, root.route_10_dst, root.route_10_amt) { root.route_10_amt = 0; root.mod_amount_changed(round(root.route_10_src), round(root.route_10_dst), 0); }
+        if root.inspect_route_matches(root.route_11_src, root.route_11_dst, root.route_11_amt) { root.route_11_amt = 0; root.mod_amount_changed(round(root.route_11_src), round(root.route_11_dst), 0); }
+        if root.inspect_route_matches(root.route_12_src, root.route_12_dst, root.route_12_amt) { root.route_12_amt = 0; root.mod_amount_changed(round(root.route_12_src), round(root.route_12_dst), 0); }
+        if root.inspect_route_matches(root.route_13_src, root.route_13_dst, root.route_13_amt) { root.route_13_amt = 0; root.mod_amount_changed(round(root.route_13_src), round(root.route_13_dst), 0); }
+        if root.inspect_route_matches(root.route_14_src, root.route_14_dst, root.route_14_amt) { root.route_14_amt = 0; root.mod_amount_changed(round(root.route_14_src), round(root.route_14_dst), 0); }
+        if root.inspect_route_matches(root.route_15_src, root.route_15_dst, root.route_15_amt) { root.route_15_amt = 0; root.mod_amount_changed(round(root.route_15_src), round(root.route_15_dst), 0); }
+        if root.inspect_route_matches(root.route_16_src, root.route_16_dst, root.route_16_amt) { root.route_16_amt = 0; root.mod_amount_changed(round(root.route_16_src), round(root.route_16_dst), 0); }
+        root.mod_inspect_open = false;
     }
     function toggle_mod_source(source: int) {
         root.armed_mod_src = root.armed_mod_src == source ? -1 : source;
@@ -560,8 +663,8 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 55;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 55);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); };
-                        hover-label: "Master"; value <=> root.master;
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
+                        hover-label: "Master"; indication: root.master_indication; value <=> root.master;
                         minimum: 0; maximum: 1; default-value: 0.8;
                         changed(v) => { root.master_changed(v); }
                     }
@@ -575,10 +678,10 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 85;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 85);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); };
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                         hover-label: "Mono Floor"; hover-unit: "Hz";
                         display-decimals: 0;
-                        value <=> root.mono_floor;
+                        indication: root.mono_floor_indication; value <=> root.mono_floor;
                         minimum: 0; maximum: 300; default-value: 0;
                         changed(v) => { root.mono_floor_changed(v); }
                     }
@@ -670,7 +773,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 7;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 7);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Cross Modulation";
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Cross Modulation";
                                                     display-multiply: 200; hover-unit: "%";
                                                     horizontal-stretch: 0;
                                                     label: "MOD"; value <=> root.cross_mod; minimum: 0; maximum: 0.5;
@@ -704,7 +807,8 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 11;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 11);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "OSC 1 Tune";
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 1 Tune";
+                                                    indication: root.osc1_tune_indication;
                                                     label: "TUNE"; value <=> root.osc1_tune; minimum: -1; maximum: 1;
                                                     default-value: 0; small: true;
                                                     changed(v) => { root.osc1_tune_changed(v); }
@@ -713,7 +817,8 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 9;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 9);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "OSC 1 Transpose"; hover-unit: "st";
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 1 Transpose"; hover-unit: "st";
+                                                    indication: root.osc1_transpose_indication;
                                                     label: "TRANS"; value <=> root.osc1_transpose; minimum: -48; maximum: 48;
                                                     step: 1; default-value: 0; small: true;
                                                     changed(v) => { root.osc1_transpose_changed(v); }
@@ -729,7 +834,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 34;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 34);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "OSC 1 Unison Voices";
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 1 Unison Voices";
                                                             value <=> root.osc1_uni_voices; minimum: 1; maximum: 15; step: 1;
                                                             default-value: 1; decimals: 0; field-width: 22px; field-height: 16px;
                                                             changed(v) => { root.osc1_uni_voices_changed(v); }
@@ -739,7 +844,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 35;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 35);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "OSC 1 Unison Detune";
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 1 Unison Detune";
                                                             value <=> root.osc1_uni_detune; minimum: 0; maximum: 100;
                                                             default-value: 10; decimals: 2; field-width: 42px; field-height: 16px;
                                                             changed(v) => { root.osc1_uni_detune_changed(v); }
@@ -752,7 +857,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 38;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 38);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "OSC 1 Spread";
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 1 Spread";
                                                             value <=> root.osc1_spread; minimum: 0; maximum: 1;
                                                             default-value: 0; decimals: 2; field-width: 42px; field-height: 16px;
                                                             changed(v) => { root.osc1_spread_changed(v); }
@@ -761,7 +866,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 40;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 40);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "OSC 1 Supersaw Mix";
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 1 Supersaw Mix";
                                                             value <=> root.osc1_supersaw_mix; minimum: 0; maximum: 1;
                                                             default-value: 0.5; decimals: 2; field-width: 42px; field-height: 16px;
                                                             changed(v) => { root.osc1_supersaw_mix_changed(v); }
@@ -794,7 +899,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 36;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 36);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "OSC 2 Unison Voices";
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 2 Unison Voices";
                                                             value <=> root.osc2_uni_voices; minimum: 1; maximum: 15; step: 1;
                                                             default-value: 1; decimals: 0; field-width: 22px; field-height: 16px;
                                                             changed(v) => { root.osc2_uni_voices_changed(v); }
@@ -804,7 +909,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 37;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 37);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "OSC 2 Unison Detune";
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 2 Unison Detune";
                                                             value <=> root.osc2_uni_detune; minimum: 0; maximum: 100;
                                                             default-value: 10; decimals: 2; field-width: 42px; field-height: 16px;
                                                             changed(v) => { root.osc2_uni_detune_changed(v); }
@@ -817,7 +922,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 39;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 39);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "OSC 2 Spread";
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 2 Spread";
                                                             value <=> root.osc2_spread; minimum: 0; maximum: 1;
                                                             default-value: 0; decimals: 2; field-width: 42px; field-height: 16px;
                                                             changed(v) => { root.osc2_spread_changed(v); }
@@ -826,7 +931,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 41;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 41);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "OSC 2 Supersaw Mix";
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 2 Supersaw Mix";
                                                             value <=> root.osc2_supersaw_mix; minimum: 0; maximum: 1;
                                                             default-value: 0.5; decimals: 2; field-width: 42px; field-height: 16px;
                                                             changed(v) => { root.osc2_supersaw_mix_changed(v); }
@@ -847,7 +952,8 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 10;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 10);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "OSC 2 Transpose"; hover-unit: "st";
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 2 Transpose"; hover-unit: "st";
+                                                    indication: root.osc2_transpose_indication;
                                                     label: "TRANS"; value <=> root.osc2_transpose; minimum: -48; maximum: 48;
                                                     step: 1; default-value: 0; small: true;
                                                     changed(v) => { root.osc2_transpose_changed(v); }
@@ -856,7 +962,8 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 12;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 12);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "OSC 2 Tune";
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 2 Tune";
+                                                    indication: root.osc2_tune_indication;
                                                     label: "TUNE"; value <=> root.osc2_tune; minimum: -1; maximum: 1;
                                                     default-value: 0; small: true;
                                                     changed(v) => { root.osc2_tune_changed(v); }
@@ -948,17 +1055,17 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 8;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 8);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Feedback Amount"; display-multiply: 100; hover-unit: "%"; label: "AMOUNT"; value <=> root.feedback_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_amt_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Feedback Amount"; display-multiply: 100; hover-unit: "%"; label: "AMOUNT"; value <=> root.feedback_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_amt_changed(v); } }
                                                 LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 42;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 42);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Feedback Transpose"; hover-unit: "st"; label: "TRANS"; value <=> root.feedback_transpose; minimum: -24; maximum: 24; step: 1; default-value: 0; small: true; changed(v) => { root.feedback_transpose_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Feedback Transpose"; hover-unit: "st"; label: "TRANS"; value <=> root.feedback_transpose; minimum: -24; maximum: 24; step: 1; default-value: 0; small: true; changed(v) => { root.feedback_transpose_changed(v); } }
                                                 LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 43;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 43);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Feedback Tune"; label: "TUNE"; value <=> root.feedback_tune; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_tune_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Feedback Tune"; label: "TUNE"; value <=> root.feedback_tune; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_tune_changed(v); } }
                                             }
                                         }
                                     }
@@ -981,7 +1088,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 3;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 3);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "OSC 1 Volume"; value <=> root.osc1_vol; minimum: 0; maximum: 1; default-value: 0.5477226; changed(v) => { root.osc1_vol_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 1 Volume"; indication: root.osc1_vol_indication; value <=> root.osc1_vol; minimum: 0; maximum: 1; default-value: 0.5477226; changed(v) => { root.osc1_vol_changed(v); } }
                                             }
                                             HorizontalLayout {
                                                 spacing: 5px;
@@ -990,7 +1097,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 4;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 4);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "OSC 2 Volume"; value <=> root.osc2_vol; minimum: 0; maximum: 1; default-value: 0.5477226; changed(v) => { root.osc2_vol_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 2 Volume"; indication: root.osc2_vol_indication; value <=> root.osc2_vol; minimum: 0; maximum: 1; default-value: 0.5477226; changed(v) => { root.osc2_vol_changed(v); } }
                                             }
                                         }
                                         HorizontalLayout {
@@ -1002,7 +1109,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 5;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 5);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Sub Volume"; value <=> root.sub_vol; minimum: 0; maximum: 1; default-value: 0; changed(v) => { root.sub_vol_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Sub Volume"; value <=> root.sub_vol; minimum: 0; maximum: 1; default-value: 0; changed(v) => { root.sub_vol_changed(v); } }
                                             }
                                             HorizontalLayout {
                                                 spacing: 5px;
@@ -1011,7 +1118,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 6;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 6);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Noise Volume"; value <=> root.noise_vol; minimum: 0; maximum: 1; default-value: 0; changed(v) => { root.noise_vol_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Noise Volume"; value <=> root.noise_vol; minimum: 0; maximum: 1; default-value: 0; changed(v) => { root.noise_vol_changed(v); } }
                                                 LxCycleBtn {
                                                     hover-label: "Noise Color";
                                                     choices: ["WHITE", "PINK", "BROWN"];
@@ -1060,7 +1167,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 14;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 14);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Blend";
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Blend";
                                                 height: 12px;
                                                 horizontal-stretch: 1;
                                                 value <=> root.blend; minimum: 0; maximum: 2; default-value: 0; bipolar: true;
@@ -1133,7 +1240,8 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 13;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 13);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); };
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
+                                                        indication: root.resonance_indication;
                                                         hover-label: root.ui_style == 2 ? "Shelf Gain (−24…+24 dB)" : "Resonance";
                                                         display-multiply: 100; hover-unit: "%";
                                                         value: root.resonance; minimum: 0; maximum: 1; default-value: 0.5;
@@ -1147,8 +1255,9 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 2;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 2);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Cutoff";
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Cutoff";
                                                     height: 12px;
+                                                    indication: root.cutoff_indication;
                                                     value: root.cutoff; minimum: 28; maximum: 127; default-value: 80;
                                                     changed(v) => {
                                                         root.cutoff = v;
@@ -1168,10 +1277,11 @@ export component AppWindow inherits Window {
                                                     HorizontalLayout {
                                                         alignment: center;
                                                         LxKnob {
+                                                        indication: root.drive_indication;
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 15;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 15);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Drive";
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Drive";
                                                             horizontal-stretch: 0;
                                                             value <=> root.drive; minimum: -12; maximum: 20;
                                                             default-value: 0; small: true;
@@ -1185,10 +1295,11 @@ export component AppWindow inherits Window {
                                                     HorizontalLayout {
                                                         alignment: center;
                                                         LxKnob {
+                                                        indication: root.fil_env_depth_indication;
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 17;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 17);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Filter Envelope Depth";
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Filter Envelope Depth";
                                                             horizontal-stretch: 0;
                                                             value <=> root.fil_env_depth; minimum: -128; maximum: 128;
                                                             default-value: 0; small: true;
@@ -1200,7 +1311,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 16;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 16);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Keytrack";
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Keytrack";
                                                     display-multiply: 100; hover-unit: "%";
                                                     height: 12px;
                                                     value <=> root.keytrack; minimum: -1; maximum: 1; default-value: 0; bipolar: true;
@@ -1261,7 +1372,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 49;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 49);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Stutter Frequency";
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Stutter Frequency";
                                                             value <=> root.stutter_freq; minimum: 0; maximum: 7; default-value: 3;
                                                             field-width: 48px; field-height: 20px;
                                                             changed(v) => { root.stutter_freq_changed(v); }
@@ -1290,7 +1401,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 50;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 50);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Stutter Resample Frequency";
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Stutter Resample Frequency";
                                                             value <=> root.stutter_resamp_freq; minimum: -7; maximum: 4; default-value: 1;
                                                             field-width: 48px; field-height: 20px;
                                                             changed(v) => { root.stutter_resamp_freq_changed(v); }
@@ -1315,7 +1426,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 51;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 51);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Stutter Softness";
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Stutter Softness";
                                                     display-multiply: 100; hover-unit: "%";
                                                     height: 12px;
                                                     value <=> root.stutter_soft; minimum: 0; maximum: 1; default-value: 0.2;
@@ -1350,6 +1461,7 @@ export component AppWindow inherits Window {
                                                 mod-x-amount: root.route_amount_for(root.armed_mod_src, 47);
                                                 mod-y-amount: root.route_amount_for(root.armed_mod_src, 48);
                                                 mod_amount_changed(s, d, a) => { root.mod_amount_changed(s, d, a); }
+                                                mod_inspect(k, id) => { root.open_mod_inspect(k, id); }
                                                 x_changed(v) => { root.formant_x_changed(v); }
                                                 y_changed(v) => { root.formant_y_changed(v); }
                                             }
@@ -1393,8 +1505,9 @@ export component AppWindow inherits Window {
                                             mod-amount-d: root.route_amount_for(root.armed_mod_src, 19);
                                             mod-amount-s: root.route_amount_for(root.armed_mod_src, 20);
                                             mod-amount-r: root.route_amount_for(root.armed_mod_src, 21);
-                                            source_clicked(id) => { root.toggle_mod_source(id); }
+                                            source_clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); }
                                             mod_amount_changed(s, d, a) => { root.mod_amount_changed(s, d, a); }
+                                            mod_inspect(k, id) => { root.open_mod_inspect(k, id); }
                                             a <=> root.amp_a; d <=> root.amp_d; s <=> root.amp_s; r <=> root.amp_r;
                                             a-default: 0.109545; d-default: 1.5; s-default: 1; r-default: 0.3;
                                             width: 100%;
@@ -1418,8 +1531,9 @@ export component AppWindow inherits Window {
                                             mod-amount-d: root.route_amount_for(root.armed_mod_src, 27);
                                             mod-amount-s: root.route_amount_for(root.armed_mod_src, 28);
                                             mod-amount-r: root.route_amount_for(root.armed_mod_src, 29);
-                                            source_clicked(id) => { root.toggle_mod_source(id); }
+                                            source_clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); }
                                             mod_amount_changed(s, d, a) => { root.mod_amount_changed(s, d, a); }
+                                            mod_inspect(k, id) => { root.open_mod_inspect(k, id); }
                                             a <=> root.fil_a; d <=> root.fil_d; s <=> root.fil_s; r <=> root.fil_r;
                                             a-default: 0; d-default: 1.5; s-default: 0.5; r-default: 1.5;
                                             width: 100%;
@@ -1443,8 +1557,9 @@ export component AppWindow inherits Window {
                                             mod-amount-d: root.route_amount_for(root.armed_mod_src, 23);
                                             mod-amount-s: root.route_amount_for(root.armed_mod_src, 24);
                                             mod-amount-r: root.route_amount_for(root.armed_mod_src, 25);
-                                            source_clicked(id) => { root.toggle_mod_source(id); }
+                                            source_clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); }
                                             mod_amount_changed(s, d, a) => { root.mod_amount_changed(s, d, a); }
+                                            mod_inspect(k, id) => { root.open_mod_inspect(k, id); }
                                             a <=> root.mod_a; d <=> root.mod_d; s <=> root.mod_s; r <=> root.mod_r;
                                             a-default: 0; d-default: 1.5; s-default: 0.5; r-default: 1.5;
                                             width: 100%;
@@ -1474,7 +1589,7 @@ export component AppWindow inherits Window {
                                             spacing: 6px;
                                             height: 20px;
                                             vertical-stretch: 0;
-                                            ModSourceBadge { width: 20px; height: 20px; source-id: 3; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } }
+                                            ModSourceBadge { width: 20px; height: 20px; source-id: 3; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                             Text { text: "POLY LFO"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; vertical-alignment: center; }
                                         }
                                         HorizontalLayout {
@@ -1484,7 +1599,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 44;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 44);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); };
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                 hover-label: "Poly LFO Amp";
                                                 width: 12px; height: 100%;
                                                 value <=> root.poly_lfo_amp; minimum: -1; maximum: 1; default-value: 1;
@@ -1511,7 +1626,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 45;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 45);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); };
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                     hover-label: "Poly LFO Frequency"; field-width: 54px; field-height: 20px;
                                                     value <=> root.poly_lfo_freq; minimum: 0.01; maximum: 20; default-value: 1;
                                                     changed(v) => { root.poly_lfo_freq_changed(v); }
@@ -1542,7 +1657,7 @@ export component AppWindow inherits Window {
                                             spacing: 6px;
                                             height: 20px;
                                             vertical-stretch: 0;
-                                            ModSourceBadge { width: 20px; height: 20px; source-id: 4; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } }
+                                            ModSourceBadge { width: 20px; height: 20px; source-id: 4; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                             Text { text: "MONO LFO 1"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; vertical-alignment: center; }
                                         }
                                         HorizontalLayout {
@@ -1552,7 +1667,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 56;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 56);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); };
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                 hover-label: "Mono LFO 1 Amp";
                                                 width: 12px; height: 100%;
                                                 value <=> root.mono_lfo1_amp; minimum: -1; maximum: 1; default-value: 1;
@@ -1583,7 +1698,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 57;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 57);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); };
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                     hover-label: "Mono LFO 1 Frequency"; field-width: 54px; field-height: 20px;
                                                     value <=> root.mono_lfo1_freq; minimum: 0.01; maximum: 20; default-value: 1;
                                                     changed(v) => { root.mono_lfo1_freq_changed(v); }
@@ -1614,7 +1729,7 @@ export component AppWindow inherits Window {
                                             spacing: 6px;
                                             height: 20px;
                                             vertical-stretch: 0;
-                                            ModSourceBadge { width: 20px; height: 20px; source-id: 5; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } }
+                                            ModSourceBadge { width: 20px; height: 20px; source-id: 5; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                             Text { text: "MONO LFO 2"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; vertical-alignment: center; }
                                         }
                                         HorizontalLayout {
@@ -1624,7 +1739,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 59;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 59);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); };
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                 hover-label: "Mono LFO 2 Amp";
                                                 width: 12px; height: 100%;
                                                 value <=> root.mono_lfo2_amp; minimum: -1; maximum: 1; default-value: 1;
@@ -1655,7 +1770,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 60;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 60);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); };
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                     hover-label: "Mono LFO 2 Frequency"; field-width: 54px; field-height: 20px;
                                                     value <=> root.mono_lfo2_freq; minimum: 0.01; maximum: 20; default-value: 1;
                                                     changed(v) => { root.mono_lfo2_freq_changed(v); }
@@ -1686,7 +1801,7 @@ export component AppWindow inherits Window {
                                             spacing: 6px;
                                             height: 20px;
                                             vertical-stretch: 0;
-                                            ModSourceBadge { width: 20px; height: 20px; source-id: 7; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } }
+                                            ModSourceBadge { width: 20px; height: 20px; source-id: 7; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                             Text { text: "SMOOTH RND"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; vertical-alignment: center; }
                                         }
                                         HorizontalLayout {
@@ -1697,7 +1812,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 62;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 62);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); };
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                 hover-label: "Smooth Rnd Amp";
                                                 width: 12px; height: 100%;
                                                 value <=> root.smooth_rnd_amp; minimum: -1; maximum: 1; default-value: 1;
@@ -1714,7 +1829,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 64;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 64);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); };
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                         hover-label: "Smooth Rnd Rate";
                                                         field-width: 54px; field-height: 20px;
                                                         value <=> root.smooth_rnd_rate; minimum: 0.01; maximum: 20; default-value: 1;
@@ -1739,7 +1854,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 63;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 63);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Smooth Rnd Smooth"; label: "SMTH"; value <=> root.smooth_rnd_smooth; minimum: 0; maximum: 0.999; default-value: 0.9; small: true; changed(v) => { root.smooth_rnd_smooth_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Smooth Rnd Smooth"; label: "SMTH"; value <=> root.smooth_rnd_smooth; minimum: 0; maximum: 0.999; default-value: 0.9; small: true; changed(v) => { root.smooth_rnd_smooth_changed(v); } }
                                         }
                                     }
                                 }
@@ -1754,7 +1869,7 @@ export component AppWindow inherits Window {
                                     spacing: Lx.gap-sm;
                                     HorizontalLayout {
                                         spacing: 6px;
-                                        ModSourceBadge { width: 20px; height: 20px; source-id: 8; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } }
+                                        ModSourceBadge { width: 20px; height: 20px; source-id: 8; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text {
                                             text: "STEP SEQUENCER";
                                             color: Lx.amber-hot;
@@ -1786,7 +1901,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 67;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 67);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Step Num";
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Step Num";
                                                         field-width: 48px; field-height: 20px;
                                                         value <=> root.step_num; minimum: 1; maximum: 32; step: 1; default-value: 8;
                                                         changed(v) => { root.step_num_changed(v); }
@@ -1821,7 +1936,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 65;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 65);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); };
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                         hover-label: "Step Rate"; field-width: 54px; field-height: 20px;
                                                         value <=> root.step_rate; minimum: 0.01; maximum: 20; default-value: 4;
                                                         changed(v) => { root.step_rate_changed(v); }
@@ -1958,7 +2073,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 80;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 80);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); };
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                 hover-label: "Arpeggiator Frequency"; field-width: 54px; field-height: 20px;
                                                 value <=> root.arp_freq; minimum: -1; maximum: 4; default-value: 2;
                                                 changed(v) => { root.arp_freq_changed(v); }
@@ -1980,12 +2095,12 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 81;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 81);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Arpeggiator Gate"; display-multiply: 100; hover-unit: "%"; label: "GATE"; value <=> root.arp_gate; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.arp_gate_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Arpeggiator Gate"; display-multiply: 100; hover-unit: "%"; label: "GATE"; value <=> root.arp_gate; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.arp_gate_changed(v); } }
                                     LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 82;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 82);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Arpeggiator Octaves"; label: "OCT"; value <=> root.arp_octaves; minimum: 1; maximum: 4; step: 1; default-value: 1; small: true; changed(v) => { root.arp_octaves_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Arpeggiator Octaves"; label: "OCT"; value <=> root.arp_octaves; minimum: 1; maximum: 4; step: 1; default-value: 1; small: true; changed(v) => { root.arp_octaves_changed(v); } }
                                     LxCycleBtn { hover-label: "Arpeggiator Pattern";
                                         choices: ["UP", "DOWN", "UPDN", "ORD", "RAND"];
                                         index <=> root.ui_arp_pattern;
@@ -2043,12 +2158,12 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 68;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 68);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Distortion Drive"; label: "DRIVE"; value <=> root.dist_drive; minimum: -30; maximum: 30; default-value: 0; small: true; changed(v) => { root.dist_drive_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Distortion Drive"; label: "DRIVE"; value <=> root.dist_drive; minimum: -30; maximum: 30; default-value: 0; small: true; changed(v) => { root.dist_drive_changed(v); } }
                                         LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 69;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 69);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Distortion Mix"; label: "MIX"; value <=> root.dist_mix; minimum: 0; maximum: 1; default-value: 1; small: true; changed(v) => { root.dist_mix_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Distortion Mix"; label: "MIX"; value <=> root.dist_mix; minimum: 0; maximum: 1; default-value: 1; small: true; changed(v) => { root.dist_mix_changed(v); } }
                                     }
                                 }
                             }
@@ -2071,12 +2186,12 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 70;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 70);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Delay Feedback"; display-multiply: 100; hover-unit: "%"; label: "FB"; value <=> root.delay_fb; minimum: -1; maximum: 1; default-value: 0.4; small: true; changed(v) => { root.delay_fb_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Delay Feedback"; display-multiply: 100; hover-unit: "%"; label: "FB"; value <=> root.delay_fb; minimum: -1; maximum: 1; default-value: 0.4; small: true; changed(v) => { root.delay_fb_changed(v); } }
                                         LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 71;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 71);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Delay Mix"; display-multiply: 100; hover-unit: "%"; label: "MIX"; value <=> root.delay_mix; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.delay_mix_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Delay Mix"; display-multiply: 100; hover-unit: "%"; label: "MIX"; value <=> root.delay_mix; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.delay_mix_changed(v); } }
                                         VerticalLayout {
                                             spacing: 2px;
                                             alignment: center;
@@ -2087,7 +2202,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 72;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 72);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); };
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                     hover-label: "Delay Frequency"; field-width: 54px; field-height: 20px;
                                                     value <=> root.delay_freq; minimum: -2; maximum: 5; default-value: 2;
                                                     changed(v) => { root.delay_freq_changed(v); }
@@ -2109,12 +2224,12 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 73;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 73);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Delay Spread"; display-multiply: 100; hover-unit: "%"; label: "SPRED"; value <=> root.delay_spread; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.delay_spread_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Delay Spread"; display-multiply: 100; hover-unit: "%"; label: "SPRED"; value <=> root.delay_spread; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.delay_spread_changed(v); } }
                                         LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 74;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 74);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Delay Damp"; display-multiply: 100; hover-unit: "%"; label: "DAMP"; value <=> root.delay_damp; minimum: 0; maximum: 1; default-value: 0; small: true; changed(v) => { root.delay_damp_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Delay Damp"; display-multiply: 100; hover-unit: "%"; label: "DAMP"; value <=> root.delay_damp; minimum: 0; maximum: 1; default-value: 0; small: true; changed(v) => { root.delay_damp_changed(v); } }
                                         LxToggleBtn { hover-label: "Delay Ping-Pong";
                                             label: "PP"; small: true;
                                             active <=> root.ui_delay_style;
@@ -2146,27 +2261,27 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 75;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 75);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Reverb Damp"; label: "DAMP"; value <=> root.reverb_damp; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_damp_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Reverb Damp"; label: "DAMP"; value <=> root.reverb_damp; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_damp_changed(v); } }
                                         LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 76;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 76);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Reverb Mix"; display-multiply: 100; hover-unit: "%"; label: "MIX"; value <=> root.reverb_mix; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_mix_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Reverb Mix"; display-multiply: 100; hover-unit: "%"; label: "MIX"; value <=> root.reverb_mix; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_mix_changed(v); } }
                                         LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 77;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 77);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Reverb Time"; display-multiply: 100; hover-unit: "%"; label: "TIME"; value <=> root.reverb_fb; minimum: 0; maximum: 1; default-value: 0.85; small: true; changed(v) => { root.reverb_fb_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Reverb Time"; display-multiply: 100; hover-unit: "%"; label: "TIME"; value <=> root.reverb_fb; minimum: 0; maximum: 1; default-value: 0.85; small: true; changed(v) => { root.reverb_fb_changed(v); } }
                                         LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 78;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 78);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Reverb Pre-Delay"; label: "PRE"; value <=> root.reverb_pre_delay; minimum: 0; maximum: 100; default-value: 0; small: true; changed(v) => { root.reverb_pre_delay_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Reverb Pre-Delay"; label: "PRE"; value <=> root.reverb_pre_delay; minimum: 0; maximum: 100; default-value: 0; small: true; changed(v) => { root.reverb_pre_delay_changed(v); } }
                                         LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 79;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 79);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; hover-label: "Reverb Size"; display-multiply: 100; hover-unit: "%"; label: "SIZE"; value <=> root.reverb_size; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_size_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Reverb Size"; display-multiply: 100; hover-unit: "%"; label: "SIZE"; value <=> root.reverb_size; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_size_changed(v); } }
                                     }
                                 }
                             }
@@ -2202,7 +2317,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 53;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 53);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); };
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                             hover-label: "Pitch Bend Range";
                                             hover-unit: "st";
                                             label: "BEND";
@@ -2218,7 +2333,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 52;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 52);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); };
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                             hover-label: "Velocity Track";
                                             display-multiply: 100; hover-unit: "%";
                                             label: "VEL TRACK";
@@ -2239,7 +2354,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 54;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 54);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); };
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                             hover-label: "Portamento";
                                             label: "PORTA";
                                             value <=> root.portamento;
@@ -2295,21 +2410,21 @@ export component AppWindow inherits Window {
                                         horizontal-stretch: 1;
                                         spacing: 4px;
                                         alignment: center;
-                                        ModSourceBadge { width: 20px; height: 20px; source-id: 10; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } }
+                                        ModSourceBadge { width: 20px; height: 20px; source-id: 10; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text { text: "AFTR"; color: Lx.text-muted; font-size: 9px; }
                                     }
                                     HorizontalLayout {
                                         horizontal-stretch: 1;
                                         spacing: 4px;
                                         alignment: center;
-                                        ModSourceBadge { width: 20px; height: 20px; source-id: 11; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } }
+                                        ModSourceBadge { width: 20px; height: 20px; source-id: 11; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text { text: "NOTE"; color: Lx.text-muted; font-size: 9px; }
                                     }
                                     HorizontalLayout {
                                         horizontal-stretch: 1;
                                         spacing: 4px;
                                         alignment: center;
-                                        ModSourceBadge { width: 20px; height: 20px; source-id: 9; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } }
+                                        ModSourceBadge { width: 20px; height: 20px; source-id: 9; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text { text: "VEL"; color: Lx.text-muted; font-size: 9px; }
                                     }
                                 }
@@ -2319,21 +2434,21 @@ export component AppWindow inherits Window {
                                         horizontal-stretch: 1;
                                         spacing: 4px;
                                         alignment: center;
-                                        ModSourceBadge { width: 20px; height: 20px; source-id: 12; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } }
+                                        ModSourceBadge { width: 20px; height: 20px; source-id: 12; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text { text: "MOD"; color: Lx.text-muted; font-size: 9px; }
                                     }
                                     HorizontalLayout {
                                         horizontal-stretch: 1;
                                         spacing: 4px;
                                         alignment: center;
-                                        ModSourceBadge { width: 20px; height: 20px; source-id: 13; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } }
+                                        ModSourceBadge { width: 20px; height: 20px; source-id: 13; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text { text: "PITCH"; color: Lx.text-muted; font-size: 9px; }
                                     }
                                     HorizontalLayout {
                                         horizontal-stretch: 1;
                                         spacing: 4px;
                                         alignment: center;
-                                        ModSourceBadge { width: 20px; height: 20px; source-id: 6; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } }
+                                        ModSourceBadge { width: 20px; height: 20px; source-id: 6; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text { text: "RAND"; color: Lx.text-muted; font-size: 9px; }
                                     }
                                 }
@@ -2442,6 +2557,158 @@ export component AppWindow inherits Window {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    inspect-keys := FocusScope {
+        enabled: root.mod_inspect_open;
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.mod_inspect_open = false;
+                accept
+            }
+            reject
+        }
+    }
+
+    if root.mod_inspect_open: Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000099;
+        TouchArea {
+            width: 100%;
+            height: 100%;
+            clicked => { root.mod_inspect_open = false; }
+        }
+    }
+    if root.mod_inspect_open: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: min(340px, parent.width - 24px);
+        height: inspect-layout.preferred-height + 24px;
+        border-radius: Lx.radius-md;
+        border-width: 1px;
+        border-color: Lx.stage-rim;
+        background: Lx.section;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-blur: 12px;
+        drop-shadow-color: Lx.shadow-hard;
+
+        inspect-layout := VerticalLayout {
+            x: 12px;
+            y: 12px;
+            width: parent.width - 24px;
+            height: self.preferred-height;
+            spacing: 5px;
+
+            HorizontalLayout {
+                height: 26px;
+                Text {
+                    width: parent.width - 30px;
+                    text: root.mod_inspect_kind == 0
+                        ? root.mod_dest_name(root.mod_inspect_id)
+                        : root.mod_source_name(root.mod_inspect_id);
+                    color: Lx.text;
+                    font-size: 13px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: 26px;
+                    height: 24px;
+                    border-radius: Lx.radius-sm;
+                    background: close-inspect.has-hover ? Lx.control-hover : Lx.control;
+                    Text {
+                        width: 100%; height: 100%; text: "×";
+                        color: Lx.text; font-size: 16px;
+                        horizontal-alignment: center; vertical-alignment: center;
+                    }
+                    close-inspect := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { root.mod_inspect_open = false; }
+                    }
+                }
+            }
+            if root.inspect_match_count() > 1: Rectangle {
+                height: 26px;
+                border-radius: Lx.radius-sm;
+                background: disconnect-all.has-hover ? Lx.amber : Lx.amber-lo;
+                Text {
+                    width: 100%; height: 100%; text: "Disconnect all";
+                    color: Lx.text; font-size: 11px; font-weight: 700;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+                disconnect-all := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { root.disconnect_all_inspected(); }
+                }
+            }
+            if root.inspect_route_matches(root.route_01_src, root.route_01_dst, root.route_01_amt): ModRouteInspectRow {
+                label: "Disconnect from " + (root.mod_inspect_kind == 0 ? root.mod_source_name(round(root.route_01_src)) : root.mod_dest_name(round(root.route_01_dst)));
+                disconnect => { root.route_01_amt = 0; root.disconnect_inspected_route(round(root.route_01_src), round(root.route_01_dst)); }
+            }
+            if root.inspect_route_matches(root.route_02_src, root.route_02_dst, root.route_02_amt): ModRouteInspectRow {
+                label: "Disconnect from " + (root.mod_inspect_kind == 0 ? root.mod_source_name(round(root.route_02_src)) : root.mod_dest_name(round(root.route_02_dst)));
+                disconnect => { root.route_02_amt = 0; root.disconnect_inspected_route(round(root.route_02_src), round(root.route_02_dst)); }
+            }
+            if root.inspect_route_matches(root.route_03_src, root.route_03_dst, root.route_03_amt): ModRouteInspectRow {
+                label: "Disconnect from " + (root.mod_inspect_kind == 0 ? root.mod_source_name(round(root.route_03_src)) : root.mod_dest_name(round(root.route_03_dst)));
+                disconnect => { root.route_03_amt = 0; root.disconnect_inspected_route(round(root.route_03_src), round(root.route_03_dst)); }
+            }
+            if root.inspect_route_matches(root.route_04_src, root.route_04_dst, root.route_04_amt): ModRouteInspectRow {
+                label: "Disconnect from " + (root.mod_inspect_kind == 0 ? root.mod_source_name(round(root.route_04_src)) : root.mod_dest_name(round(root.route_04_dst)));
+                disconnect => { root.route_04_amt = 0; root.disconnect_inspected_route(round(root.route_04_src), round(root.route_04_dst)); }
+            }
+            if root.inspect_route_matches(root.route_05_src, root.route_05_dst, root.route_05_amt): ModRouteInspectRow {
+                label: "Disconnect from " + (root.mod_inspect_kind == 0 ? root.mod_source_name(round(root.route_05_src)) : root.mod_dest_name(round(root.route_05_dst)));
+                disconnect => { root.route_05_amt = 0; root.disconnect_inspected_route(round(root.route_05_src), round(root.route_05_dst)); }
+            }
+            if root.inspect_route_matches(root.route_06_src, root.route_06_dst, root.route_06_amt): ModRouteInspectRow {
+                label: "Disconnect from " + (root.mod_inspect_kind == 0 ? root.mod_source_name(round(root.route_06_src)) : root.mod_dest_name(round(root.route_06_dst)));
+                disconnect => { root.route_06_amt = 0; root.disconnect_inspected_route(round(root.route_06_src), round(root.route_06_dst)); }
+            }
+            if root.inspect_route_matches(root.route_07_src, root.route_07_dst, root.route_07_amt): ModRouteInspectRow {
+                label: "Disconnect from " + (root.mod_inspect_kind == 0 ? root.mod_source_name(round(root.route_07_src)) : root.mod_dest_name(round(root.route_07_dst)));
+                disconnect => { root.route_07_amt = 0; root.disconnect_inspected_route(round(root.route_07_src), round(root.route_07_dst)); }
+            }
+            if root.inspect_route_matches(root.route_08_src, root.route_08_dst, root.route_08_amt): ModRouteInspectRow {
+                label: "Disconnect from " + (root.mod_inspect_kind == 0 ? root.mod_source_name(round(root.route_08_src)) : root.mod_dest_name(round(root.route_08_dst)));
+                disconnect => { root.route_08_amt = 0; root.disconnect_inspected_route(round(root.route_08_src), round(root.route_08_dst)); }
+            }
+            if root.inspect_route_matches(root.route_09_src, root.route_09_dst, root.route_09_amt): ModRouteInspectRow {
+                label: "Disconnect from " + (root.mod_inspect_kind == 0 ? root.mod_source_name(round(root.route_09_src)) : root.mod_dest_name(round(root.route_09_dst)));
+                disconnect => { root.route_09_amt = 0; root.disconnect_inspected_route(round(root.route_09_src), round(root.route_09_dst)); }
+            }
+            if root.inspect_route_matches(root.route_10_src, root.route_10_dst, root.route_10_amt): ModRouteInspectRow {
+                label: "Disconnect from " + (root.mod_inspect_kind == 0 ? root.mod_source_name(round(root.route_10_src)) : root.mod_dest_name(round(root.route_10_dst)));
+                disconnect => { root.route_10_amt = 0; root.disconnect_inspected_route(round(root.route_10_src), round(root.route_10_dst)); }
+            }
+            if root.inspect_route_matches(root.route_11_src, root.route_11_dst, root.route_11_amt): ModRouteInspectRow {
+                label: "Disconnect from " + (root.mod_inspect_kind == 0 ? root.mod_source_name(round(root.route_11_src)) : root.mod_dest_name(round(root.route_11_dst)));
+                disconnect => { root.route_11_amt = 0; root.disconnect_inspected_route(round(root.route_11_src), round(root.route_11_dst)); }
+            }
+            if root.inspect_route_matches(root.route_12_src, root.route_12_dst, root.route_12_amt): ModRouteInspectRow {
+                label: "Disconnect from " + (root.mod_inspect_kind == 0 ? root.mod_source_name(round(root.route_12_src)) : root.mod_dest_name(round(root.route_12_dst)));
+                disconnect => { root.route_12_amt = 0; root.disconnect_inspected_route(round(root.route_12_src), round(root.route_12_dst)); }
+            }
+            if root.inspect_route_matches(root.route_13_src, root.route_13_dst, root.route_13_amt): ModRouteInspectRow {
+                label: "Disconnect from " + (root.mod_inspect_kind == 0 ? root.mod_source_name(round(root.route_13_src)) : root.mod_dest_name(round(root.route_13_dst)));
+                disconnect => { root.route_13_amt = 0; root.disconnect_inspected_route(round(root.route_13_src), round(root.route_13_dst)); }
+            }
+            if root.inspect_route_matches(root.route_14_src, root.route_14_dst, root.route_14_amt): ModRouteInspectRow {
+                label: "Disconnect from " + (root.mod_inspect_kind == 0 ? root.mod_source_name(round(root.route_14_src)) : root.mod_dest_name(round(root.route_14_dst)));
+                disconnect => { root.route_14_amt = 0; root.disconnect_inspected_route(round(root.route_14_src), round(root.route_14_dst)); }
+            }
+            if root.inspect_route_matches(root.route_15_src, root.route_15_dst, root.route_15_amt): ModRouteInspectRow {
+                label: "Disconnect from " + (root.mod_inspect_kind == 0 ? root.mod_source_name(round(root.route_15_src)) : root.mod_dest_name(round(root.route_15_dst)));
+                disconnect => { root.route_15_amt = 0; root.disconnect_inspected_route(round(root.route_15_src), round(root.route_15_dst)); }
+            }
+            if root.inspect_route_matches(root.route_16_src, root.route_16_dst, root.route_16_amt): ModRouteInspectRow {
+                label: "Disconnect from " + (root.mod_inspect_kind == 0 ? root.mod_source_name(round(root.route_16_src)) : root.mod_dest_name(round(root.route_16_dst)));
+                disconnect => { root.route_16_amt = 0; root.disconnect_inspected_route(round(root.route_16_src), round(root.route_16_dst)); }
             }
         }
     }

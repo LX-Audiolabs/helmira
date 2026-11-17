@@ -14,6 +14,7 @@ export component AdsrStageBar inherits Rectangle {
     in property <float> mod-current-amount: 0.0;
     callback changed(float);
     callback mod-amount-changed(int, int, float);
+    callback mod-inspect(int, int);
 
     height: 14px;
     vertical-stretch: 0;
@@ -24,7 +25,8 @@ export component AdsrStageBar inherits Rectangle {
     clip: true;
 
     property <float> norm: clamp((root.value - root.minimum) / max(root.maximum - root.minimum, 0.0001), 0, 1);
-    property <string> hover-display: root.hover-label + ": " + root.value;
+    pure function format-mod-amount(v: float) -> string { return "\{round(v * 100.0) / 100.0}"; }
+    property <string> hover-display: root.hover-label + ": " + root.value + (root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? "  mod " + root.format-mod-amount(ta.amount-drag-active ? ta.amount-preview : root.mod-current-amount) : "");
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     // Free-geometry children without x default to CENTER in FemtoVG — pin left.
@@ -39,33 +41,151 @@ export component AdsrStageBar inherits Rectangle {
     ta := TouchArea {
         property <float> amount-start: 0.0;
         property <float> start-y: 0.0;
+        property <float> amount-preview: 0.0;
         property <bool> amount-drag-active: false;
+        property <bool> amount-drag-moved: false;
+        property <bool> block-base-drag: false;
+        property <bool> suppress-click: false;
         changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
         function apply_x(mx: length) {
             let n = clamp((mx / 1px) / max(parent.width / 1px, 1.0), 0, 1);
             root.value = root.minimum + n * (root.maximum - root.minimum);
             root.changed(root.value);
         }
-        clicked => { if root.mod-armed-source < 0 || root.mod-dest-id < 0 { self.apply_x(self.mouse-x); } }
+        clicked => {
+            if self.suppress-click { self.suppress-click = false; return; }
+            if root.mod-armed-source < 0 || root.mod-dest-id < 0 { self.apply_x(self.mouse-x); }
+        }
         moved => {
-            if !self.pressed { return; }
+            if !self.pressed || self.block-base-drag { return; }
+            if self.amount-drag-active && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                if self.start-y == self.mouse-y / 1px { return; }
+                self.amount-drag-moved = true;
+                self.amount-preview = clamp(self.amount-start + (self.start-y - self.mouse-y / 1px) * 0.006, -1, 1);
+                root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, self.amount-preview);
+                return;
+            }
             if root.mod-armed-source >= 0 && root.mod-dest-id >= 0 { return; }
             self.apply_x(self.mouse-x);
         }
         pointer-event(e) => {
-            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left && !e.modifiers.control {
+                self.block-base-drag = false;
+                self.suppress-click = false;
+            }
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
                 self.amount-drag-active = false;
-                root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, 0.0);
-            } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                self.amount-drag-moved = false;
+                self.block-base-drag = false;
+                self.suppress-click = false;
                 root.value = root.default-value;
                 root.changed(root.value);
+            } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.left && e.modifiers.control {
+                self.amount-drag-active = false;
+                self.amount-drag-moved = false;
+                self.block-base-drag = true;
+                self.suppress-click = true;
+                // Inspect lists routes for this dest even when no source is armed.
+                if root.mod-dest-id >= 0 { root.mod-inspect(0, root.mod-dest-id); }
             } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.left && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                self.block-base-drag = false;
+                self.suppress-click = false;
                 self.amount-drag-active = true;
+                self.amount-drag-moved = false;
                 self.amount-start = root.mod-current-amount;
                 self.start-y = self.mouse-y / 1px;
+                self.amount-preview = root.mod-current-amount;
             } else if e.kind == PointerEventKind.up && self.amount-drag-active && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                if self.amount-drag-moved { root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, self.amount-preview); }
                 self.amount-drag-active = false;
-                root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, clamp(self.amount-start + (self.start-y - self.mouse-y / 1px) * 0.006, -1, 1));
+                self.amount-drag-moved = false;
+            } else if e.kind == PointerEventKind.up {
+                self.amount-drag-moved = false;
+                self.block-base-drag = false;
+            }
+        }
+    }
+}
+
+component AdsrGraphHandle inherits Rectangle {
+    in property <float> view-x: 0.0;
+    in property <float> view-y: 0.0;
+    in property <length> graph-width: 1px;
+    in property <length> graph-height: 1px;
+    in property <bool> graph-hot: false;
+    in property <bool> has-x: true;
+    in property <bool> has-y: false;
+    in property <float> x-maximum: 1.0;
+    in property <float> x-default: 0.0;
+    in property <float> y-default: 0.0;
+    in property <string> hover-label: "Stage";
+    // shortcut: stacked A/D at A≈0+D≈0 + high S share one center; bias hit so both stay grabable. Visual stay on path.
+    in property <length> hit-offset-x: -3px;
+    in-out property <float> x-value: 0.0;
+    in-out property <float> y-value: 0.0;
+    out property <bool> hovered: hit.has-hover;
+    callback x-changed(float);
+    callback y-changed(float);
+    callback drag-state(bool);
+
+    property <string> hover-display: root.has-x && root.has-y
+        ? root.hover-label + ": " + root.x-value + " / " + root.y-value
+        : root.has-x
+            ? root.hover-label + ": " + root.x-value
+            : root.hover-label + ": " + root.y-value;
+    changed hover-display => { if hit.has-hover { Lx.hover-text = root.hover-display; } }
+
+    x: root.graph-width * root.view-x / 100.0 - 3px;
+    y: root.graph-height * root.view-y / 60.0 - 3px;
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+    background: Lx.amber-hot;
+    opacity: root.graph-hot ? 1.0 : 0.0;
+
+    hit := TouchArea {
+        x: root.hit-offset-x; y: -3px; width: 12px; height: 12px;
+        mouse-cursor: root.has-x && root.has-y ? MouseCursor.move : root.has-x ? MouseCursor.ew-resize : MouseCursor.ns-resize;
+        property <float> start-mouse-x: 0.0;
+        property <float> start-mouse-y: 0.0;
+        property <float> start-x-value: 0.0;
+        property <float> start-y-value: 0.0;
+
+        changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
+        moved => {
+            if !self.pressed { return; }
+            let pointer-x = (self.absolute-position.x + self.mouse-x) / 1px;
+            let pointer-y = (self.absolute-position.y + self.mouse-y) / 1px;
+            let dx = (pointer-x - self.start-mouse-x) / max(root.graph-width / 1px, 1.0);
+            let dy = (self.start-mouse-y - pointer-y) / max(root.graph-height / 1px, 1.0);
+            if root.has-x {
+                root.x-value = clamp(self.start-x-value + dx * root.x-maximum, 0, root.x-maximum);
+                root.x-changed(root.x-value);
+            }
+            if root.has-y {
+                root.y-value = clamp(self.start-y-value + dy, 0, 1);
+                root.y-changed(root.y-value);
+            }
+        }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                self.start-mouse-x = (self.absolute-position.x + self.mouse-x) / 1px;
+                self.start-mouse-y = (self.absolute-position.y + self.mouse-y) / 1px;
+                self.start-x-value = root.x-value;
+                self.start-y-value = root.y-value;
+                root.drag-state(true);
+            } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                // Dual-axis handles (Decay) must reset both channels, not only X.
+                if root.has-x {
+                    root.x-value = root.x-default;
+                    root.x-changed(root.x-value);
+                }
+                if root.has-y {
+                    root.y-value = root.y-default;
+                    root.y-changed(root.y-value);
+                }
+            } else if e.kind == PointerEventKind.up {
+                root.drag-state(false);
             }
         }
     }
@@ -97,7 +217,9 @@ export component AdsrDisplay inherits Rectangle {
     callback s_changed(float);
     callback r_changed(float);
     callback source_clicked(int);
+    callback inspect(int);
     callback mod_amount_changed(int, int, float);
+    callback mod_inspect(int, int);
 
     width: 100%;
     height: 120px;
@@ -137,6 +259,7 @@ export component AdsrDisplay inherits Rectangle {
                 source-id: root.source-id;
                 armed-source: root.armed-source;
                 clicked(id) => { root.source_clicked(id); }
+                inspect(id) => { root.inspect(id); }
             }
             Text {
                 text: root.title;
@@ -153,7 +276,7 @@ export component AdsrDisplay inherits Rectangle {
             vertical-stretch: 1;
 
             // GRAPH — min-width so stretch can never collapse to 0
-            Rectangle {
+            graph := Rectangle {
                 horizontal-stretch: 1;
                 min-width: 120px;
                 vertical-stretch: 1;
@@ -162,6 +285,16 @@ export component AdsrDisplay inherits Rectangle {
                 border-color: Lx.stage-rim;
                 border-radius: 2px;
                 clip: true;
+
+                property <bool> drag-active: false;
+                property <bool> graph-hot: graph-ta.has-hover || a-handle.hovered || d-handle.hovered || s-handle.hovered || r-handle.hovered || graph.drag-active;
+
+                graph-ta := TouchArea {
+                    x: 0px;
+                    y: 0px;
+                    width: 100%;
+                    height: 100%;
+                }
 
                 for row in 4: Rectangle {
                     x: 0px;
@@ -210,6 +343,64 @@ export component AdsrDisplay inherits Rectangle {
                     stroke-width: 2px;
                     fill: transparent;
                 }
+
+                r-handle := AdsrGraphHandle {
+                    view-x: (root.sus-x + 100.0) / 2.0;
+                    view-y: (root.sus-y + 56.0) / 2.0;
+                    graph-width: graph.width;
+                    graph-height: graph.height;
+                    graph-hot: graph.graph-hot;
+                    has-x: true; has-y: false;
+                    x-maximum: root.r-max; x-default: root.r-default;
+                    x-value <=> root.r;
+                    hover-label: root.title + " Release";
+                    drag-state(active) => { graph.drag-active = active; }
+                    x-changed(v) => { root.r_changed(v); }
+                }
+                s-handle := AdsrGraphHandle {
+                    view-x: root.sus-x;
+                    view-y: root.sus-y;
+                    graph-width: graph.width;
+                    graph-height: graph.height;
+                    graph-hot: graph.graph-hot;
+                    has-x: false; has-y: true;
+                    y-default: root.s-default;
+                    y-value <=> root.s;
+                    hover-label: root.title + " Sustain";
+                    drag-state(active) => { graph.drag-active = active; }
+                    y-changed(v) => { root.s_changed(v); }
+                }
+                d-handle := AdsrGraphHandle {
+                    view-x: root.decay-x;
+                    view-y: root.sus-y;
+                    graph-width: graph.width;
+                    graph-height: graph.height;
+                    graph-hot: graph.graph-hot;
+                    has-x: true; has-y: true;
+                    // Prefer right lip so D stays hit when stacked under A.
+                    hit-offset-x: -1px;
+                    x-maximum: root.d-max; x-default: root.d-default; y-default: root.s-default;
+                    x-value <=> root.d; y-value <=> root.s;
+                    hover-label: root.title + " Decay / Sustain";
+                    drag-state(active) => { graph.drag-active = active; }
+                    x-changed(v) => { root.d_changed(v); }
+                    y-changed(v) => { root.s_changed(v); }
+                }
+                a-handle := AdsrGraphHandle {
+                    view-x: root.peak-x;
+                    view-y: 8.0;
+                    graph-width: graph.width;
+                    graph-height: graph.height;
+                    graph-hot: graph.graph-hot;
+                    has-x: true; has-y: false;
+                    // Prefer left lip so A stays hit when stacked on D.
+                    hit-offset-x: -5px;
+                    x-maximum: root.a-max; x-default: root.a-default;
+                    x-value <=> root.a;
+                    hover-label: root.title + " Attack";
+                    drag-state(active) => { graph.drag-active = active; }
+                    x-changed(v) => { root.a_changed(v); }
+                }
             }
 
             VerticalLayout {
@@ -226,6 +417,7 @@ export component AdsrDisplay inherits Rectangle {
                         mod-armed-source: root.armed-source; mod-dest-id: root.dest-base-id < 0 ? -1 : root.dest-base-id;
                         mod-current-amount: root.mod-amount-a;
                         mod-amount-changed(src, dst, amount) => { root.mod_amount_changed(src, dst, amount); }
+                        mod-inspect(kind, id) => { root.mod_inspect(kind, id); }
                         value <=> root.a; minimum: 0; maximum: root.a-max; default-value: root.a-default;
                         hover-label: root.title + " Attack";
                         changed(v) => { root.a_changed(v); }
@@ -239,6 +431,7 @@ export component AdsrDisplay inherits Rectangle {
                         mod-armed-source: root.armed-source; mod-dest-id: root.dest-base-id < 0 ? -1 : root.dest-base-id + 1;
                         mod-current-amount: root.mod-amount-d;
                         mod-amount-changed(src, dst, amount) => { root.mod_amount_changed(src, dst, amount); }
+                        mod-inspect(kind, id) => { root.mod_inspect(kind, id); }
                         value <=> root.d; minimum: 0; maximum: root.d-max; default-value: root.d-default;
                         hover-label: root.title + " Decay";
                         changed(v) => { root.d_changed(v); }
@@ -252,6 +445,7 @@ export component AdsrDisplay inherits Rectangle {
                         mod-armed-source: root.armed-source; mod-dest-id: root.dest-base-id < 0 ? -1 : root.dest-base-id + 2;
                         mod-current-amount: root.mod-amount-s;
                         mod-amount-changed(src, dst, amount) => { root.mod_amount_changed(src, dst, amount); }
+                        mod-inspect(kind, id) => { root.mod_inspect(kind, id); }
                         value <=> root.s; minimum: 0; maximum: 1; default-value: root.s-default;
                         hover-label: root.title + " Sustain";
                         changed(v) => { root.s_changed(v); }
@@ -265,6 +459,7 @@ export component AdsrDisplay inherits Rectangle {
                         mod-armed-source: root.armed-source; mod-dest-id: root.dest-base-id < 0 ? -1 : root.dest-base-id + 3;
                         mod-current-amount: root.mod-amount-r;
                         mod-amount-changed(src, dst, amount) => { root.mod_amount_changed(src, dst, amount); }
+                        mod-inspect(kind, id) => { root.mod_inspect(kind, id); }
                         value <=> root.r; minimum: 0; maximum: root.r-max; default-value: root.r-default;
                         hover-label: root.title + " Release";
                         changed(v) => { root.r_changed(v); }

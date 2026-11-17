@@ -22,7 +22,8 @@ export component DragValue inherits VerticalLayout {
 
     callback changed(float);
     callback mod-amount-changed(int, int, float);
-    property <string> hover-display: root.hover-label + ": " + root.fmt(root.value) + (root.hover-unit == "" ? "" : " " + root.hover-unit);
+    callback mod-inspect(int, int);
+    property <string> hover-display: root.hover-label + ": " + root.fmt(root.value) + (root.hover-unit == "" ? "" : " " + root.hover-unit) + (root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? "  mod " + root.format-mod-amount(ta.amount-drag-active ? ta.amount-preview : root.mod-current-amount) : "");
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     spacing: 2px;
@@ -45,6 +46,7 @@ export component DragValue inherits VerticalLayout {
         }
         return "\{round(v * 100.0) / 100.0}";
     }
+    pure function format-mod-amount(v: float) -> string { return "\{round(v * 100.0) / 100.0}"; }
 
     pure function apply_delta(start-val: float, dy: length) -> float {
         if root.step > 0.0 {
@@ -93,31 +95,53 @@ export component DragValue inherits VerticalLayout {
             property <float> start-val: 0.0;
             property <float> start-y: 0.0;
             property <float> amount-start: 0.0;
+            property <float> amount-preview: 0.0;
             property <bool> amount-drag-active: false;
+            property <bool> amount-drag-moved: false;
+            property <bool> block-base-drag: false;
 
             pointer-event(e) => {
                 if e.kind == PointerEventKind.down {
                     if e.button == PointerEventButton.right {
                         self.amount-drag-active = false;
-                        if root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
-                            root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, 0.0);
-                        } else {
-                            root.value = root.default-value;
-                            root.changed(root.value);
+                        self.amount-drag-moved = false;
+                        self.block-base-drag = false;
+                        root.value = root.default-value;
+                        root.changed(root.value);
+                    } else if e.button == PointerEventButton.left && e.modifiers.control {
+                        self.amount-drag-active = false;
+                        self.block-base-drag = true;
+                        // Inspect lists routes for this dest even when no source is armed.
+                        if root.mod-dest-id >= 0 {
+                            root.mod-inspect(0, root.mod-dest-id);
                         }
                     } else if e.button == PointerEventButton.left {
+                        self.block-base-drag = false;
                         self.amount-drag-active = root.mod-armed-source >= 0 && root.mod-dest-id >= 0;
+                        self.amount-drag-moved = false;
                         self.start-val = root.value;
                         self.start-y = self.mouse-y / 1px;
                         self.amount-start = root.mod-current-amount;
+                        self.amount-preview = root.mod-current-amount;
                     }
                 } else if e.kind == PointerEventKind.up && self.amount-drag-active && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                    if self.amount-drag-moved { root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, self.amount-preview); }
                     self.amount-drag-active = false;
-                    root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, clamp(self.amount-start + (self.start-y - self.mouse-y / 1px) / root.drag-scale * 2.0, -1, 1));
+                    self.amount-drag-moved = false;
+                } else if e.kind == PointerEventKind.up {
+                    self.amount-drag-moved = false;
+                    self.block-base-drag = false;
                 }
             }
             moved => {
-                if !self.pressed { return; }
+                if !self.pressed || self.block-base-drag { return; }
+                if self.amount-drag-active && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                    if self.start-y == self.mouse-y / 1px { return; }
+                    self.amount-drag-moved = true;
+                    self.amount-preview = clamp(self.amount-start + (self.start-y - self.mouse-y / 1px) * 0.006, -1, 1);
+                    root.mod-amount-changed(root.mod-armed-source, root.mod-dest-id, self.amount-preview);
+                    return;
+                }
                 if root.mod-armed-source >= 0 && root.mod-dest-id >= 0 { return; }
                 root.value = root.apply_delta(self.start-val, self.mouse-y - self.start-y * 1px);
                 root.changed(root.value);
