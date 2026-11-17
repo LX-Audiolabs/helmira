@@ -381,27 +381,25 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
                 macro_rules! sync_plain_control {
                     ($stem:ident, $id:literal, none) => {
                         paste::paste! {
-                            sync_plain(ui.[<get_ $stem>](), ctx, $id, |value| ui.[<set_ $stem>](value));
+                            let _ = sync_plain(ui.[<get_ $stem>](), ctx, $id, |value| ui.[<set_ $stem>](value));
                         }
                     };
                     ($stem:ident, $id:literal, bool) => {
                         paste::paste! {
-                            sync_plain(ui.[<get_ $stem>](), ctx, $id, |value| ui.[<set_ $stem>](value));
-                            let value = ctx.get_param_plain($id as u32);
-                            if value.is_finite() {
+                            if let Some(value) =
+                                sync_plain(ui.[<get_ $stem>](), ctx, $id, |value| ui.[<set_ $stem>](value))
+                            {
                                 ui.[<set_ ui_ $stem>](value > 0.5);
                             }
                         }
                     };
                     ($stem:ident, $id:literal, int) => {
                         paste::paste! {
-                            sync_plain(ui.[<get_ $stem>](), ctx, $id, |value| ui.[<set_ $stem>](value));
-                            #[allow(clippy::cast_possible_truncation)]
+                            if let Some(value) =
+                                sync_plain(ui.[<get_ $stem>](), ctx, $id, |value| ui.[<set_ $stem>](value))
                             {
-                                let value = ctx.get_param_plain($id as u32) as f32;
-                                if value.is_finite() {
-                                    ui.[<set_ ui_ $stem>](value.round() as i32);
-                                }
+                                #[allow(clippy::cast_possible_truncation)]
+                                ui.[<set_ ui_ $stem>](value.round() as i32);
                             }
                         }
                     };
@@ -483,12 +481,21 @@ fn apply_mod_amount(
     ctx.params.snap_smoothers();
 }
 
-fn sync_plain(current: f32, ctx: &LxPluginContext<HelmiraParams>, id: u32, set: impl FnOnce(f32)) {
+fn sync_plain(
+    current: f32,
+    ctx: &LxPluginContext<HelmiraParams>,
+    id: u32,
+    set: impl FnOnce(f32),
+) -> Option<f32> {
     #[allow(clippy::cast_possible_truncation)]
     let value = ctx.get_param_plain(id) as f32;
-    if value.is_finite() && (value - current).abs() > 1.0e-4 {
+    if !value.is_finite() {
+        return None;
+    }
+    if (value - current).abs() > 1.0e-4 {
         set(value);
     }
+    Some(value)
 }
 
 #[derive(Clone)]

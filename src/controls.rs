@@ -228,22 +228,74 @@ macro_rules! collect_id {
 }
 
 #[cfg(test)]
+macro_rules! collect_pairs {
+    ($(($stem:ident, $id:literal, $alias:ident);)*) => {
+        [$((stringify!($stem), $id),)*]
+    };
+}
+
+#[cfg(test)]
+macro_rules! collect_alias_kinds {
+    ($(($stem:ident, $id:literal, $alias:ident);)*) => {
+        [$((stringify!($stem), stringify!($alias)),)*]
+    };
+}
+
+#[cfg(test)]
 pub(crate) const PLAIN_IDS: &[u32] = &helmira_controls!(collect_id);
 
 #[cfg(test)]
+pub(crate) const PLAIN_PAIRS: &[(&str, u32)] = &helmira_controls!(collect_pairs);
+
+#[cfg(test)]
+pub(crate) const ALIAS_KINDS: &[(&str, &str)] = &helmira_controls!(collect_alias_kinds);
+
+#[cfg(test)]
 mod tests {
-    use super::PLAIN_IDS;
+    use super::{ALIAS_KINDS, PLAIN_IDS, PLAIN_PAIRS};
     use crate::HelmiraParams;
     use aura::prelude::Params;
     use std::collections::BTreeSet;
+
+    fn table_id(stem: &str) -> Option<u32> {
+        PLAIN_PAIRS
+            .iter()
+            .find(|(name, _)| *name == stem)
+            .map(|(_, id)| *id)
+    }
+
+    fn table_alias(stem: &str) -> Option<&'static str> {
+        ALIAS_KINDS
+            .iter()
+            .find(|(name, _)| *name == stem)
+            .map(|(_, kind)| *kind)
+    }
 
     #[test]
     fn plain_control_ids_match_param_infos() {
         let params = HelmiraParams::default();
         let from_params: BTreeSet<u32> = params.param_infos().into_iter().map(|i| i.id).collect();
         let from_table: BTreeSet<u32> = PLAIN_IDS.iter().copied().collect();
-        assert_eq!(PLAIN_IDS.len(), from_table.len(), "duplicate ID in helmira_controls!");
+        assert_eq!(
+            PLAIN_IDS.len(),
+            from_table.len(),
+            "duplicate ID in helmira_controls!"
+        );
         assert_eq!(from_table, from_params);
+        assert_eq!(PLAIN_PAIRS.len(), PLAIN_IDS.len());
+    }
+
+    #[test]
+    fn load_bearing_stem_id_pairs() {
+        // Swapped table IDs still pass set-equality; lock pairs the editor cannot afford wrong.
+        assert_eq!(table_id("master"), Some(1));
+        assert_eq!(table_id("osc1_vol"), Some(6));
+        assert_eq!(table_id("filter_on"), Some(142));
+        assert_eq!(table_id("cutoff"), Some(143));
+        assert_eq!(table_id("resonance"), Some(144));
+        assert_eq!(table_id("blend"), Some(146));
+        assert_eq!(table_id("drive"), Some(147));
+        assert_eq!(table_id("style"), Some(148));
     }
 
     #[test]
@@ -265,7 +317,70 @@ mod tests {
         assert_eq!(name(146), "Filter Blend");
         assert_eq!(name(147), "Filter Drive");
         assert_eq!(name(148), "Filter Style");
-        assert!(PLAIN_IDS.contains(&1));
-        assert!(PLAIN_IDS.contains(&143));
+    }
+
+    #[test]
+    fn alias_kinds_match_slint_ui_props() {
+        // Mirrors ui/main.slint ui_* alias block (not ui_zoom_percent).
+        const BOOL_ALIASES: &[&str] = &[
+            "filter_on",
+            "filter_tanh",
+            "formant_on",
+            "dist_on",
+            "delay_style",
+            "delay_on",
+            "reverb_on",
+            "arp_on",
+            "arp_latch",
+            "stutter_on",
+            "osc1_harm",
+            "osc2_harm",
+        ];
+        const INT_ALIASES: &[&str] = &[
+            "style",
+            "shelf",
+            "dist_type",
+            "sub_octave",
+            "delay_sync",
+            "arp_sync",
+            "stutter_sync",
+            "step_sync",
+            "poly_lfo_sync",
+            "mono_lfo1_sync",
+            "mono_lfo2_sync",
+            "stutter_resamp_sync",
+            "step_retrigger",
+            "step_play_mode",
+            "mono_lfo1_retrigger",
+            "mono_lfo2_retrigger",
+            "arp_pattern",
+            "smooth_rnd_sync",
+        ];
+
+        let from_table_bool: BTreeSet<&str> = ALIAS_KINDS
+            .iter()
+            .filter(|(_, kind)| *kind == "bool")
+            .map(|(stem, _)| *stem)
+            .collect();
+        let from_table_int: BTreeSet<&str> = ALIAS_KINDS
+            .iter()
+            .filter(|(_, kind)| *kind == "int")
+            .map(|(stem, _)| *stem)
+            .collect();
+        let expected_bool: BTreeSet<&str> = BOOL_ALIASES.iter().copied().collect();
+        let expected_int: BTreeSet<&str> = INT_ALIASES.iter().copied().collect();
+
+        assert_eq!(from_table_bool, expected_bool);
+        assert_eq!(from_table_int, expected_int);
+        assert_eq!(table_alias("master"), Some("none"));
+        assert_eq!(table_alias("cutoff"), Some("none"));
+        assert_eq!(
+            ALIAS_KINDS
+                .iter()
+                .filter(|(_, kind)| *kind != "none" && *kind != "bool" && *kind != "int")
+                .count(),
+            0,
+            "unknown alias kind in helmira_controls!"
+        );
     }
 }
