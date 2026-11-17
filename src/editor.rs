@@ -119,39 +119,28 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
         move |ctx| {
             let ui = AppWindow::new().expect("create Helmira window");
             ui.set_ui_zoom_percent(zoom_build.percent() as i32);
-            // Seed Toggle/Cycle aliases from float defaults (<=> survives kit writes).
-            ui.set_ui_filter_on(ui.get_filter_on() > 0.5);
-            ui.set_ui_filter_tanh(ui.get_filter_tanh() > 0.5);
-            ui.set_ui_formant_on(ui.get_formant_on() > 0.5);
-            ui.set_ui_dist_on(ui.get_dist_on() > 0.5);
-            ui.set_ui_delay_style(ui.get_delay_style() > 0.5);
-            ui.set_ui_delay_on(ui.get_delay_on() > 0.5);
-            ui.set_ui_reverb_on(ui.get_reverb_on() > 0.5);
-            ui.set_ui_arp_on(ui.get_arp_on() > 0.5);
-            ui.set_ui_arp_latch(ui.get_arp_latch() > 0.5);
-            ui.set_ui_stutter_on(ui.get_stutter_on() > 0.5);
-            ui.set_ui_osc1_harm(ui.get_osc1_harm() > 0.5);
-            ui.set_ui_osc2_harm(ui.get_osc2_harm() > 0.5);
-            #[allow(clippy::cast_possible_truncation)]
             {
-                ui.set_ui_style(ui.get_style().round() as i32);
-                ui.set_ui_shelf(ui.get_shelf().round() as i32);
-                ui.set_ui_dist_type(ui.get_dist_type().round() as i32);
-                ui.set_ui_sub_octave(ui.get_sub_octave().round() as i32);
-                ui.set_ui_delay_sync(ui.get_delay_sync().round() as i32);
-                ui.set_ui_arp_sync(ui.get_arp_sync().round() as i32);
-                ui.set_ui_stutter_sync(ui.get_stutter_sync().round() as i32);
-                ui.set_ui_step_sync(ui.get_step_sync().round() as i32);
-                ui.set_ui_poly_lfo_sync(ui.get_poly_lfo_sync().round() as i32);
-                ui.set_ui_mono_lfo1_sync(ui.get_mono_lfo1_sync().round() as i32);
-                ui.set_ui_mono_lfo2_sync(ui.get_mono_lfo2_sync().round() as i32);
-                ui.set_ui_stutter_resamp_sync(ui.get_stutter_resamp_sync().round() as i32);
-                ui.set_ui_step_retrigger(ui.get_step_retrigger().round() as i32);
-                ui.set_ui_step_play_mode(ui.get_step_play_mode().round() as i32);
-                ui.set_ui_mono_lfo1_retrigger(ui.get_mono_lfo1_retrigger().round() as i32);
-                ui.set_ui_mono_lfo2_retrigger(ui.get_mono_lfo2_retrigger().round() as i32);
-                ui.set_ui_arp_pattern(ui.get_arp_pattern().round() as i32);
-                ui.set_ui_smooth_rnd_sync(ui.get_smooth_rnd_sync().round() as i32);
+                use crate::controls::helmira_controls;
+                macro_rules! seed_alias_control {
+                    ($stem:ident, $id:literal, none) => {};
+                    ($stem:ident, $id:literal, bool) => {
+                        paste::paste! {
+                            ui.[<set_ ui_ $stem>](ui.[<get_ $stem>]() > 0.5);
+                        }
+                    };
+                    ($stem:ident, $id:literal, int) => {
+                        paste::paste! {
+                            #[allow(clippy::cast_possible_truncation)]
+                            ui.[<set_ ui_ $stem>](ui.[<get_ $stem>]().round() as i32);
+                        }
+                    };
+                }
+                macro_rules! seed_alias {
+                    ($(($stem:ident, $id:literal, $alias:ident);)*) => {
+                        $(seed_alias_control!($stem, $id, $alias);)*
+                    };
+                }
+                helmira_controls!(seed_alias);
             }
             let mut initial = preset::parse_native(
                 include_bytes!("../presets/factory/Init.helmira"),
@@ -389,214 +378,40 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
         move |ui, ctx| {
             {
                 use crate::controls::helmira_controls;
-                macro_rules! sync_plain_row {
-                    ($(($stem:ident, $id:literal, $_alias:ident);)*) => {
+                macro_rules! sync_plain_control {
+                    ($stem:ident, $id:literal, none) => {
                         paste::paste! {
-                            $(
-                                sync_plain(ui.[<get_ $stem>](), ctx, $id, |value| ui.[<set_ $stem>](value));
-                            )*
+                            sync_plain(ui.[<get_ $stem>](), ctx, $id, |value| ui.[<set_ $stem>](value));
+                        }
+                    };
+                    ($stem:ident, $id:literal, bool) => {
+                        paste::paste! {
+                            sync_plain(ui.[<get_ $stem>](), ctx, $id, |value| ui.[<set_ $stem>](value));
+                            let value = ctx.get_param_plain($id as u32);
+                            if value.is_finite() {
+                                ui.[<set_ ui_ $stem>](value > 0.5);
+                            }
+                        }
+                    };
+                    ($stem:ident, $id:literal, int) => {
+                        paste::paste! {
+                            sync_plain(ui.[<get_ $stem>](), ctx, $id, |value| ui.[<set_ $stem>](value));
+                            #[allow(clippy::cast_possible_truncation)]
+                            {
+                                let value = ctx.get_param_plain($id as u32) as f32;
+                                if value.is_finite() {
+                                    ui.[<set_ ui_ $stem>](value.round() as i32);
+                                }
+                            }
                         }
                     };
                 }
+                macro_rules! sync_plain_row {
+                    ($(($stem:ident, $id:literal, $alias:ident);)*) => {
+                        $(sync_plain_control!($stem, $id, $alias);)*
+                    };
+                }
                 helmira_controls!(sync_plain_row);
-            }
-            {
-                let value = ctx.get_param_plain(24u32);
-                if value.is_finite() {
-                    ui.set_ui_osc1_harm(value > 0.5);
-                }
-            }
-            {
-                let value = ctx.get_param_plain(27u32);
-                if value.is_finite() {
-                    ui.set_ui_osc2_harm(value > 0.5);
-                }
-            }
-            {
-                let value = ctx.get_param_plain(142u32);
-                if value.is_finite() {
-                    ui.set_ui_filter_on(value > 0.5);
-                }
-            }
-            {
-                let value = ctx.get_param_plain(186u32);
-                if value.is_finite() {
-                    ui.set_ui_filter_tanh(value > 0.5);
-                }
-            }
-            {
-                let value = ctx.get_param_plain(150u32);
-                if value.is_finite() {
-                    ui.set_ui_stutter_on(value > 0.5);
-                }
-            }
-            {
-                let value = ctx.get_param_plain(158u32);
-                if value.is_finite() {
-                    ui.set_ui_formant_on(value > 0.5);
-                }
-            }
-            {
-                let value = ctx.get_param_plain(161u32);
-                if value.is_finite() {
-                    ui.set_ui_dist_on(value > 0.5);
-                }
-            }
-            {
-                let value = ctx.get_param_plain(165u32);
-                if value.is_finite() {
-                    ui.set_ui_delay_on(value > 0.5);
-                }
-            }
-            {
-                let value = ctx.get_param_plain(198u32);
-                if value.is_finite() {
-                    ui.set_ui_delay_style(value > 0.5);
-                }
-            }
-            {
-                let value = ctx.get_param_plain(171u32);
-                if value.is_finite() {
-                    ui.set_ui_reverb_on(value > 0.5);
-                }
-            }
-            {
-                let value = ctx.get_param_plain(178u32);
-                if value.is_finite() {
-                    ui.set_ui_arp_on(value > 0.5);
-                }
-            }
-            {
-                let value = ctx.get_param_plain(192u32);
-                if value.is_finite() {
-                    ui.set_ui_arp_latch(value > 0.5);
-                }
-            }
-            {
-                #[allow(clippy::cast_possible_truncation)]
-                let value = ctx.get_param_plain(16u32) as f32;
-                if value.is_finite() {
-                    ui.set_ui_sub_octave(value.round() as i32);
-                }
-            }
-            {
-                #[allow(clippy::cast_possible_truncation)]
-                let value = ctx.get_param_plain(148u32) as f32;
-                if value.is_finite() {
-                    ui.set_ui_style(value.round() as i32);
-                }
-            }
-            {
-                #[allow(clippy::cast_possible_truncation)]
-                let value = ctx.get_param_plain(149u32) as f32;
-                if value.is_finite() {
-                    ui.set_ui_shelf(value.round() as i32);
-                }
-            }
-            {
-                #[allow(clippy::cast_possible_truncation)]
-                let value = ctx.get_param_plain(106u32) as f32;
-                if value.is_finite() {
-                    ui.set_ui_step_sync(value.round() as i32);
-                }
-            }
-            {
-                #[allow(clippy::cast_possible_truncation)]
-                let value = ctx.get_param_plain(108u32) as f32;
-                if value.is_finite() {
-                    ui.set_ui_step_retrigger(value.round() as i32);
-                }
-            }
-            {
-                #[allow(clippy::cast_possible_truncation)]
-                let value = ctx.get_param_plain(191u32) as f32;
-                if value.is_finite() {
-                    ui.set_ui_step_play_mode(value.round() as i32);
-                }
-            }
-            {
-                #[allow(clippy::cast_possible_truncation)]
-                let value = ctx.get_param_plain(152u32) as f32;
-                if value.is_finite() {
-                    ui.set_ui_stutter_sync(value.round() as i32);
-                }
-            }
-            {
-                #[allow(clippy::cast_possible_truncation)]
-                let value = ctx.get_param_plain(155u32) as f32;
-                if value.is_finite() {
-                    ui.set_ui_stutter_resamp_sync(value.round() as i32);
-                }
-            }
-            {
-                #[allow(clippy::cast_possible_truncation)]
-                let value = ctx.get_param_plain(162u32) as f32;
-                if value.is_finite() {
-                    ui.set_ui_dist_type(value.round() as i32);
-                }
-            }
-            {
-                #[allow(clippy::cast_possible_truncation)]
-                let value = ctx.get_param_plain(169u32) as f32;
-                if value.is_finite() {
-                    ui.set_ui_delay_sync(value.round() as i32);
-                }
-            }
-            {
-                #[allow(clippy::cast_possible_truncation)]
-                let value = ctx.get_param_plain(40u32) as f32;
-                if value.is_finite() {
-                    ui.set_ui_poly_lfo_sync(value.round() as i32);
-                }
-            }
-            {
-                #[allow(clippy::cast_possible_truncation)]
-                let value = ctx.get_param_plain(45u32) as f32;
-                if value.is_finite() {
-                    ui.set_ui_mono_lfo1_sync(value.round() as i32);
-                }
-            }
-            {
-                #[allow(clippy::cast_possible_truncation)]
-                let value = ctx.get_param_plain(47u32) as f32;
-                if value.is_finite() {
-                    ui.set_ui_mono_lfo1_retrigger(value.round() as i32);
-                }
-            }
-            {
-                #[allow(clippy::cast_possible_truncation)]
-                let value = ctx.get_param_plain(51u32) as f32;
-                if value.is_finite() {
-                    ui.set_ui_mono_lfo2_sync(value.round() as i32);
-                }
-            }
-            {
-                #[allow(clippy::cast_possible_truncation)]
-                let value = ctx.get_param_plain(53u32) as f32;
-                if value.is_finite() {
-                    ui.set_ui_mono_lfo2_retrigger(value.round() as i32);
-                }
-            }
-            {
-                #[allow(clippy::cast_possible_truncation)]
-                let value = ctx.get_param_plain(180u32) as f32;
-                if value.is_finite() {
-                    ui.set_ui_arp_sync(value.round() as i32);
-                }
-            }
-            {
-                #[allow(clippy::cast_possible_truncation)]
-                let value = ctx.get_param_plain(184u32) as f32;
-                if value.is_finite() {
-                    ui.set_ui_arp_pattern(value.round() as i32);
-                }
-            }
-            {
-                #[allow(clippy::cast_possible_truncation)]
-                let value = ctx.get_param_plain(194u32) as f32;
-                if value.is_finite() {
-                    ui.set_ui_smooth_rnd_sync(value.round() as i32);
-                }
             }
             let fresh = ctx.params.output_tap.drain();
             if !fresh.is_empty() {
