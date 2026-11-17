@@ -85,7 +85,8 @@ export component AdsrStageBar inherits Rectangle {
                 self.amount-drag-moved = false;
                 self.block-base-drag = true;
                 self.suppress-click = true;
-                if root.mod-armed-source >= 0 && root.mod-dest-id >= 0 { root.mod-inspect(0, root.mod-dest-id); }
+                // Inspect lists routes for this dest even when no source is armed.
+                if root.mod-dest-id >= 0 { root.mod-inspect(0, root.mod-dest-id); }
             } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.left && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
                 self.block-base-drag = false;
                 self.suppress-click = false;

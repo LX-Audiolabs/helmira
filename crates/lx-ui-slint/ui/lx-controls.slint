@@ -272,7 +272,8 @@ export component LxKnob inherits VerticalLayout {
                     } else if event.button == PointerEventButton.left && event.modifiers.control {
                         self.mod_drag_active = false;
                         self.mod_block_base_drag = true;
-                        if root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                        // Inspect lists routes for this dest even when no source is armed.
+                        if root.mod-dest-id >= 0 {
                             root.mod-inspect(0, root.mod-dest-id);
                         }
                     } else if event.button == PointerEventButton.left {

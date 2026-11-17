@@ -111,7 +111,8 @@ export component DragValue inherits VerticalLayout {
                     } else if e.button == PointerEventButton.left && e.modifiers.control {
                         self.amount-drag-active = false;
                         self.block-base-drag = true;
-                        if root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
+                        // Inspect lists routes for this dest even when no source is armed.
+                        if root.mod-dest-id >= 0 {
                             root.mod-inspect(0, root.mod-dest-id);
                         }
                     } else if e.button == PointerEventButton.left {
