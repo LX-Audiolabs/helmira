@@ -3,6 +3,7 @@
 use std::ops::Range;
 use std::sync::atomic::Ordering;
 
+use aura::Tuning;
 use aura::dsp::dc_blocker::DcBlocker;
 use aura::dsp::delay::DelayLine;
 use aura::dsp::dsp_util::{db_to_amplitude, soft_clip_tanh};
@@ -968,6 +969,10 @@ struct Voice {
     note_random: f32,
     note_id: i32,
     key: i16,
+    port_index: i16,
+    channel: i16,
+    host_tuning_st: f32,
+    ump_pb_st: f32,
     glide_note: f32,
     assigned: bool,
     gated: bool,
@@ -1030,6 +1035,10 @@ impl Voice {
             note_random: 0.0,
             note_id: -1,
             key: 0,
+            port_index: 0,
+            channel: 0,
+            host_tuning_st: 0.0,
+            ump_pb_st: 0.0,
             glide_note: 0.0,
             assigned: false,
             gated: false,
@@ -1065,6 +1074,8 @@ impl Voice {
         self.vibrato_phase = 0.0;
         self.brightness = 0.0;
         self.expression = 1.0;
+        self.host_tuning_st = 0.0;
+        self.ump_pb_st = 0.0;
     }
 }
 
@@ -1659,6 +1670,13 @@ fn finite_mod(raw: f32) -> f32 {
     if raw.is_finite() { raw } else { 0.0 }
 }
 
+pub(crate) fn ump_pb_raw_to_st(raw: u32) -> f32 {
+    let centered = i64::from(raw) - 0x8000_0000_i64;
+    let semitones = centered as f64 / 2_147_483_648.0 * 48.0;
+    #[allow(clippy::cast_possible_truncation)]
+    finite_mod(semitones as f32)
+}
+
 fn step_value(params: &HelmiraParams, index: usize) -> f32 {
     let value = match index {
         0 => params.step_seq_00.value(),
@@ -2003,6 +2021,9 @@ fn retarget_legato(
     }
     voice.note_id = ev.note_id;
     voice.key = ev.key;
+    voice.port_index = ev.port_index;
+    voice.channel = ev.channel;
+    voice.host_tuning_st = 0.0;
     voice.velocity = sanitize_velocity(velocity);
     voice.sustained = false;
     voice.reset_expressions();
@@ -2423,6 +2444,13 @@ fn clear_sustain(state: &mut DspState, params: &HelmiraParams) {
 fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
     match ev.kind {
         NoteEventKind::On { velocity } => {
+            if !state.tuning.should_play(
+                i32::from(ev.port_index),
+                i32::from(ev.channel),
+                i32::from(ev.key),
+            ) {
+                return;
+            }
             let limit = polyphony_limit(params);
             trim_polyphony(state, limit, ev.sample_offset);
             #[allow(clippy::cast_possible_truncation)]
@@ -2444,6 +2472,8 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                     .push(NoteEvent::end(ev.sample_offset, old.note_id, old.key));
             }
             start_note(state, params, slot, ev.note_id, ev.key, velocity);
+            state.voices[slot].port_index = ev.port_index;
+            state.voices[slot].channel = ev.channel;
         }
         NoteEventKind::Off { .. } => {
             for voice in &mut state.voices {
@@ -2661,6 +2691,8 @@ pub struct DspState {
     pub(crate) pitch_wheel: f32,
     pub(crate) mod_wheel: f32,
     pub(crate) aftertouch: f32,
+    pub(crate) tuning_gen: u64,
+    tuning: Tuning,
     sustain_pedal: bool,
     pub(crate) delay_on_cached: bool,
     pub(crate) reverb_on_cached: bool,
@@ -2729,6 +2761,8 @@ impl DspState {
             pitch_wheel: 0.0,
             mod_wheel: 0.0,
             aftertouch: 0.0,
+            tuning_gen: 0,
+            tuning: Tuning::disabled(),
             sustain_pedal: false,
             delay_on_cached: false,
             reverb_on_cached: false,
@@ -2787,6 +2821,7 @@ impl DspState {
         self.pitch_wheel = 0.0;
         self.mod_wheel = 0.0;
         self.aftertouch = 0.0;
+        self.tuning = Tuning::disabled();
         self.sustain_pedal = false;
         for (slot, voice) in self.voices.iter_mut().enumerate() {
             voice.osc1 = make_osc(sr);
@@ -2820,6 +2855,8 @@ impl DspState {
             voice.note_random = 0.0;
             voice.note_id = -1;
             voice.key = 0;
+            voice.port_index = 0;
+            voice.channel = 0;
             voice.glide_note = 0.0;
             voice.assigned = false;
             voice.gated = false;
@@ -2898,6 +2935,17 @@ impl DspState {
         for (index, voice) in self.voices.iter_mut().enumerate() {
             if !voice.assigned {
                 continue;
+            }
+            let offset = self.tuning.relative_offset(
+                i32::from(voice.port_index),
+                i32::from(voice.channel),
+                i32::from(voice.key),
+                u32::try_from(from).unwrap_or(0),
+            );
+            #[allow(clippy::cast_possible_truncation)]
+            {
+                let offset = offset as f32;
+                voice.host_tuning_st = if offset.is_finite() { offset } else { 0.0 };
             }
             apply_voice_wave(voice, params, sr);
             apply_voice_hz(voice, params);
@@ -3242,6 +3290,8 @@ impl DspState {
                 };
                 let pitch = finite_mod(dst.amount(DST_PITCH))
                     + finite_mod(voice.pn_pitch_mod)
+                    + finite_mod(voice.host_tuning_st)
+                    + finite_mod(voice.ump_pb_st)
                     + vibrato_lfo
                     + pitch_bend
                     + glide_delta;
@@ -3921,18 +3971,76 @@ fn apply_midi_control(state: &mut DspState, params: &HelmiraParams, message: Mid
     }
 }
 
+fn apply_ump_pitch_bends(state: &mut DspState, ump: &UmpBuffer, at: u32) {
+    for event in ump.iter_per_note_pitch_bend() {
+        if event.sample_offset != at {
+            continue;
+        }
+        let Some(note) = event.packet.note() else {
+            continue;
+        };
+        let Some(raw) = event.packet.per_note_pitch_bend_raw() else {
+            continue;
+        };
+        let st = ump_pb_raw_to_st(raw);
+        let channel = event.packet.channel();
+        for voice in &mut state.voices {
+            if !voice.assigned || voice.key != i16::from(note) {
+                continue;
+            }
+            if voice.channel >= 0
+                && channel.is_some_and(|channel| voice.channel != i16::from(channel))
+            {
+                continue;
+            }
+            voice.ump_pb_st = st;
+        }
+    }
+}
+
+#[cfg(test)]
+mod ump_pitch_bend_tests {
+    use super::*;
+
+    #[test]
+    fn per_note_pitch_bend_matches_key_and_voice_channel() {
+        let params = HelmiraParams::default();
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        state.voices[0].channel = 1;
+
+        let mut ump = UmpBuffer::new();
+        ump.push(0, Ump::midi2_per_note_pitch_bend(0, 0, 60, 0xA000_0000));
+        apply_ump_pitch_bends(&mut state, &ump, 0);
+        assert_eq!(state.voices[0].ump_pb_st, 0.0);
+
+        let mut ump = UmpBuffer::new();
+        ump.push(0, Ump::midi2_per_note_pitch_bend(0, 1, 61, 0xA000_0000));
+        apply_ump_pitch_bends(&mut state, &ump, 0);
+        assert_eq!(state.voices[0].ump_pb_st, 0.0);
+
+        state.voices[0].channel = -1;
+        let mut ump = UmpBuffer::new();
+        ump.push(0, Ump::midi2_per_note_pitch_bend(0, 0, 60, 0xA000_0000));
+        apply_ump_pitch_bends(&mut state, &ump, 0);
+        assert!((state.voices[0].ump_pb_st - 12.0).abs() < 1e-5);
+    }
+}
+
 fn process_arp_notes(
     state: &mut DspState,
     params: &HelmiraParams,
     buffer: &mut AudioBuffer<'_, f32>,
     events: impl Iterator<Item = NoteEvent>,
-    midi: &MidiBuffer,
+    event_buffers: (&MidiBuffer, &UmpBuffer),
     n: usize,
     clock: TempoContext,
 ) {
     let mut t0 = 0;
+    let (midi, ump) = event_buffers;
     let mut events = events.peekable();
     let mut controls = midi.iter().filter(is_midi_control).peekable();
+    let mut ump_controls = ump.iter_per_note_pitch_bend().peekable();
     loop {
         let note_offset = events
             .peek()
@@ -3940,7 +4048,15 @@ fn process_arp_notes(
         let midi_offset = controls
             .peek()
             .map(|event| (event.sample_offset as usize).min(n));
-        let Some(offset) = note_offset.into_iter().chain(midi_offset).min() else {
+        let ump_offset = ump_controls
+            .peek()
+            .map(|event| (event.sample_offset as usize).min(n));
+        let Some(offset) = note_offset
+            .into_iter()
+            .chain(midi_offset)
+            .chain(ump_offset)
+            .min()
+        else {
             break;
         };
         let offset = offset.min(n);
@@ -3956,42 +4072,55 @@ fn process_arp_notes(
                 apply_midi_control(state, params, event.message);
             }
         }
-        if !events
+        while events
             .peek()
             .is_some_and(|event| (event.sample_offset as usize).min(n) == offset)
         {
-            continue;
-        }
-        let Some(event) = events.next() else { continue };
-        match event.kind {
-            NoteEventKind::On { velocity } => {
-                let velocity = if velocity.is_finite() {
-                    velocity.clamp(0.0, 1.0)
-                } else {
-                    0.0
-                };
-                #[allow(clippy::cast_possible_truncation)]
-                state.arp.note_on(event.key, velocity as f32);
-            }
-            NoteEventKind::Off { .. } => {
-                state.arp.note_off(event.key);
-                if state.arp.held_count() == 0 {
-                    state.arp.clear();
-                    release_arp_voices(state, params);
+            let Some(event) = events.next() else { continue };
+            match event.kind {
+                NoteEventKind::On { velocity } => {
+                    if !state.tuning.should_play(
+                        i32::from(event.port_index),
+                        i32::from(event.channel),
+                        i32::from(event.key),
+                    ) {
+                        continue;
+                    }
+                    let velocity = if velocity.is_finite() {
+                        velocity.clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                    #[allow(clippy::cast_possible_truncation)]
+                    state.arp.note_on(event.key, velocity as f32);
                 }
+                NoteEventKind::Off { .. } => {
+                    state.arp.note_off(event.key);
+                    if state.arp.held_count() == 0 {
+                        state.arp.clear();
+                        release_arp_voices(state, params);
+                    }
+                }
+                NoteEventKind::Choke => {
+                    state.arp.clear();
+                    choke_arp_voices(state, event.sample_offset);
+                }
+                NoteEventKind::Expression { .. }
+                | NoteEventKind::ParamMod { .. }
+                | NoteEventKind::ParamValue { .. } => {
+                    // Host expr/mod may still target live arp voices via wildcard / id match.
+                    apply_event(state, params, event);
+                }
+                NoteEventKind::End => {}
             }
-            NoteEventKind::Choke => {
-                state.arp.clear();
-                choke_arp_voices(state, event.sample_offset);
-            }
-            NoteEventKind::Expression { .. }
-            | NoteEventKind::ParamMod { .. }
-            | NoteEventKind::ParamValue { .. } => {
-                // Host expr/mod may still target live arp voices via wildcard / id match.
-                apply_event(state, params, event);
-            }
-            NoteEventKind::End => {}
         }
+        while ump_controls
+            .peek()
+            .is_some_and(|event| (event.sample_offset as usize).min(n) == offset)
+        {
+            let _ = ump_controls.next();
+        }
+        apply_ump_pitch_bends(state, ump, u32::try_from(offset).unwrap_or(u32::MAX));
     }
     render_arp_range(state, params, buffer, t0, n, clock);
 }
@@ -4002,6 +4131,7 @@ pub fn process(
     buffer: &mut AudioBuffer<'_, f32>,
     context: &mut ProcessContext,
 ) -> ProcessStatus {
+    state.tuning = context.tuning.clone();
     state.delay_on_cached = params.delay_on.value() >= 0.5;
     state.reverb_on_cached = params.reverb_on.value() >= 0.5;
     let n = buffer.num_samples();
@@ -4031,7 +4161,7 @@ pub fn process(
                 params,
                 buffer,
                 incoming.iter(),
-                &context.midi,
+                (&context.midi, &context.ump),
                 n,
                 clock,
             );
@@ -4042,7 +4172,7 @@ pub fn process(
                 params,
                 buffer,
                 context.notes.iter(),
-                &context.midi,
+                (&context.midi, &context.ump),
                 n,
                 clock,
             );
@@ -4064,7 +4194,7 @@ pub fn process(
                 params,
                 buffer,
                 incoming.iter(),
-                &context.midi,
+                (&context.midi, &context.ump),
                 t0,
                 clock,
             );
@@ -4075,7 +4205,7 @@ pub fn process(
                 params,
                 buffer,
                 context.notes.iter(),
-                &context.midi,
+                (&context.midi, &context.ump),
                 t0,
                 clock,
             );
@@ -4098,13 +4228,15 @@ fn apply_notes(
     params: &HelmiraParams,
     buffer: &mut AudioBuffer<'_, f32>,
     events: impl Iterator<Item = NoteEvent>,
-    midi: &MidiBuffer,
+    event_buffers: (&MidiBuffer, &UmpBuffer),
     mut t0: usize,
     clock: TempoContext,
 ) -> usize {
     let n = buffer.num_samples();
+    let (midi, ump) = event_buffers;
     let mut events = events.peekable();
     let mut controls = midi.iter().filter(is_midi_control).peekable();
+    let mut ump_controls = ump.iter_per_note_pitch_bend().peekable();
     loop {
         let note_offset = events
             .peek()
@@ -4112,7 +4244,15 @@ fn apply_notes(
         let midi_offset = controls
             .peek()
             .map(|event| (event.sample_offset as usize).min(n));
-        let Some(offset) = note_offset.into_iter().chain(midi_offset).min() else {
+        let ump_offset = ump_controls
+            .peek()
+            .map(|event| (event.sample_offset as usize).min(n));
+        let Some(offset) = note_offset
+            .into_iter()
+            .chain(midi_offset)
+            .chain(ump_offset)
+            .min()
+        else {
             break;
         };
         let offset = offset.min(n);
@@ -4128,15 +4268,21 @@ fn apply_notes(
                 apply_midi_control(state, params, event.message);
             }
         }
-        if !events
+        while events
             .peek()
             .is_some_and(|event| (event.sample_offset as usize).min(n) == offset)
         {
-            continue;
+            if let Some(event) = events.next() {
+                apply_event(state, params, event);
+            }
         }
-        if let Some(event) = events.next() {
-            apply_event(state, params, event);
+        while ump_controls
+            .peek()
+            .is_some_and(|event| (event.sample_offset as usize).min(n) == offset)
+        {
+            let _ = ump_controls.next();
         }
+        apply_ump_pitch_bends(state, ump, u32::try_from(offset).unwrap_or(u32::MAX));
     }
     t0
 }
