@@ -1112,6 +1112,27 @@ impl PluginLogic for Helmira {
         }
     }
 
+    fn note_names() -> &'static [NoteNameEntry] {
+        static NAMES: std::sync::OnceLock<Vec<NoteNameEntry>> = std::sync::OnceLock::new();
+        NAMES.get_or_init(|| {
+            const NOTES: [&str; 12] = [
+                "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+            ];
+            (0..128)
+                .map(|key| {
+                    let octave = i32::try_from(key / 12).unwrap_or_default() - 1;
+                    let name = Box::leak(format!("{}{octave}", NOTES[key % 12]).into_boxed_str());
+                    NoteNameEntry {
+                        port: 0,
+                        channel: -1,
+                        key: i16::try_from(key).unwrap_or_default(),
+                        name,
+                    }
+                })
+                .collect()
+        })
+    }
+
     fn factory_presets() -> &'static [FactoryPreset] {
         static PRESETS: std::sync::OnceLock<[FactoryPreset; 6]> = std::sync::OnceLock::new();
         PRESETS
@@ -1191,6 +1212,10 @@ impl PluginLogic for Helmira {
         state.reset_with_params(config.sample_rate, params);
     }
 
+    fn tuning_changed(state: &mut Self::DspState, _params: &Self::Params) {
+        state.tuning_gen = state.tuning_gen.wrapping_add(1);
+    }
+
     fn process(
         state: &mut Self::DspState,
         params: &Self::Params,
@@ -1208,6 +1233,8 @@ impl PluginLogic for Helmira {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use aura::Tuning;
+    use aura::core::tuning::TuningProvider;
 
     #[test]
     fn performance_params_match_helm_ranges() {
@@ -3761,18 +3788,288 @@ mod tests {
         n: usize,
         sample_rate: f64,
     ) -> (Vec<f32>, Vec<f32>, NoteBuffer) {
+        render_with_tuning(
+            state,
+            params,
+            notes,
+            midi,
+            Tuning::disabled(),
+            n,
+            sample_rate,
+        )
+    }
+
+    fn render_with_tuning(
+        state: &mut <Helmira as PluginLogic>::DspState,
+        params: &HelmiraParams,
+        notes: NoteBuffer,
+        midi: MidiBuffer,
+        tuning: Tuning,
+        n: usize,
+        sample_rate: f64,
+    ) -> (Vec<f32>, Vec<f32>, NoteBuffer) {
         let mut left = vec![1.0f32; n];
         let mut right = vec![1.0f32; n];
         let mut outputs = [&mut left[..], &mut right[..]];
         let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, n);
         let mut context = ProcessContext::new(sample_rate, n)
             .with_notes(notes)
-            .with_midi(midi);
+            .with_midi(midi)
+            .with_tuning(tuning);
         assert!(matches!(
             Helmira::process(state, params, &mut buffer, &mut context),
             ProcessStatus::Continue
         ));
         (left, right, context.notes_out)
+    }
+
+    fn render_with_ump(
+        state: &mut <Helmira as PluginLogic>::DspState,
+        params: &HelmiraParams,
+        notes: NoteBuffer,
+        ump: UmpBuffer,
+        n: usize,
+    ) -> (Vec<f32>, Vec<f32>, NoteBuffer) {
+        let mut left = vec![0.0f32; n];
+        let mut right = vec![0.0f32; n];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, n);
+        let mut context = ProcessContext::new(48_000.0, n)
+            .with_notes(notes)
+            .with_ump(ump);
+        assert!(matches!(
+            Helmira::process(state, params, &mut buffer, &mut context),
+            ProcessStatus::Continue
+        ));
+        (left, right, context.notes_out)
+    }
+
+    struct FixedTuning {
+        offset_st: f64,
+        play: bool,
+    }
+
+    impl TuningProvider for FixedTuning {
+        fn relative_offset(&self, _: i32, _: i32, _: i32, _: u32) -> f64 {
+            self.offset_st
+        }
+
+        fn should_play(&self, _: i32, _: i32, _: i32) -> bool {
+            self.play
+        }
+    }
+
+    #[test]
+    fn host_tuning_relative_offset_shifts_pitch_vs_et() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(6, 1.0);
+        params.set_plain(9, 4.0);
+        params.set_plain(10, 0.0);
+        let note = || {
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 60, 1.0));
+            notes
+        };
+        let mut equal = Helmira::init(&params, 48_000.0);
+        let (equal, _, _) = render_block(&mut equal, &params, note(), 8192, 48_000.0);
+        let mut tuned = Helmira::init(&params, 48_000.0);
+        let (tuned, _, _) = render_with_tuning(
+            &mut tuned,
+            &params,
+            note(),
+            MidiBuffer::new(),
+            Tuning::new(Arc::new(FixedTuning {
+                offset_st: 12.0,
+                play: true,
+            })),
+            8192,
+            48_000.0,
+        );
+        let equal_zc = zero_cross_count(&equal[2048..]) as f32;
+        let tuned_zc = zero_cross_count(&tuned[2048..]) as f32;
+        assert!(equal_zc > 10.0);
+        assert!((tuned_zc / equal_zc - 2.0).abs() < 0.15);
+    }
+
+    #[test]
+    fn host_tuning_should_play_false_skips_note_on() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        let (left, right, _) = render_with_tuning(
+            &mut state,
+            &params,
+            notes,
+            MidiBuffer::new(),
+            Tuning::new(Arc::new(FixedTuning {
+                offset_st: 0.0,
+                play: false,
+            })),
+            128,
+            48_000.0,
+        );
+        assert!(left.iter().chain(&right).all(|sample| sample.abs() < 1e-8));
+    }
+
+    #[test]
+    fn host_tuning_moves_filter_keytrack_on_noise_only() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(6, 0.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(14, 0.0);
+        params.set_plain(17, 1.0);
+        params.set_plain(142, 1.0);
+        params.set_plain(143, 60.0);
+        params.set_plain(144, 0.7);
+        params.set_plain(145, 1.0);
+        params.set_plain(146, 0.0);
+        let note = || {
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 48, 1.0));
+            notes
+        };
+        let mut equal = Helmira::init(&params, 48_000.0);
+        let (equal, _, _) = render_block(&mut equal, &params, note(), 2048, 48_000.0);
+        let mut tuned = Helmira::init(&params, 48_000.0);
+        let (tuned, _, _) = render_with_tuning(
+            &mut tuned,
+            &params,
+            note(),
+            MidiBuffer::new(),
+            Tuning::new(Arc::new(FixedTuning {
+                offset_st: 24.0,
+                play: true,
+            })),
+            2048,
+            48_000.0,
+        );
+        assert!(equal.iter().any(|s| s.abs() > 1e-4));
+        assert!(tuned.iter().any(|s| s.abs() > 1e-4));
+        assert!(equal.iter().zip(&tuned).any(|(a, b)| (a - b).abs() > 1e-4));
+    }
+
+    #[test]
+    fn host_tuning_moves_feedback_period_on_noise_only() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(6, 0.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(14, 0.0);
+        params.set_plain(17, 1.0);
+        params.set_plain(19, 0.7);
+        params.set_plain(142, 0.0);
+        let note = || {
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 48, 1.0));
+            notes
+        };
+        let mut equal = Helmira::init(&params, 48_000.0);
+        let (equal, _, _) = render_block(&mut equal, &params, note(), 2048, 48_000.0);
+        let mut tuned = Helmira::init(&params, 48_000.0);
+        let (tuned, _, _) = render_with_tuning(
+            &mut tuned,
+            &params,
+            note(),
+            MidiBuffer::new(),
+            Tuning::new(Arc::new(FixedTuning {
+                offset_st: 24.0,
+                play: true,
+            })),
+            2048,
+            48_000.0,
+        );
+        assert!(equal.iter().any(|s| s.abs() > 1e-4));
+        assert!(tuned.iter().any(|s| s.abs() > 1e-4));
+        assert!(equal.iter().zip(&tuned).any(|(a, b)| (a - b).abs() > 1e-4));
+    }
+
+    #[test]
+    fn tuning_changed_bumps_generation() {
+        let params = HelmiraParams::default();
+        let mut state = Helmira::init(&params, 48_000.0);
+        let before = state.tuning_gen;
+        Helmira::tuning_changed(&mut state, &params);
+        assert_eq!(state.tuning_gen, before.wrapping_add(1));
+    }
+
+    #[test]
+    fn note_names_cover_full_midi_range_scientific() {
+        let names = Helmira::note_names();
+        assert_eq!(names.len(), 128);
+        assert!(
+            names
+                .iter()
+                .all(|entry| entry.port == 0 && entry.channel == -1)
+        );
+        let by_key = |key| {
+            names
+                .iter()
+                .find(|entry| entry.key == key)
+                .map(|entry| entry.name)
+        };
+        assert_eq!(by_key(0), Some("C-1"));
+        assert_eq!(by_key(60), Some("C4"));
+        assert_eq!(by_key(61), Some("C#4"));
+        assert_eq!(by_key(69), Some("A4"));
+        assert_eq!(by_key(127), Some("G9"));
+    }
+
+    #[test]
+    fn ump_per_note_pitch_bend_center_is_zero_helper() {
+        assert!(voice::ump_pb_raw_to_st(0x8000_0000).abs() < 1e-5);
+        assert!((voice::ump_pb_raw_to_st(0xFFFF_FFFF) - 48.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn ump_per_note_pitch_bend_shifts_pitch() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(6, 1.0);
+        params.set_plain(9, 4.0);
+        params.set_plain(10, 0.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        let mut ump = UmpBuffer::new();
+        ump.push(2048, Ump::midi2_per_note_pitch_bend(0, 0, 60, 0xA000_0000));
+        let mut bent = Helmira::init(&params, 48_000.0);
+        let (bent, _, _) = render_with_ump(&mut bent, &params, notes.clone(), ump, 8192);
+        let mut baseline = Helmira::init(&params, 48_000.0);
+        let (baseline, _, _) = render_block(&mut baseline, &params, notes, 8192, 48_000.0);
+        assert!(
+            bent[..2048]
+                .iter()
+                .zip(&baseline[..2048])
+                .all(|(a, b)| (a - b).abs() < 1e-6)
+        );
+        let bent_zc = zero_cross_count(&bent[2048..]) as f32;
+        let baseline_zc = zero_cross_count(&baseline[2048..]) as f32;
+        assert!(baseline_zc > 10.0);
+        assert!((bent_zc / baseline_zc - 2.0).abs() < 0.15);
+    }
+
+    #[test]
+    fn ump_per_note_pitch_bend_resets_on_retrigger() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(6, 1.0);
+        params.set_plain(9, 4.0);
+        params.set_plain(10, 0.0);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut first = NoteBuffer::new();
+        first.push(NoteEvent::on(0, 1, 60, 1.0));
+        let mut ump = UmpBuffer::new();
+        ump.push(0, Ump::midi2_per_note_pitch_bend(0, 0, 60, 0xA000_0000));
+        let _ = render_with_ump(&mut state, &params, first, ump, 256);
+        let mut retrigger = NoteBuffer::new();
+        retrigger.push(NoteEvent::on(0, 1, 60, 1.0));
+        let (got, _, _) = render_block(&mut state, &params, retrigger.clone(), 2048, 48_000.0);
+        let mut fresh = Helmira::init(&params, 48_000.0);
+        let (expected, _, _) = render_block(&mut fresh, &params, retrigger, 2048, 48_000.0);
+        assert!(got.iter().zip(expected).all(|(a, b)| (a - b).abs() < 1e-6));
     }
 
     #[test]
