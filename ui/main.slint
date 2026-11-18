@@ -377,6 +377,24 @@ export component AppWindow inherits Window {
         if round(root.route_16_src) == source * 1.0 && round(root.route_16_dst) == destination * 1.0 { return root.route_16_amt; }
         return 0;
     }
+    function source_has_mod_route(source: int) -> bool {
+        return (abs(root.route_01_amt) >= 0.000001 && round(root.route_01_src) == source * 1.0)
+            || (abs(root.route_02_amt) >= 0.000001 && round(root.route_02_src) == source * 1.0)
+            || (abs(root.route_03_amt) >= 0.000001 && round(root.route_03_src) == source * 1.0)
+            || (abs(root.route_04_amt) >= 0.000001 && round(root.route_04_src) == source * 1.0)
+            || (abs(root.route_05_amt) >= 0.000001 && round(root.route_05_src) == source * 1.0)
+            || (abs(root.route_06_amt) >= 0.000001 && round(root.route_06_src) == source * 1.0)
+            || (abs(root.route_07_amt) >= 0.000001 && round(root.route_07_src) == source * 1.0)
+            || (abs(root.route_08_amt) >= 0.000001 && round(root.route_08_src) == source * 1.0)
+            || (abs(root.route_09_amt) >= 0.000001 && round(root.route_09_src) == source * 1.0)
+            || (abs(root.route_10_amt) >= 0.000001 && round(root.route_10_src) == source * 1.0)
+            || (abs(root.route_11_amt) >= 0.000001 && round(root.route_11_src) == source * 1.0)
+            || (abs(root.route_12_amt) >= 0.000001 && round(root.route_12_src) == source * 1.0)
+            || (abs(root.route_13_amt) >= 0.000001 && round(root.route_13_src) == source * 1.0)
+            || (abs(root.route_14_amt) >= 0.000001 && round(root.route_14_src) == source * 1.0)
+            || (abs(root.route_15_amt) >= 0.000001 && round(root.route_15_src) == source * 1.0)
+            || (abs(root.route_16_amt) >= 0.000001 && round(root.route_16_src) == source * 1.0);
+    }
     pure function mod_source_name(id: int) -> string {
         if id >= 0 && id <= 13 {
             return ["Amp Envelope", "Mod Envelope", "Filter Envelope", "Poly LFO", "Mono LFO 1", "Mono LFO 2", "Random", "Smooth Random", "Step Sequencer", "Velocity", "Aftertouch", "Note", "Mod Wheel", "Pitch Wheel"][id];
@@ -1620,7 +1638,7 @@ export component AppWindow inherits Window {
                                             spacing: 6px;
                                             height: 20px;
                                             vertical-stretch: 0;
-                                            ModSourceBadge { width: 20px; height: 20px; source-id: 3; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
+                                            ModSourceBadge { width: 20px; height: 20px; source-id: 3; armed-source: root.armed_mod_src; has-connection: root.source_has_mod_route(3); clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                             Text { text: "POLY LFO"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; vertical-alignment: center; }
                                         }
                                         HorizontalLayout {
@@ -1688,7 +1706,7 @@ export component AppWindow inherits Window {
                                             spacing: 6px;
                                             height: 20px;
                                             vertical-stretch: 0;
-                                            ModSourceBadge { width: 20px; height: 20px; source-id: 4; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
+                                            ModSourceBadge { width: 20px; height: 20px; source-id: 4; armed-source: root.armed_mod_src; has-connection: root.source_has_mod_route(4); clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                             Text { text: "MONO LFO 1"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; vertical-alignment: center; }
                                         }
                                         HorizontalLayout {
@@ -1760,7 +1778,7 @@ export component AppWindow inherits Window {
                                             spacing: 6px;
                                             height: 20px;
                                             vertical-stretch: 0;
-                                            ModSourceBadge { width: 20px; height: 20px; source-id: 5; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
+                                            ModSourceBadge { width: 20px; height: 20px; source-id: 5; armed-source: root.armed_mod_src; has-connection: root.source_has_mod_route(5); clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                             Text { text: "MONO LFO 2"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; vertical-alignment: center; }
                                         }
                                         HorizontalLayout {
@@ -1832,7 +1850,7 @@ export component AppWindow inherits Window {
                                             spacing: 6px;
                                             height: 20px;
                                             vertical-stretch: 0;
-                                            ModSourceBadge { width: 20px; height: 20px; source-id: 7; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
+                                            ModSourceBadge { width: 20px; height: 20px; source-id: 7; armed-source: root.armed_mod_src; has-connection: root.source_has_mod_route(7); clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                             Text { text: "SMOOTH RND"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; vertical-alignment: center; }
                                         }
                                         HorizontalLayout {
@@ -1900,7 +1918,7 @@ export component AppWindow inherits Window {
                                     spacing: Lx.gap-sm;
                                     HorizontalLayout {
                                         spacing: 6px;
-                                        ModSourceBadge { width: 20px; height: 20px; source-id: 8; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
+                                        ModSourceBadge { width: 20px; height: 20px; source-id: 8; armed-source: root.armed_mod_src; has-connection: root.source_has_mod_route(8); clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text {
                                             text: "STEP SEQUENCER";
                                             color: Lx.amber-hot;
@@ -2441,21 +2459,21 @@ export component AppWindow inherits Window {
                                         horizontal-stretch: 1;
                                         spacing: 4px;
                                         alignment: center;
-                                        ModSourceBadge { width: 20px; height: 20px; source-id: 10; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
+                                        ModSourceBadge { width: 20px; height: 20px; source-id: 10; armed-source: root.armed_mod_src; has-connection: root.source_has_mod_route(10); clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text { text: "AFTR"; color: Lx.text-muted; font-size: 9px; }
                                     }
                                     HorizontalLayout {
                                         horizontal-stretch: 1;
                                         spacing: 4px;
                                         alignment: center;
-                                        ModSourceBadge { width: 20px; height: 20px; source-id: 11; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
+                                        ModSourceBadge { width: 20px; height: 20px; source-id: 11; armed-source: root.armed_mod_src; has-connection: root.source_has_mod_route(11); clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text { text: "NOTE"; color: Lx.text-muted; font-size: 9px; }
                                     }
                                     HorizontalLayout {
                                         horizontal-stretch: 1;
                                         spacing: 4px;
                                         alignment: center;
-                                        ModSourceBadge { width: 20px; height: 20px; source-id: 9; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
+                                        ModSourceBadge { width: 20px; height: 20px; source-id: 9; armed-source: root.armed_mod_src; has-connection: root.source_has_mod_route(9); clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text { text: "VEL"; color: Lx.text-muted; font-size: 9px; }
                                     }
                                 }
@@ -2465,21 +2483,21 @@ export component AppWindow inherits Window {
                                         horizontal-stretch: 1;
                                         spacing: 4px;
                                         alignment: center;
-                                        ModSourceBadge { width: 20px; height: 20px; source-id: 12; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
+                                        ModSourceBadge { width: 20px; height: 20px; source-id: 12; armed-source: root.armed_mod_src; has-connection: root.source_has_mod_route(12); clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text { text: "MOD"; color: Lx.text-muted; font-size: 9px; }
                                     }
                                     HorizontalLayout {
                                         horizontal-stretch: 1;
                                         spacing: 4px;
                                         alignment: center;
-                                        ModSourceBadge { width: 20px; height: 20px; source-id: 13; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
+                                        ModSourceBadge { width: 20px; height: 20px; source-id: 13; armed-source: root.armed_mod_src; has-connection: root.source_has_mod_route(13); clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text { text: "PITCH"; color: Lx.text-muted; font-size: 9px; }
                                     }
                                     HorizontalLayout {
                                         horizontal-stretch: 1;
                                         spacing: 4px;
                                         alignment: center;
-                                        ModSourceBadge { width: 20px; height: 20px; source-id: 6; armed-source: root.armed_mod_src; clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
+                                        ModSourceBadge { width: 20px; height: 20px; source-id: 6; armed-source: root.armed_mod_src; has-connection: root.source_has_mod_route(6); clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text { text: "RAND"; color: Lx.text-muted; font-size: 9px; }
                                     }
                                 }

@@ -4,6 +4,7 @@ import { Lx } from "../crates/lx-ui-slint/ui/lx-theme.slint";
 export component ModSourceBadge inherits Rectangle {
     in property <int> source-id: -1;
     in property <int> armed-source: -1;
+    in property <bool> has-connection: false;
     callback clicked(int);
     callback inspect(int);
     width: 24px;
@@ -16,7 +17,7 @@ export component ModSourceBadge inherits Rectangle {
     drop-shadow-offset-y: 1px;
     drop-shadow-blur: 2px;
     drop-shadow-color: #00000088;
-    opacity: root.source-id < 0 || root.armed-source == root.source-id ? 1.0 : 0.42;
+    opacity: root.source-id < 0 || root.armed-source == root.source-id || root.has-connection || root.armed-source < 0 ? 1.0 : 0.42;
 
     Path {
         width: 66%;
@@ -28,9 +29,9 @@ export component ModSourceBadge inherits Rectangle {
         viewbox-width: 24;
         viewbox-height: 24;
         commands: "M 4 19 L 4 12 C 4 7 7 4 12 4 C 17 4 20 7 20 12 L 20 19 L 15 19 L 15 13 L 9 13 L 9 19 Z M 7 19 L 7 14 M 17 19 L 17 14";
-        stroke: Lx.amber-hot;
+        stroke: root.armed-source == root.source-id ? Lx.green-hi : (root.has-connection ? Lx.green : Lx.amber-hot);
         stroke-width: 1.8px;
-        fill: #ff8c1a33;
+        fill: root.armed-source == root.source-id || root.has-connection ? Lx.green-lo : #ff8c1a33;
     }
 
     TouchArea {
