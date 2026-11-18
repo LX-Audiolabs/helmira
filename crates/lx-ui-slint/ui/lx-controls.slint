@@ -209,12 +209,13 @@ export component LxKnob inherits VerticalLayout {
         }
 
         // Modulation depth remains separate from the amber base-value arc.
+        // Zero amount: span Path collapses; draw a short tick at base instead.
         Path {
             width: parent.width;
             height: parent.height;
             viewbox-x: 0; viewbox-y: 0;
             viewbox-width: 100; viewbox-height: 100;
-            commands: root.knob_arc_span_commands(50, 50, 30, clamp(root.norm - abs(root.mod-paint-amount), 0, 1), clamp(root.norm + abs(root.mod-paint-amount), 0, 1));
+            commands: root.knob_arc_span_commands(50, 50, 30, clamp(root.norm - max(abs(root.mod-paint-amount), 0.02), 0, 1), clamp(root.norm + max(abs(root.mod-paint-amount), 0.02), 0, 1));
             stroke: Lx.green;
             stroke-width: 1.5px;
             fill: transparent;

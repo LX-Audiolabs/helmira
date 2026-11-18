@@ -88,6 +88,11 @@ export component FormantXy inherits VerticalLayout {
     in property <int> mod-armed-source: -1;
     in property <float> mod-x-amount: 0.0;
     in property <float> mod-y-amount: 0.0;
+    in property <float> mod-source-level: 0.0;
+    in property <float> mod-live-delta-x: 0.0;
+    in property <float> mod-live-delta-y: 0.0;
+    in property <bool> mod-has-route-x: false;
+    in property <bool> mod-has-route-y: false;
     callback x_changed(float);
     callback y_changed(float);
     callback mod_amount_changed(int, int, float);
@@ -115,6 +120,9 @@ export component FormantXy inherits VerticalLayout {
             mod-armed-source: root.mod-armed-source;
             mod-dest-id: 48;
             mod-current-amount: root.mod-y-amount;
+            mod-source-level: root.mod-source-level;
+            mod-live-delta-norm: root.mod-live-delta-y;
+            mod-has-route: root.mod-has-route-y;
             mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }
             mod-inspect(k, id) => { root.mod_inspect(k, id); }
             // one-way display + write so we don't double two-way with pad
@@ -131,6 +139,9 @@ export component FormantXy inherits VerticalLayout {
         mod-armed-source: root.mod-armed-source;
         mod-dest-id: 47;
         mod-current-amount: root.mod-x-amount;
+        mod-source-level: root.mod-source-level;
+        mod-live-delta-norm: root.mod-live-delta-x;
+        mod-has-route: root.mod-has-route-x;
         mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }
         mod-inspect(k, id) => { root.mod_inspect(k, id); }
         value: root.formant-x;

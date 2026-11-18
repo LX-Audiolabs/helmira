@@ -3624,10 +3624,12 @@ impl DspState {
                         if formant_dirty {
                             let _ = filter.set_params(frequency, q, 0.0);
                         }
-                        // shortcut: AURA BandPass is unity-peak / constant-skirt; Helm uses
-                        // kGainedBandPass (gain ≫ 1). √Q makeup keeps ON playable until
-                        // formant bank gains a true gained-BP or Helm table port.
-                        *amplitude = params.2 * q.sqrt();
+                        // shortcut: AURA RBJ BandPass peak ≪ 1 at high Q; Helm uses
+                        // kGainedBandPass with ~4–24 dB per band + bank gain. √Q * makeup
+                        // keeps corners playable until true Helm table / gained-BP ports.
+                        // Measured: √Q-only left A/I corners ~0.15–0.20 dry energy.
+                        const FORMANT_BP_MAKEUP: f32 = 2.25;
+                        *amplitude = params.2 * q.sqrt() * FORMANT_BP_MAKEUP;
                         output += filter.process_sample(mid) * *amplitude;
                     }
                     mid = if output.is_finite() { output } else { 0.0 };

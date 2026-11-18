@@ -1280,6 +1280,36 @@ mod tests {
     }
 
     #[test]
+    fn process_publishes_newest_voice_and_mono_mod_sources() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(37, 1.0); // poly LFO amp
+        params.set_plain(38, 8.0); // poly LFO Hz — moves within a block
+        params.set_plain(40, 0.0); // free-run
+        let mut state = Helmira::init(&params, 48_000.0);
+        state.mod_wheel = 0.37;
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        let _ = render_block(&mut state, &params, notes, 2048, 48_000.0);
+        let levels = load_mod_source_display(&params);
+        assert!(
+            levels[3].abs() > 1e-4,
+            "poly LFO display source stayed near 0: {}",
+            levels[3]
+        );
+        assert!(
+            (levels[12] - 0.37).abs() < 1e-4,
+            "mod wheel display source mismatch: {}",
+            levels[12]
+        );
+        assert!(
+            levels[0] > 0.5,
+            "amp env display source should be high with instant amp: {}",
+            levels[0]
+        );
+    }
+
+    #[test]
     fn performance_params_match_helm_ranges() {
         let params = HelmiraParams::default();
         let infos = params.param_infos();
@@ -2617,29 +2647,46 @@ mod tests {
     #[test]
     fn formant_on_keeps_usable_level_vs_dry() {
         let dry = render_formant_case(0.0, 0.5, 0.5);
-        let wet = render_formant_case(1.0, 0.5, 0.5);
         let energy = |s: &[f32]| s.iter().map(|x| x * x).sum::<f32>();
         let peak = |s: &[f32]| s.iter().map(|x| x.abs()).fold(0.0_f32, f32::max);
         let ed = energy(&dry).max(1e-12);
-        let ew = energy(&wet);
         let pd = peak(&dry).max(1e-12);
-        let pw = peak(&wet);
-        assert!(
-            ew / ed > 0.35,
-            "formant wet energy too low: ratio {}",
-            ew / ed
-        );
-        assert!(
-            pw / pd > 0.35,
-            "formant wet peak too low: ratio {}",
-            pw / pd
-        );
-        assert!(
-            ew / ed < 4.0,
-            "formant wet energy too loud: ratio {}",
-            ew / ed
-        );
-        assert!(wet.iter().all(|s| s.is_finite()));
+        // Corners A/I were ~0.15–0.20 energy with √Q-only makeup — too quiet in DAW.
+        for (label, x, y) in [
+            ("center", 0.5, 0.5),
+            ("A", 0.0, 0.0),
+            ("E", 1.0, 0.0),
+            ("O", 0.0, 1.0),
+            ("I", 1.0, 1.0),
+        ] {
+            let wet = render_formant_case(1.0, x, y);
+            let ew = energy(&wet);
+            let pw = peak(&wet);
+            assert!(
+                ew / ed > 0.55,
+                "formant {label} wet energy too low: ratio {}",
+                ew / ed
+            );
+            assert!(
+                pw / pd > 0.55,
+                "formant {label} wet peak too low: ratio {}",
+                pw / pd
+            );
+            assert!(
+                ew / ed < 6.0,
+                "formant {label} wet energy too loud: ratio {}",
+                ew / ed
+            );
+            assert!(
+                pw / pd < 4.0,
+                "formant {label} wet peak too loud: ratio {}",
+                pw / pd
+            );
+            assert!(
+                wet.iter().all(|s| s.is_finite()),
+                "formant {label} non-finite"
+            );
+        }
     }
 
     #[test]

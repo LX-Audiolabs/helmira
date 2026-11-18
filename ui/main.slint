@@ -1576,6 +1576,11 @@ export component AppWindow inherits Window {
                                                 mod-armed-source: root.armed_mod_src;
                                                 mod-x-amount: root.route_amount_for(root.armed_mod_src, 47);
                                                 mod-y-amount: root.route_amount_for(root.armed_mod_src, 48);
+                                                mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0;
+                                                mod-live-delta-x: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(47);
+                                                mod-live-delta-y: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(48);
+                                                mod-has-route-x: root.dest_has_mod_route(47);
+                                                mod-has-route-y: root.dest_has_mod_route(48);
                                                 mod_amount_changed(s, d, a) => { root.mod_amount_changed(s, d, a); }
                                                 mod_inspect(k, id) => { root.open_mod_inspect(k, id); }
                                                 x_changed(v) => { root.formant_x_changed(v); }
@@ -1627,6 +1632,10 @@ export component AppWindow inherits Window {
                                             mod-live-delta-d: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(19);
                                             mod-live-delta-s: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(20);
                                             mod-live-delta-r: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(21);
+                                            mod-has-route-a: root.dest_has_mod_route(18);
+                                            mod-has-route-d: root.dest_has_mod_route(19);
+                                            mod-has-route-s: root.dest_has_mod_route(20);
+                                            mod-has-route-r: root.dest_has_mod_route(21);
                                             source_clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); }
                                             mod_amount_changed(s, d, a) => { root.mod_amount_changed(s, d, a); }
                                             mod_inspect(k, id) => { root.open_mod_inspect(k, id); }
@@ -1659,6 +1668,10 @@ export component AppWindow inherits Window {
                                             mod-live-delta-d: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(27);
                                             mod-live-delta-s: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(28);
                                             mod-live-delta-r: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(29);
+                                            mod-has-route-a: root.dest_has_mod_route(26);
+                                            mod-has-route-d: root.dest_has_mod_route(27);
+                                            mod-has-route-s: root.dest_has_mod_route(28);
+                                            mod-has-route-r: root.dest_has_mod_route(29);
                                             source_clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); }
                                             mod_amount_changed(s, d, a) => { root.mod_amount_changed(s, d, a); }
                                             mod_inspect(k, id) => { root.open_mod_inspect(k, id); }
@@ -1691,6 +1704,10 @@ export component AppWindow inherits Window {
                                             mod-live-delta-d: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(23);
                                             mod-live-delta-s: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(24);
                                             mod-live-delta-r: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(25);
+                                            mod-has-route-a: root.dest_has_mod_route(22);
+                                            mod-has-route-d: root.dest_has_mod_route(23);
+                                            mod-has-route-s: root.dest_has_mod_route(24);
+                                            mod-has-route-r: root.dest_has_mod_route(25);
                                             source_clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); }
                                             mod_amount_changed(s, d, a) => { root.mod_amount_changed(s, d, a); }
                                             mod_inspect(k, id) => { root.open_mod_inspect(k, id); }
