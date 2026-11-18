@@ -17,7 +17,7 @@ export component ModSourceBadge inherits Rectangle {
     drop-shadow-offset-y: 1px;
     drop-shadow-blur: 2px;
     drop-shadow-color: #00000088;
-    opacity: root.source-id < 0 || root.armed-source == root.source-id || root.has-connection || root.armed-source < 0 ? 1.0 : 0.42;
+    opacity: root.source-id < 0 || root.armed-source == root.source-id || root.has-connection ? 1.0 : 0.42;
 
     Path {
         width: 66%;

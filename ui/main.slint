@@ -2535,6 +2535,7 @@ export component AppWindow inherits Window {
                                         LxToggleBtn {
                                             hover-label: "Legato";
                                             label: "LEGATO";
+                                            width: 100px;
                                             active: root.legato >= 0.5;
                                             toggled(on) => {
                                                 root.legato = on ? 1.0 : 0.0;
@@ -2550,55 +2551,56 @@ export component AppWindow inherits Window {
                             vertical-stretch: 0;
                             VerticalLayout {
                                 padding: Lx.pad-sm;
-                                spacing: Lx.gap-sm;
+                                spacing: 4px;
+                                alignment: start;
                                 HorizontalLayout {
                                     spacing: 6px;
                                     Text { text: "KEYBOARD MOD"; color: Lx.amber-hot; font-weight: 700; font-size: 10px; }
                                 }
                                 HorizontalLayout {
-                                    spacing: 4px;
+                                    spacing: 12px;
+                                    vertical-stretch: 0;
                                     HorizontalLayout {
                                         horizontal-stretch: 1;
                                         spacing: 4px;
-                                        alignment: center;
                                         ModSourceBadge { width: 20px; height: 20px; source-id: 10; armed-source: root.armed_mod_src; has-connection: root.source_has_mod_route(10); clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text { text: "AFTR"; color: Lx.text-muted; font-size: 9px; }
                                     }
                                     HorizontalLayout {
                                         horizontal-stretch: 1;
                                         spacing: 4px;
-                                        alignment: center;
                                         ModSourceBadge { width: 20px; height: 20px; source-id: 11; armed-source: root.armed_mod_src; has-connection: root.source_has_mod_route(11); clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text { text: "NOTE"; color: Lx.text-muted; font-size: 9px; }
                                     }
+                                }
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    vertical-stretch: 0;
                                     HorizontalLayout {
                                         horizontal-stretch: 1;
                                         spacing: 4px;
-                                        alignment: center;
                                         ModSourceBadge { width: 20px; height: 20px; source-id: 9; armed-source: root.armed_mod_src; has-connection: root.source_has_mod_route(9); clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text { text: "VEL"; color: Lx.text-muted; font-size: 9px; }
                                     }
-                                }
-                                HorizontalLayout {
-                                    spacing: 4px;
                                     HorizontalLayout {
                                         horizontal-stretch: 1;
                                         spacing: 4px;
-                                        alignment: center;
                                         ModSourceBadge { width: 20px; height: 20px; source-id: 12; armed-source: root.armed_mod_src; has-connection: root.source_has_mod_route(12); clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text { text: "MOD"; color: Lx.text-muted; font-size: 9px; }
                                     }
+                                }
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    vertical-stretch: 0;
                                     HorizontalLayout {
                                         horizontal-stretch: 1;
                                         spacing: 4px;
-                                        alignment: center;
                                         ModSourceBadge { width: 20px; height: 20px; source-id: 13; armed-source: root.armed_mod_src; has-connection: root.source_has_mod_route(13); clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text { text: "PITCH"; color: Lx.text-muted; font-size: 9px; }
                                     }
                                     HorizontalLayout {
                                         horizontal-stretch: 1;
                                         spacing: 4px;
-                                        alignment: center;
                                         ModSourceBadge { width: 20px; height: 20px; source-id: 6; armed-source: root.armed_mod_src; has-connection: root.source_has_mod_route(6); clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text { text: "RAND"; color: Lx.text-muted; font-size: 9px; }
                                     }
