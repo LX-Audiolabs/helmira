@@ -10,7 +10,7 @@ use aura::prelude::*;
 use aura_editor::typed::{LxPluginContext, LxSlintEditor};
 use aura_editor::ui_zoom::{UiZoom, apply_ui_zoom};
 
-use crate::HelmiraParams;
+use crate::{HelmiraParams, load_mod_source_display};
 use crate::{file_dialog, preset};
 
 #[cfg(test)]
@@ -515,6 +515,21 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             display.1 = right.max(display.1 * 0.88).clamp(0.0, 1.0);
             ui.set_output_peak_l(display.0);
             ui.set_output_peak_r(display.1);
+            let mod_sources = load_mod_source_display(&ctx.params);
+            ui.set_mod_src_00(mod_sources[0]);
+            ui.set_mod_src_01(mod_sources[1]);
+            ui.set_mod_src_02(mod_sources[2]);
+            ui.set_mod_src_03(mod_sources[3]);
+            ui.set_mod_src_04(mod_sources[4]);
+            ui.set_mod_src_05(mod_sources[5]);
+            ui.set_mod_src_06(mod_sources[6]);
+            ui.set_mod_src_07(mod_sources[7]);
+            ui.set_mod_src_08(mod_sources[8]);
+            ui.set_mod_src_09(mod_sources[9]);
+            ui.set_mod_src_10(mod_sources[10]);
+            ui.set_mod_src_11(mod_sources[11]);
+            ui.set_mod_src_12(mod_sources[12]);
+            ui.set_mod_src_13(mod_sources[13]);
         },
     )))
 }

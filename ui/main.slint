@@ -61,6 +61,20 @@ export component AppWindow inherits Window {
     in-out property <string> output_trace: "M 0 20 L 100 20";
     in-out property <float> output_peak_l: 0;
     in-out property <float> output_peak_r: 0;
+    in-out property <float> mod_src_00: 0;
+    in-out property <float> mod_src_01: 0;
+    in-out property <float> mod_src_02: 0;
+    in-out property <float> mod_src_03: 0;
+    in-out property <float> mod_src_04: 0;
+    in-out property <float> mod_src_05: 0;
+    in-out property <float> mod_src_06: 0;
+    in-out property <float> mod_src_07: 0;
+    in-out property <float> mod_src_08: 0;
+    in-out property <float> mod_src_09: 0;
+    in-out property <float> mod_src_10: 0;
+    in-out property <float> mod_src_11: 0;
+    in-out property <float> mod_src_12: 0;
+    in-out property <float> mod_src_13: 0;
     callback preset_refresh();
     callback preset_select(int);
     callback preset_open_file();
@@ -327,6 +341,23 @@ export component AppWindow inherits Window {
     in-out property <float> route_16_dst: 0;
     in-out property <float> route_16_amt: 0;
 
+    pure function mod_src_level(id: int) -> float {
+        if id == 0 { return root.mod_src_00; }
+        if id == 1 { return root.mod_src_01; }
+        if id == 2 { return root.mod_src_02; }
+        if id == 3 { return root.mod_src_03; }
+        if id == 4 { return root.mod_src_04; }
+        if id == 5 { return root.mod_src_05; }
+        if id == 6 { return root.mod_src_06; }
+        if id == 7 { return root.mod_src_07; }
+        if id == 8 { return root.mod_src_08; }
+        if id == 9 { return root.mod_src_09; }
+        if id == 10 { return root.mod_src_10; }
+        if id == 11 { return root.mod_src_11; }
+        if id == 12 { return root.mod_src_12; }
+        if id == 13 { return root.mod_src_13; }
+        return 0;
+    }
     function route_amount_for(source: int, destination: int) -> float {
         if round(root.route_01_src) == source * 1.0 && round(root.route_01_dst) == destination * 1.0 { return root.route_01_amt; }
         if round(root.route_02_src) == source * 1.0 && round(root.route_02_dst) == destination * 1.0 { return root.route_02_amt; }
