@@ -98,7 +98,7 @@ export component DragValue inherits VerticalLayout {
         }
 
         if root.mod-dest-id >= 0 && (root.mod-armed-source >= 0 || root.mod-has-route): Rectangle {
-            x: parent.width * live-norm;
+            x: clamp(parent.width * live-norm, 1px, parent.width - 2px);
             y: 1px;
             width: 1px;
             height: parent.height - 2px;

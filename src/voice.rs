@@ -2784,12 +2784,14 @@ impl DspState {
             params.reverb_feedback.value(),
             params.reverb_size.value(),
         );
+        crate::publish_mod_source_display(params, &self.mod_source_display);
     }
 
     fn reset_reverb(&mut self, sample_rate: f64, damping: f32, feedback: f32, size: f32) {
         let sr = sanitize_sr(sample_rate);
         self.sr = sr;
         self.scope_phase = 0;
+        self.mod_source_display = [0.0; 14];
         self.mono_lfo_1 = make_poly_lfo(sr);
         self.mono_lfo_2 = make_poly_lfo(sr);
         self.mono_lfo_1_cache = LfoCache::default();

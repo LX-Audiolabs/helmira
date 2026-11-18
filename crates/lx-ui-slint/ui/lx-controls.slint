@@ -214,7 +214,7 @@ export component LxKnob inherits VerticalLayout {
             height: parent.height;
             viewbox-x: 0; viewbox-y: 0;
             viewbox-width: 100; viewbox-height: 100;
-            commands: root.knob_arc_span_commands(50, 50, 44, clamp(root.norm - abs(root.mod-paint-amount), 0, 1), clamp(root.norm + abs(root.mod-paint-amount), 0, 1));
+            commands: root.knob_arc_span_commands(50, 50, 30, clamp(root.norm - abs(root.mod-paint-amount), 0, 1), clamp(root.norm + abs(root.mod-paint-amount), 0, 1));
             stroke: Lx.green;
             stroke-width: 1.5px;
             fill: transparent;
@@ -256,7 +256,7 @@ export component LxKnob inherits VerticalLayout {
 
         if root.mod-dest-id >= 0 && (root.mod-armed-source >= 0 || root.mod-has-route): Rectangle {
             property <angle> angle_rad: (135 + root.mod-live-norm * 270) * 1deg;
-            property <length> orbit_r: root.diameter * 0.44;
+            property <length> orbit_r: root.diameter * 0.30;
             property <length> pd: 5px;
             width: pd;
             height: pd;

@@ -36,6 +36,15 @@ mod mod_route_editor_tests {
     }
 
     #[test]
+    fn route_amount_sync_keeps_changes_below_base_epsilon() {
+        assert!(plain_sync_required(0.0, 0.00005, 56));
+        assert!(plain_sync_required(0.0002, 0.00005, 56));
+        assert!(plain_sync_required(0.0, 0.0000005, 56));
+        assert!(plain_sync_required(2.49998, 2.50002, 55));
+        assert!(!plain_sync_required(0.0, 0.00005, 1));
+    }
+
+    #[test]
     fn zero_amount_clears_all_route_plains() {
         assert_eq!(
             write_route_plains(3, 4, 8, 0.0),
@@ -594,10 +603,19 @@ fn sync_plain(
     if !value.is_finite() {
         return None;
     }
-    if (value - current).abs() > 1.0e-4 {
+    if plain_sync_required(current, value, id) {
         set(value);
     }
     Some(value)
+}
+
+fn plain_sync_required(current: f32, value: f32, id: u32) -> bool {
+    let epsilon = if (54..=101).contains(&id) {
+        0.0
+    } else {
+        1.0e-4
+    };
+    (value - current).abs() > epsilon
 }
 
 #[derive(Clone)]

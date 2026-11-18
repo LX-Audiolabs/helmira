@@ -360,41 +360,52 @@ export component AppWindow inherits Window {
     }
     function route_amount_for(source: int, destination: int) -> float {
         if source < 0 { return root.route_primary_amount(destination); }
-        if round(root.route_01_src) == source * 1.0 && round(root.route_01_dst) == destination * 1.0 { return root.route_01_amt; }
-        if round(root.route_02_src) == source * 1.0 && round(root.route_02_dst) == destination * 1.0 { return root.route_02_amt; }
-        if round(root.route_03_src) == source * 1.0 && round(root.route_03_dst) == destination * 1.0 { return root.route_03_amt; }
-        if round(root.route_04_src) == source * 1.0 && round(root.route_04_dst) == destination * 1.0 { return root.route_04_amt; }
-        if round(root.route_05_src) == source * 1.0 && round(root.route_05_dst) == destination * 1.0 { return root.route_05_amt; }
-        if round(root.route_06_src) == source * 1.0 && round(root.route_06_dst) == destination * 1.0 { return root.route_06_amt; }
-        if round(root.route_07_src) == source * 1.0 && round(root.route_07_dst) == destination * 1.0 { return root.route_07_amt; }
-        if round(root.route_08_src) == source * 1.0 && round(root.route_08_dst) == destination * 1.0 { return root.route_08_amt; }
-        if round(root.route_09_src) == source * 1.0 && round(root.route_09_dst) == destination * 1.0 { return root.route_09_amt; }
-        if round(root.route_10_src) == source * 1.0 && round(root.route_10_dst) == destination * 1.0 { return root.route_10_amt; }
-        if round(root.route_11_src) == source * 1.0 && round(root.route_11_dst) == destination * 1.0 { return root.route_11_amt; }
-        if round(root.route_12_src) == source * 1.0 && round(root.route_12_dst) == destination * 1.0 { return root.route_12_amt; }
-        if round(root.route_13_src) == source * 1.0 && round(root.route_13_dst) == destination * 1.0 { return root.route_13_amt; }
-        if round(root.route_14_src) == source * 1.0 && round(root.route_14_dst) == destination * 1.0 { return root.route_14_amt; }
-        if round(root.route_15_src) == source * 1.0 && round(root.route_15_dst) == destination * 1.0 { return root.route_15_amt; }
-        if round(root.route_16_src) == source * 1.0 && round(root.route_16_dst) == destination * 1.0 { return root.route_16_amt; }
+        if abs(root.route_01_amt) >= 0.000001 && round(root.route_01_src) == source * 1.0 && round(root.route_01_dst) == destination * 1.0 { return root.route_01_amt; }
+        if abs(root.route_02_amt) >= 0.000001 && round(root.route_02_src) == source * 1.0 && round(root.route_02_dst) == destination * 1.0 { return root.route_02_amt; }
+        if abs(root.route_03_amt) >= 0.000001 && round(root.route_03_src) == source * 1.0 && round(root.route_03_dst) == destination * 1.0 { return root.route_03_amt; }
+        if abs(root.route_04_amt) >= 0.000001 && round(root.route_04_src) == source * 1.0 && round(root.route_04_dst) == destination * 1.0 { return root.route_04_amt; }
+        if abs(root.route_05_amt) >= 0.000001 && round(root.route_05_src) == source * 1.0 && round(root.route_05_dst) == destination * 1.0 { return root.route_05_amt; }
+        if abs(root.route_06_amt) >= 0.000001 && round(root.route_06_src) == source * 1.0 && round(root.route_06_dst) == destination * 1.0 { return root.route_06_amt; }
+        if abs(root.route_07_amt) >= 0.000001 && round(root.route_07_src) == source * 1.0 && round(root.route_07_dst) == destination * 1.0 { return root.route_07_amt; }
+        if abs(root.route_08_amt) >= 0.000001 && round(root.route_08_src) == source * 1.0 && round(root.route_08_dst) == destination * 1.0 { return root.route_08_amt; }
+        if abs(root.route_09_amt) >= 0.000001 && round(root.route_09_src) == source * 1.0 && round(root.route_09_dst) == destination * 1.0 { return root.route_09_amt; }
+        if abs(root.route_10_amt) >= 0.000001 && round(root.route_10_src) == source * 1.0 && round(root.route_10_dst) == destination * 1.0 { return root.route_10_amt; }
+        if abs(root.route_11_amt) >= 0.000001 && round(root.route_11_src) == source * 1.0 && round(root.route_11_dst) == destination * 1.0 { return root.route_11_amt; }
+        if abs(root.route_12_amt) >= 0.000001 && round(root.route_12_src) == source * 1.0 && round(root.route_12_dst) == destination * 1.0 { return root.route_12_amt; }
+        if abs(root.route_13_amt) >= 0.000001 && round(root.route_13_src) == source * 1.0 && round(root.route_13_dst) == destination * 1.0 { return root.route_13_amt; }
+        if abs(root.route_14_amt) >= 0.000001 && round(root.route_14_src) == source * 1.0 && round(root.route_14_dst) == destination * 1.0 { return root.route_14_amt; }
+        if abs(root.route_15_amt) >= 0.000001 && round(root.route_15_src) == source * 1.0 && round(root.route_15_dst) == destination * 1.0 { return root.route_15_amt; }
+        if abs(root.route_16_amt) >= 0.000001 && round(root.route_16_src) == source * 1.0 && round(root.route_16_dst) == destination * 1.0 { return root.route_16_amt; }
         return 0;
     }
     function route_primary_amount(destination: int) -> float {
-        if abs(root.route_01_amt) >= 0.000001 && round(root.route_01_dst) == destination * 1.0 { return root.route_01_amt; }
-        if abs(root.route_02_amt) >= 0.000001 && round(root.route_02_dst) == destination * 1.0 { return root.route_02_amt; }
-        if abs(root.route_03_amt) >= 0.000001 && round(root.route_03_dst) == destination * 1.0 { return root.route_03_amt; }
-        if abs(root.route_04_amt) >= 0.000001 && round(root.route_04_dst) == destination * 1.0 { return root.route_04_amt; }
-        if abs(root.route_05_amt) >= 0.000001 && round(root.route_05_dst) == destination * 1.0 { return root.route_05_amt; }
-        if abs(root.route_06_amt) >= 0.000001 && round(root.route_06_dst) == destination * 1.0 { return root.route_06_amt; }
-        if abs(root.route_07_amt) >= 0.000001 && round(root.route_07_dst) == destination * 1.0 { return root.route_07_amt; }
-        if abs(root.route_08_amt) >= 0.000001 && round(root.route_08_dst) == destination * 1.0 { return root.route_08_amt; }
-        if abs(root.route_09_amt) >= 0.000001 && round(root.route_09_dst) == destination * 1.0 { return root.route_09_amt; }
-        if abs(root.route_10_amt) >= 0.000001 && round(root.route_10_dst) == destination * 1.0 { return root.route_10_amt; }
-        if abs(root.route_11_amt) >= 0.000001 && round(root.route_11_dst) == destination * 1.0 { return root.route_11_amt; }
-        if abs(root.route_12_amt) >= 0.000001 && round(root.route_12_dst) == destination * 1.0 { return root.route_12_amt; }
-        if abs(root.route_13_amt) >= 0.000001 && round(root.route_13_dst) == destination * 1.0 { return root.route_13_amt; }
-        if abs(root.route_14_amt) >= 0.000001 && round(root.route_14_dst) == destination * 1.0 { return root.route_14_amt; }
-        if abs(root.route_15_amt) >= 0.000001 && round(root.route_15_dst) == destination * 1.0 { return root.route_15_amt; }
-        if abs(root.route_16_amt) >= 0.000001 && round(root.route_16_dst) == destination * 1.0 { return root.route_16_amt; }
+        let largest = max(
+            max(
+                max(max(round(root.route_01_dst) == destination * 1.0 ? abs(root.route_01_amt) : 0, round(root.route_02_dst) == destination * 1.0 ? abs(root.route_02_amt) : 0), max(round(root.route_03_dst) == destination * 1.0 ? abs(root.route_03_amt) : 0, round(root.route_04_dst) == destination * 1.0 ? abs(root.route_04_amt) : 0)),
+                max(max(round(root.route_05_dst) == destination * 1.0 ? abs(root.route_05_amt) : 0, round(root.route_06_dst) == destination * 1.0 ? abs(root.route_06_amt) : 0), max(round(root.route_07_dst) == destination * 1.0 ? abs(root.route_07_amt) : 0, round(root.route_08_dst) == destination * 1.0 ? abs(root.route_08_amt) : 0))
+            ),
+            max(
+                max(max(round(root.route_09_dst) == destination * 1.0 ? abs(root.route_09_amt) : 0, round(root.route_10_dst) == destination * 1.0 ? abs(root.route_10_amt) : 0), max(round(root.route_11_dst) == destination * 1.0 ? abs(root.route_11_amt) : 0, round(root.route_12_dst) == destination * 1.0 ? abs(root.route_12_amt) : 0)),
+                max(max(round(root.route_13_dst) == destination * 1.0 ? abs(root.route_13_amt) : 0, round(root.route_14_dst) == destination * 1.0 ? abs(root.route_14_amt) : 0), max(round(root.route_15_dst) == destination * 1.0 ? abs(root.route_15_amt) : 0, round(root.route_16_dst) == destination * 1.0 ? abs(root.route_16_amt) : 0))
+            )
+        );
+        if largest < 0.000001 { return 0; }
+        if abs(root.route_01_amt) == largest && round(root.route_01_dst) == destination * 1.0 { return root.route_01_amt; }
+        if abs(root.route_02_amt) == largest && round(root.route_02_dst) == destination * 1.0 { return root.route_02_amt; }
+        if abs(root.route_03_amt) == largest && round(root.route_03_dst) == destination * 1.0 { return root.route_03_amt; }
+        if abs(root.route_04_amt) == largest && round(root.route_04_dst) == destination * 1.0 { return root.route_04_amt; }
+        if abs(root.route_05_amt) == largest && round(root.route_05_dst) == destination * 1.0 { return root.route_05_amt; }
+        if abs(root.route_06_amt) == largest && round(root.route_06_dst) == destination * 1.0 { return root.route_06_amt; }
+        if abs(root.route_07_amt) == largest && round(root.route_07_dst) == destination * 1.0 { return root.route_07_amt; }
+        if abs(root.route_08_amt) == largest && round(root.route_08_dst) == destination * 1.0 { return root.route_08_amt; }
+        if abs(root.route_09_amt) == largest && round(root.route_09_dst) == destination * 1.0 { return root.route_09_amt; }
+        if abs(root.route_10_amt) == largest && round(root.route_10_dst) == destination * 1.0 { return root.route_10_amt; }
+        if abs(root.route_11_amt) == largest && round(root.route_11_dst) == destination * 1.0 { return root.route_11_amt; }
+        if abs(root.route_12_amt) == largest && round(root.route_12_dst) == destination * 1.0 { return root.route_12_amt; }
+        if abs(root.route_13_amt) == largest && round(root.route_13_dst) == destination * 1.0 { return root.route_13_amt; }
+        if abs(root.route_14_amt) == largest && round(root.route_14_dst) == destination * 1.0 { return root.route_14_amt; }
+        if abs(root.route_15_amt) == largest && round(root.route_15_dst) == destination * 1.0 { return root.route_15_amt; }
+        if abs(root.route_16_amt) == largest && round(root.route_16_dst) == destination * 1.0 { return root.route_16_amt; }
         return 0;
     }
     function dest_has_mod_route(destination: int) -> bool {
@@ -1605,6 +1616,7 @@ export component AppWindow inherits Window {
                                         AdsrDisplay {
                                             title: "AMPLITUDE ENVELOPE";
                                             source-id: 0; armed-source: root.armed_mod_src;
+                                            has-connection: root.source_has_mod_route(0);
                                             dest-base-id: 18;
                                             mod-amount-a: root.route_amount_for(root.armed_mod_src, 18);
                                             mod-amount-d: root.route_amount_for(root.armed_mod_src, 19);
@@ -1636,6 +1648,7 @@ export component AppWindow inherits Window {
                                         AdsrDisplay {
                                             title: "FILTER ENVELOPE";
                                             source-id: 2; armed-source: root.armed_mod_src;
+                                            has-connection: root.source_has_mod_route(2);
                                             dest-base-id: 26;
                                             mod-amount-a: root.route_amount_for(root.armed_mod_src, 26);
                                             mod-amount-d: root.route_amount_for(root.armed_mod_src, 27);
@@ -1667,6 +1680,7 @@ export component AppWindow inherits Window {
                                         AdsrDisplay {
                                             title: "MODULATION ENVELOPE";
                                             source-id: 1; armed-source: root.armed_mod_src;
+                                            has-connection: root.source_has_mod_route(1);
                                             dest-base-id: 22;
                                             mod-amount-a: root.route_amount_for(root.armed_mod_src, 22);
                                             mod-amount-d: root.route_amount_for(root.armed_mod_src, 23);

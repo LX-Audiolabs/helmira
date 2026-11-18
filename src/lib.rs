@@ -1270,6 +1270,16 @@ mod tests {
     }
 
     #[test]
+    fn reset_clears_published_mod_source_levels() {
+        let params = HelmiraParams::default();
+        let levels = [0.5_f32; 14];
+        publish_mod_source_display(&params, &levels);
+        let mut state = voice::DspState::new_with_params(48_000.0, &params);
+        state.reset_with_params(48_000.0, &params);
+        assert_eq!(load_mod_source_display(&params), [0.0; 14]);
+    }
+
+    #[test]
     fn performance_params_match_helm_ranges() {
         let params = HelmiraParams::default();
         let infos = params.param_infos();

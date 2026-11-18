@@ -56,7 +56,7 @@ export component AdsrStageBar inherits Rectangle {
         opacity: 0.65;
     }
     if root.mod-dest-id >= 0 && (root.mod-armed-source >= 0 || root.mod-has-route): Rectangle {
-        x: parent.width * root.live-norm - 1px;
+        x: clamp(parent.width * root.live-norm - 1px, 1px, parent.width - 3px);
         y: 0px;
         width: 2px;
         height: 100%;
@@ -219,6 +219,7 @@ component AdsrGraphHandle inherits Rectangle {
 export component AdsrDisplay inherits Rectangle {
     in property <int> source-id: -1;
     in property <int> armed-source: -1;
+    in property <bool> has-connection: false;
     in property <int> dest-base-id: -1;
     in property <float> mod-amount-a: 0.0;
     in property <float> mod-amount-d: 0.0;
@@ -288,6 +289,7 @@ export component AdsrDisplay inherits Rectangle {
                 width: 20px; height: 20px;
                 source-id: root.source-id;
                 armed-source: root.armed-source;
+                has-connection: root.has-connection;
                 clicked(id) => { root.source_clicked(id); }
                 inspect(id) => { root.inspect(id); }
             }
