@@ -2698,6 +2698,7 @@ pub struct DspState {
     pub(crate) reverb_on_cached: bool,
     sr: f32,
     scope_phase: usize,
+    mod_source_display: [f32; 14],
 }
 
 impl DspState {
@@ -2768,6 +2769,7 @@ impl DspState {
             reverb_on_cached: false,
             sr,
             scope_phase: 0,
+            mod_source_display: [0.0; 14],
         }
     }
 
@@ -3684,7 +3686,7 @@ impl DspState {
             self.mono_routes = accumulate_mono_routes(routes, &mono_route_sources);
             display_sources = mono_route_sources;
         }
-        crate::publish_mod_source_display(params, &display_sources);
+        self.mod_source_display = display_sources;
     }
 
     fn apply_bus_fx(
@@ -4223,6 +4225,7 @@ pub fn process(
     // Bus FX once per sample across the whole block. Segment-local bus would
     // double-process when combined with a final full-buffer pass.
     state.apply_bus_fx(params, buffer, 0, n, clock.bpm);
+    crate::publish_mod_source_display(params, &state.mod_source_display);
     for ev in state.pending_ends.iter() {
         context.notes_out.push(ev);
     }

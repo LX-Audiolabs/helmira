@@ -28,6 +28,9 @@ export component LxKnob inherits VerticalLayout {
     in property <int> mod-armed-source: -1;
     in property <int> mod-dest-id: -1;
     in property <float> mod-current-amount: 0.0;
+    in property <float> mod-source-level: 0.0;
+    in property <float> mod-live-delta-norm: 0.0;
+    in property <bool> mod-has-route: false;
 
     callback changed(float);
     callback mod-amount-changed(int, int, float);
@@ -54,6 +57,10 @@ export component LxKnob inherits VerticalLayout {
         ? 0
         : clamp((ln(max(root.value, root.log-lo)) - ln(root.log-lo)) / root.log-span, 0, 1);
     property <float> norm: root.logarithmic ? root.log-norm : root.lin-norm;
+    property <float> mod-paint-amount: ta.mod_drag_active && root.mod-armed-source >= 0 ? ta.mod_preview_amount : root.mod-current-amount;
+    property <float> mod-live-norm: root.mod-armed-source >= 0
+        ? clamp(root.norm + root.mod-paint-amount * root.mod-source-level, 0, 1)
+        : clamp(root.norm + root.mod-live-delta-norm, 0, 1);
 
     // Arc from 7:30 (135°) to 4:30 (135° + 270° * value), clockwise.
     function knob_arc_commands(cx: float, cy: float, r: float, value: float) -> string {
@@ -61,6 +68,13 @@ export component LxKnob inherits VerticalLayout {
             + " A " + r + " " + r + " 0 " + ((clamp(value, 0, 1) * 270) > 180 ? 1 : 0) + " 1 "
             + (cx + r * cos((135 + clamp(value, 0, 1) * 270) * 1deg)) + " "
             + (cy + r * sin((135 + clamp(value, 0, 1) * 270) * 1deg));
+    }
+    function knob_arc_span_commands(cx: float, cy: float, r: float, from_norm: float, to_norm: float) -> string {
+        let start = clamp(from_norm, 0, 1);
+        let finish = clamp(to_norm, 0, 1);
+        return "M " + (cx + r * cos((135 + start * 270) * 1deg)) + " " + (cy + r * sin((135 + start * 270) * 1deg))
+            + " A " + r + " " + r + " 0 " + ((finish - start) * 270 > 180 ? 1 : 0) + " 1 "
+            + (cx + r * cos((135 + finish * 270) * 1deg)) + " " + (cy + r * sin((135 + finish * 270) * 1deg));
     }
 
     function value_from_drag(
@@ -194,6 +208,20 @@ export component LxKnob inherits VerticalLayout {
             fill: transparent;
         }
 
+        // Modulation depth remains separate from the amber base-value arc.
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-x: 0; viewbox-y: 0;
+            viewbox-width: 100; viewbox-height: 100;
+            commands: root.knob_arc_span_commands(50, 50, 44, clamp(root.norm - abs(root.mod-paint-amount), 0, 1), clamp(root.norm + abs(root.mod-paint-amount), 0, 1));
+            stroke: Lx.green;
+            stroke-width: 1.5px;
+            fill: transparent;
+            opacity: 0.68;
+            visible: root.mod-dest-id >= 0 && (root.mod-armed-source >= 0 || (root.mod-has-route && abs(root.mod-paint-amount) > 0));
+        }
+
         // Value arc
         Path {
             width: parent.width;
@@ -226,6 +254,18 @@ export component LxKnob inherits VerticalLayout {
             drop-shadow-color: Lx.shadow-hard;
         }
 
+        if root.mod-dest-id >= 0 && (root.mod-armed-source >= 0 || root.mod-has-route): Rectangle {
+            property <angle> angle_rad: (135 + root.mod-live-norm * 270) * 1deg;
+            property <length> orbit_r: root.diameter * 0.44;
+            property <length> pd: 5px;
+            width: pd;
+            height: pd;
+            x: root.diameter / 2 + orbit_r * cos(angle_rad) - pd / 2;
+            y: root.diameter / 2 + orbit_r * sin(angle_rad) - pd / 2;
+            border-radius: pd / 2;
+            background: Lx.green-hi;
+        }
+
         // Param-indication rim. Host states collapse to mapped/automation bits.
         if root.indication != 0: Rectangle {
             x: 1px;
@@ -239,14 +279,25 @@ export component LxKnob inherits VerticalLayout {
         }
 
         if root.mod-armed-source >= 0 && root.mod-dest-id >= 0: Rectangle {
-            x: 1px;
-            y: 1px;
-            width: root.diameter - 2px;
-            height: root.diameter - 2px;
-            border-radius: (root.diameter - 2px) / 2;
+            x: 2px;
+            y: 2px;
+            width: root.diameter - 4px;
+            height: root.diameter - 4px;
+            border-radius: (root.diameter - 4px) / 2;
             background: transparent;
             border-width: 1.5px;
-            border-color: Lx.amber-hot;
+            border-color: Lx.green-hi;
+        }
+
+        if root.mod-has-route && root.mod-armed-source < 0 && root.mod-dest-id >= 0: Rectangle {
+            x: 2px;
+            y: 2px;
+            width: root.diameter - 4px;
+            height: root.diameter - 4px;
+            border-radius: (root.diameter - 4px) / 2;
+            background: transparent;
+            border-width: 1px;
+            border-color: Lx.green-soft;
         }
 
         ta := TouchArea {

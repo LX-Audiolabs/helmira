@@ -14,6 +14,9 @@ export component FilterVBar inherits Rectangle {
     in property <int> mod-armed-source: -1;
     in property <int> mod-dest-id: -1;
     in property <float> mod-current-amount: 0.0;
+    in property <float> mod-source-level: 0.0;
+    in property <float> mod-live-delta-norm: 0.0;
+    in property <bool> mod-has-route: false;
     callback changed(float);
     callback mod-amount-changed(int, int, float);
     callback mod-inspect(int, int);
@@ -130,6 +133,9 @@ export component FilterHBar inherits Rectangle {
     in property <int> mod-armed-source: -1;
     in property <int> mod-dest-id: -1;
     in property <float> mod-current-amount: 0.0;
+    in property <float> mod-source-level: 0.0;
+    in property <float> mod-live-delta-norm: 0.0;
+    in property <bool> mod-has-route: false;
     callback changed(float);
     callback mod-amount-changed(int, int, float);
     callback mod-inspect(int, int);
