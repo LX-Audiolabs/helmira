@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-17** (ADSR graph hover handles edit A/D/S/R; single-source editor control table; next free ID 206; formant ON level: √Q makeup; SH+Delay/Reverb ship closed)
+Last update: **2026-11-18** (mod amount visuals: formant XY paint + ADSR has-route; formant BP makeup ×2.25 for A/I corners; next free ID 206)
 
 ## Mission (short)
 
@@ -56,6 +56,7 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | **FX pimp v1** | **Dist type 3 = real SinFold (product-local; type 2 stays WaveFold); Reverb 174 renamed Time; IDs 196–198 Delay Spread/Damp/Ping-pong; IDs 199–200 Reverb Pre-Delay + Size (product-local dense BusReverb). R3 chorus deferred.** | local |
 | **Voice performance strip** | **CLAP IDs 201–205: Polyphony, Pitch Bend Range, Portamento, Portamento Type, Legato; MIDI bend/CC1/aftertouch/sustain; Helm-style glide + legato envelope continuity.** | local branch |
 | **Mod matrix expand + routing UX** | **Sources 0–13, destinations 0–85, sparse 16 routes; source badges arm; armed drag edits route amount live; Ctrl+click inspects and disconnects routes; RMB keeps base-default reset.** | local branch |
+| **Mod amount visuals** | **Green route-depth fan + live source marker on knobs/bars/formant XY; connected badges stay green after disarm; formant BP makeup √Q×2.25 keeps A/I corners playable.** | branch `feat/mod-amount-visuals` |
 | **SH + Delay/Reverb ship** | **SH resonance → −24…+24 dB shelf gain (drive = pre-filter only); ParamMod ID 144 hits SH shelf; delay √wet + FB/time/mix smoothing, spread/damp/PP kept; product-local `BusReverb` 8comb+4AP stereo, equal-power wet, Time 0…1→0.3…3s T60, L/R pre-delay. IDs 165–174, 196–200 unchanged; next free **206**.** | `main` @ `aed24fd` |
 | **SH UI Task 5** | **Filter graph SH: Y-drag + curve + Res bar = shelf gain (not drive/Q); subtitle SH; reverb init size from params.** | local |
 | **ADSR graph handles** | **ENV graph hover dots drag A/D/S/R; bars + host callbacks follow; RMB stage default; no new CLAP IDs.** | branch `feat/adsr-graph-handles` |

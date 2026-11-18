@@ -7,7 +7,7 @@
 //! Not Helm-identical.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
 use aura::prelude::*;
 
@@ -47,6 +47,8 @@ pub struct HelmiraParams {
     pub(crate) output_peak_l: std::sync::atomic::AtomicU32,
     #[skip]
     pub(crate) output_peak_r: std::sync::atomic::AtomicU32,
+    #[skip]
+    pub(crate) mod_source_display: [AtomicU32; 14],
     #[skip]
     indication: ParamIndicationStore,
 
@@ -1049,6 +1051,25 @@ pub struct HelmiraParams {
     pub osc_2_supersaw_mix: FloatParam,
 }
 
+pub(crate) fn publish_mod_source_display(params: &HelmiraParams, levels: &[f32; 14]) {
+    for (slot, level) in params.mod_source_display.iter().zip(levels) {
+        slot.store(
+            if level.is_finite() {
+                level.to_bits()
+            } else {
+                0.0_f32.to_bits()
+            },
+            Ordering::Relaxed,
+        );
+    }
+}
+
+pub(crate) fn load_mod_source_display(params: &HelmiraParams) -> [f32; 14] {
+    std::array::from_fn(|index| {
+        f32::from_bits(params.mod_source_display[index].load(Ordering::Relaxed))
+    })
+}
+
 impl HelmiraParams {
     fn indication_code(&self, id: u32) -> u8 {
         usize::try_from(id)
@@ -1235,6 +1256,58 @@ mod tests {
     use super::*;
     use aura::Tuning;
     use aura::core::tuning::TuningProvider;
+
+    #[test]
+    fn mod_source_display_roundtrips_bits() {
+        let params = HelmiraParams::default();
+        let mut levels = [0.0_f32; 14];
+        levels[3] = 0.5;
+        levels[12] = -0.25;
+        publish_mod_source_display(&params, &levels);
+        let got = load_mod_source_display(&params);
+        assert_eq!(got[3].to_bits(), 0.5_f32.to_bits());
+        assert_eq!(got[12].to_bits(), (-0.25_f32).to_bits());
+    }
+
+    #[test]
+    fn reset_clears_published_mod_source_levels() {
+        let params = HelmiraParams::default();
+        let levels = [0.5_f32; 14];
+        publish_mod_source_display(&params, &levels);
+        let mut state = voice::DspState::new_with_params(48_000.0, &params);
+        state.reset_with_params(48_000.0, &params);
+        assert_eq!(load_mod_source_display(&params), [0.0; 14]);
+    }
+
+    #[test]
+    fn process_publishes_newest_voice_and_mono_mod_sources() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(37, 1.0); // poly LFO amp
+        params.set_plain(38, 8.0); // poly LFO Hz — moves within a block
+        params.set_plain(40, 0.0); // free-run
+        let mut state = Helmira::init(&params, 48_000.0);
+        state.mod_wheel = 0.37;
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        let _ = render_block(&mut state, &params, notes, 2048, 48_000.0);
+        let levels = load_mod_source_display(&params);
+        assert!(
+            levels[3].abs() > 1e-4,
+            "poly LFO display source stayed near 0: {}",
+            levels[3]
+        );
+        assert!(
+            (levels[12] - 0.37).abs() < 1e-4,
+            "mod wheel display source mismatch: {}",
+            levels[12]
+        );
+        assert!(
+            levels[0] > 0.5,
+            "amp env display source should be high with instant amp: {}",
+            levels[0]
+        );
+    }
 
     #[test]
     fn performance_params_match_helm_ranges() {
@@ -2574,29 +2647,46 @@ mod tests {
     #[test]
     fn formant_on_keeps_usable_level_vs_dry() {
         let dry = render_formant_case(0.0, 0.5, 0.5);
-        let wet = render_formant_case(1.0, 0.5, 0.5);
         let energy = |s: &[f32]| s.iter().map(|x| x * x).sum::<f32>();
         let peak = |s: &[f32]| s.iter().map(|x| x.abs()).fold(0.0_f32, f32::max);
         let ed = energy(&dry).max(1e-12);
-        let ew = energy(&wet);
         let pd = peak(&dry).max(1e-12);
-        let pw = peak(&wet);
-        assert!(
-            ew / ed > 0.35,
-            "formant wet energy too low: ratio {}",
-            ew / ed
-        );
-        assert!(
-            pw / pd > 0.35,
-            "formant wet peak too low: ratio {}",
-            pw / pd
-        );
-        assert!(
-            ew / ed < 4.0,
-            "formant wet energy too loud: ratio {}",
-            ew / ed
-        );
-        assert!(wet.iter().all(|s| s.is_finite()));
+        // Corners A/I were ~0.15–0.20 energy with √Q-only makeup — too quiet in DAW.
+        for (label, x, y) in [
+            ("center", 0.5, 0.5),
+            ("A", 0.0, 0.0),
+            ("E", 1.0, 0.0),
+            ("O", 0.0, 1.0),
+            ("I", 1.0, 1.0),
+        ] {
+            let wet = render_formant_case(1.0, x, y);
+            let ew = energy(&wet);
+            let pw = peak(&wet);
+            assert!(
+                ew / ed > 0.55,
+                "formant {label} wet energy too low: ratio {}",
+                ew / ed
+            );
+            assert!(
+                pw / pd > 0.55,
+                "formant {label} wet peak too low: ratio {}",
+                pw / pd
+            );
+            assert!(
+                ew / ed < 6.0,
+                "formant {label} wet energy too loud: ratio {}",
+                ew / ed
+            );
+            assert!(
+                pw / pd < 4.0,
+                "formant {label} wet peak too loud: ratio {}",
+                pw / pd
+            );
+            assert!(
+                wet.iter().all(|s| s.is_finite()),
+                "formant {label} non-finite"
+            );
+        }
     }
 
     #[test]

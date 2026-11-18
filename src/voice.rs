@@ -2698,6 +2698,7 @@ pub struct DspState {
     pub(crate) reverb_on_cached: bool,
     sr: f32,
     scope_phase: usize,
+    mod_source_display: [f32; 14],
 }
 
 impl DspState {
@@ -2768,6 +2769,7 @@ impl DspState {
             reverb_on_cached: false,
             sr,
             scope_phase: 0,
+            mod_source_display: [0.0; 14],
         }
     }
 
@@ -2782,12 +2784,14 @@ impl DspState {
             params.reverb_feedback.value(),
             params.reverb_size.value(),
         );
+        crate::publish_mod_source_display(params, &self.mod_source_display);
     }
 
     fn reset_reverb(&mut self, sample_rate: f64, damping: f32, feedback: f32, size: f32) {
         let sr = sanitize_sr(sample_rate);
         self.sr = sr;
         self.scope_phase = 0;
+        self.mod_source_display = [0.0; 14];
         self.mono_lfo_1 = make_poly_lfo(sr);
         self.mono_lfo_2 = make_poly_lfo(sr);
         self.mono_lfo_1_cache = LfoCache::default();
@@ -3034,6 +3038,7 @@ impl DspState {
             voice_configs[index] = Some(config);
         }
 
+        let mut display_sources = [0.0_f32; 14];
         for sample_index in from..to {
             let mono_lfo_1_amp = self.mono_routes.amount(56);
             let mono_lfo_1_freq = self.mono_routes.amount(57);
@@ -3619,10 +3624,12 @@ impl DspState {
                         if formant_dirty {
                             let _ = filter.set_params(frequency, q, 0.0);
                         }
-                        // shortcut: AURA BandPass is unity-peak / constant-skirt; Helm uses
-                        // kGainedBandPass (gain ≫ 1). √Q makeup keeps ON playable until
-                        // formant bank gains a true gained-BP or Helm table port.
-                        *amplitude = params.2 * q.sqrt();
+                        // shortcut: AURA RBJ BandPass peak ≪ 1 at high Q; Helm uses
+                        // kGainedBandPass with ~4–24 dB per band + bank gain. √Q * makeup
+                        // keeps corners playable until true Helm table / gained-BP ports.
+                        // Measured: √Q-only left A/I corners ~0.15–0.20 dry energy.
+                        const FORMANT_BP_MAKEUP: f32 = 2.25;
+                        *amplitude = params.2 * q.sqrt() * FORMANT_BP_MAKEUP;
                         output += filter.process_sample(mid) * *amplitude;
                     }
                     mid = if output.is_finite() { output } else { 0.0 };
@@ -3681,7 +3688,9 @@ impl DspState {
                 }
             }
             self.mono_routes = accumulate_mono_routes(routes, &mono_route_sources);
+            display_sources = mono_route_sources;
         }
+        self.mod_source_display = display_sources;
     }
 
     fn apply_bus_fx(
@@ -4220,6 +4229,7 @@ pub fn process(
     // Bus FX once per sample across the whole block. Segment-local bus would
     // double-process when combined with a final full-buffer pass.
     state.apply_bus_fx(params, buffer, 0, n, clock.bpm);
+    crate::publish_mod_source_display(params, &state.mod_source_display);
     for ev in state.pending_ends.iter() {
         context.notes_out.push(ev);
     }
