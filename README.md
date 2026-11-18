@@ -42,7 +42,21 @@ cargo aura install --clap --release
 
 Then rescan CLAP in the DAW (`com.lx-audiolabs.helmira`).
 
-Optional host validation:
+### Local zip (Windows PowerShell)
+
+Needs `cargo-aura` on PATH. Linux zip from Windows also needs Zig + `cargo-zigbuild` (see `build-local-zip.ps1` header).
+
+```powershell
+.\build-local-zip.ps1 -Platform win
+.\build-local-zip.ps1                 # win + linux
+# → dist/Helmira-WGPU-v0.1.0-win.zip
+```
+
+Optional host validation (`-j 1` always):
+
+```powershell
+.\validate-clap.ps1
+```
 
 ```bash
 clap-validator validate -j 1 path/to/Helmira.clap

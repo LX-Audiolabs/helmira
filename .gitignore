@@ -1,4 +1,5 @@
 /target/
+/dist/
 *.clap
 *.vst3
 *.lv2

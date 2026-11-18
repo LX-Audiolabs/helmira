@@ -163,10 +163,11 @@ M4.5 uses existing `unison_voice_pan_gains` and tempo helpers. No AURA change re
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo aura install --clap --release
+# Local zip: .\build-local-zip.ps1 -Platform win
 # clap-validator ≥0.4.1 stock hangs on preset-discovery-crawl/load when ≥2
 # factory container presets (Mutex re-lock in begin_preset→flush_preset).
 # Patch: scripts/clap-validator-preset-discovery-mutex.patch (upstream-worthy).
-# After patch: clap-validator validate -j 1 path/to/Helmira.clap
+# After patch: .\validate-clap.ps1   (or clap-validator validate -j 1 path/to/Helmira.clap)
 ```
 
 ## Process
