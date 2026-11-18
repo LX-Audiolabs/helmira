@@ -24,10 +24,16 @@ export component AdsrStageBar inherits Rectangle {
     background: #242424;
     border-radius: 2px;
     border-width: 1px;
-    border-color: root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? Lx.amber : Lx.stage-rim;
+    border-color: root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? Lx.green-hi : (root.mod-has-route ? Lx.green-soft : Lx.stage-rim);
     clip: true;
 
     property <float> norm: clamp((root.value - root.minimum) / max(root.maximum - root.minimum, 0.0001), 0, 1);
+    property <float> paint-amount: ta.amount-drag-active && root.mod-armed-source >= 0 ? ta.amount-preview : root.mod-current-amount;
+    property <float> live-norm: root.mod-armed-source >= 0
+        ? clamp(norm + paint-amount * root.mod-source-level, 0, 1)
+        : clamp(norm + root.mod-live-delta-norm, 0, 1);
+    property <float> depth-lo: clamp(norm - abs(paint-amount), 0, 1);
+    property <float> depth-hi: clamp(norm + abs(paint-amount), 0, 1);
     pure function format-mod-amount(v: float) -> string { return "\{round(v * 100.0) / 100.0}"; }
     property <string> hover-display: root.hover-label + ": " + root.value + (root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? "  mod " + root.format-mod-amount(ta.amount-drag-active ? ta.amount-preview : root.mod-current-amount) : "");
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
@@ -39,6 +45,22 @@ export component AdsrStageBar inherits Rectangle {
         width: parent.width * root.norm;
         height: 100%;
         background: #c8c8c8;
+    }
+
+    if root.mod-dest-id >= 0 && (root.mod-armed-source >= 0 || (root.mod-has-route && abs(root.mod-current-amount) > 0)): Rectangle {
+        x: parent.width * root.depth-lo;
+        y: 0px;
+        width: max(parent.width * (root.depth-hi - root.depth-lo), 1px);
+        height: 100%;
+        background: Lx.green;
+        opacity: 0.65;
+    }
+    if root.mod-dest-id >= 0 && (root.mod-armed-source >= 0 || root.mod-has-route): Rectangle {
+        x: parent.width * root.live-norm - 1px;
+        y: 0px;
+        width: 2px;
+        height: 100%;
+        background: Lx.green-hi;
     }
 
     ta := TouchArea {
@@ -202,6 +224,11 @@ export component AdsrDisplay inherits Rectangle {
     in property <float> mod-amount-d: 0.0;
     in property <float> mod-amount-s: 0.0;
     in property <float> mod-amount-r: 0.0;
+    in property <float> mod-source-level: 0.0;
+    in property <float> mod-live-delta-a: 0.0;
+    in property <float> mod-live-delta-d: 0.0;
+    in property <float> mod-live-delta-s: 0.0;
+    in property <float> mod-live-delta-r: 0.0;
     in property <string> title: "ENVELOPE";
     in-out property <float> a: 0.0;
     in-out property <float> d: 1.5;
@@ -419,6 +446,7 @@ export component AdsrDisplay inherits Rectangle {
                         horizontal-stretch: 1;
                         mod-armed-source: root.armed-source; mod-dest-id: root.dest-base-id < 0 ? -1 : root.dest-base-id;
                         mod-current-amount: root.mod-amount-a;
+                        mod-source-level: root.mod-source-level; mod-live-delta-norm: root.mod-live-delta-a; mod-has-route: abs(root.mod-amount-a) >= 0.000001;
                         mod-amount-changed(src, dst, amount) => { root.mod_amount_changed(src, dst, amount); }
                         mod-inspect(kind, id) => { root.mod_inspect(kind, id); }
                         value <=> root.a; minimum: 0; maximum: root.a-max; default-value: root.a-default;
@@ -433,6 +461,7 @@ export component AdsrDisplay inherits Rectangle {
                         horizontal-stretch: 1;
                         mod-armed-source: root.armed-source; mod-dest-id: root.dest-base-id < 0 ? -1 : root.dest-base-id + 1;
                         mod-current-amount: root.mod-amount-d;
+                        mod-source-level: root.mod-source-level; mod-live-delta-norm: root.mod-live-delta-d; mod-has-route: abs(root.mod-amount-d) >= 0.000001;
                         mod-amount-changed(src, dst, amount) => { root.mod_amount_changed(src, dst, amount); }
                         mod-inspect(kind, id) => { root.mod_inspect(kind, id); }
                         value <=> root.d; minimum: 0; maximum: root.d-max; default-value: root.d-default;
@@ -447,6 +476,7 @@ export component AdsrDisplay inherits Rectangle {
                         horizontal-stretch: 1;
                         mod-armed-source: root.armed-source; mod-dest-id: root.dest-base-id < 0 ? -1 : root.dest-base-id + 2;
                         mod-current-amount: root.mod-amount-s;
+                        mod-source-level: root.mod-source-level; mod-live-delta-norm: root.mod-live-delta-s; mod-has-route: abs(root.mod-amount-s) >= 0.000001;
                         mod-amount-changed(src, dst, amount) => { root.mod_amount_changed(src, dst, amount); }
                         mod-inspect(kind, id) => { root.mod_inspect(kind, id); }
                         value <=> root.s; minimum: 0; maximum: 1; default-value: root.s-default;
@@ -461,6 +491,7 @@ export component AdsrDisplay inherits Rectangle {
                         horizontal-stretch: 1;
                         mod-armed-source: root.armed-source; mod-dest-id: root.dest-base-id < 0 ? -1 : root.dest-base-id + 3;
                         mod-current-amount: root.mod-amount-r;
+                        mod-source-level: root.mod-source-level; mod-live-delta-norm: root.mod-live-delta-r; mod-has-route: abs(root.mod-amount-r) >= 0.000001;
                         mod-amount-changed(src, dst, amount) => { root.mod_amount_changed(src, dst, amount); }
                         mod-inspect(kind, id) => { root.mod_inspect(kind, id); }
                         value <=> root.r; minimum: 0; maximum: root.r-max; default-value: root.r-default;

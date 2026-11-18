@@ -1610,6 +1610,11 @@ export component AppWindow inherits Window {
                                             mod-amount-d: root.route_amount_for(root.armed_mod_src, 19);
                                             mod-amount-s: root.route_amount_for(root.armed_mod_src, 20);
                                             mod-amount-r: root.route_amount_for(root.armed_mod_src, 21);
+                                            mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0;
+                                            mod-live-delta-a: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(18);
+                                            mod-live-delta-d: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(19);
+                                            mod-live-delta-s: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(20);
+                                            mod-live-delta-r: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(21);
                                             source_clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); }
                                             mod_amount_changed(s, d, a) => { root.mod_amount_changed(s, d, a); }
                                             mod_inspect(k, id) => { root.open_mod_inspect(k, id); }
@@ -1636,6 +1641,11 @@ export component AppWindow inherits Window {
                                             mod-amount-d: root.route_amount_for(root.armed_mod_src, 27);
                                             mod-amount-s: root.route_amount_for(root.armed_mod_src, 28);
                                             mod-amount-r: root.route_amount_for(root.armed_mod_src, 29);
+                                            mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0;
+                                            mod-live-delta-a: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(26);
+                                            mod-live-delta-d: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(27);
+                                            mod-live-delta-s: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(28);
+                                            mod-live-delta-r: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(29);
                                             source_clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); }
                                             mod_amount_changed(s, d, a) => { root.mod_amount_changed(s, d, a); }
                                             mod_inspect(k, id) => { root.open_mod_inspect(k, id); }
@@ -1662,6 +1672,11 @@ export component AppWindow inherits Window {
                                             mod-amount-d: root.route_amount_for(root.armed_mod_src, 23);
                                             mod-amount-s: root.route_amount_for(root.armed_mod_src, 24);
                                             mod-amount-r: root.route_amount_for(root.armed_mod_src, 25);
+                                            mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0;
+                                            mod-live-delta-a: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(22);
+                                            mod-live-delta-d: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(23);
+                                            mod-live-delta-s: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(24);
+                                            mod-live-delta-r: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(25);
                                             source_clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); }
                                             mod_amount_changed(s, d, a) => { root.mod_amount_changed(s, d, a); }
                                             mod_inspect(k, id) => { root.open_mod_inspect(k, id); }

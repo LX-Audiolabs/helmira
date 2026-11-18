@@ -77,10 +77,33 @@ export component DragValue inherits VerticalLayout {
         height: root.field-height;
         border-radius: Lx.radius-sm;
         border-width: 1px;
-        border-color: root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? Lx.amber : Lx.edge-dark;
+        border-color: root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? Lx.green-hi : (root.mod-has-route || abs(root.mod-current-amount) > 0 ? Lx.green-soft : Lx.edge-dark);
         background: @linear-gradient(180deg, Lx.raise-hi 0%, Lx.control 50%, Lx.raise-lo 100%);
         horizontal-stretch: 0;
         vertical-stretch: 0;
+
+        property <float> norm: clamp((root.value - root.minimum) / max(root.maximum - root.minimum, 0.0001), 0, 1);
+        property <float> paint-amount: ta.amount-drag-active && root.mod-armed-source >= 0 ? ta.amount-preview : root.mod-current-amount;
+        property <float> live-norm: root.mod-armed-source >= 0
+            ? clamp(norm + paint-amount * root.mod-source-level, 0, 1)
+            : clamp(norm + root.mod-live-delta-norm, 0, 1);
+
+        if root.mod-dest-id >= 0 && (root.mod-armed-source >= 0 || root.mod-has-route || abs(root.mod-current-amount) > 0): Rectangle {
+            x: parent.width * clamp(norm - abs(paint-amount), 0, 1);
+            y: parent.height - 2px;
+            width: max(parent.width * (clamp(norm + abs(paint-amount), 0, 1) - clamp(norm - abs(paint-amount), 0, 1)), 1px);
+            height: 1px;
+            background: Lx.green;
+            opacity: 0.75;
+        }
+
+        if root.mod-dest-id >= 0 && (root.mod-armed-source >= 0 || root.mod-has-route): Rectangle {
+            x: parent.width * live-norm;
+            y: 1px;
+            width: 1px;
+            height: parent.height - 2px;
+            background: Lx.green-hi;
+        }
 
         Text {
             width: 100%;
