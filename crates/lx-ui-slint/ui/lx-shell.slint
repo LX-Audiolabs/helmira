@@ -384,16 +384,36 @@ export component LxShellHeader inherits Rectangle {
             alignment: center;
 
             HorizontalLayout {
-                horizontal-stretch: 0;
+                horizontal-stretch: 1;
                 vertical-stretch: 0;
-                alignment: center;
+                alignment: start;
 
-                if root.status-text != "": Text {
-                    text: root.status-text;
-                    font-size: Lx.font-md;
-                    color: Lx.text-secondary;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                if root.status-text != "": Rectangle {
+                    width: 30px;
+                    background: transparent;
+                }
+
+                if root.status-text != "": Rectangle {
+                    width: 220px;
+                    height: 34px;
+                    background: Lx.panel;
+                    border-radius: Lx.radius-sm;
+                    border-width: 1px;
+                    border-color: Lx.amber-dim;
+                    clip: true;
+
+                    Text {
+                        x: 8px;
+                        y: 2px;
+                        width: parent.width - 16px;
+                        height: parent.height - 4px;
+                        text: root.status-text;
+                        font-size: Lx.font-md;
+                        color: Lx.text-secondary;
+                        wrap: word-wrap;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
                 }
 
                 if root.show-instance-name: LxLineEdit {
