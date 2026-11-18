@@ -3034,6 +3034,7 @@ impl DspState {
             voice_configs[index] = Some(config);
         }
 
+        let mut display_sources = [0.0_f32; 14];
         for sample_index in from..to {
             let mono_lfo_1_amp = self.mono_routes.amount(56);
             let mono_lfo_1_freq = self.mono_routes.amount(57);
@@ -3681,7 +3682,9 @@ impl DspState {
                 }
             }
             self.mono_routes = accumulate_mono_routes(routes, &mono_route_sources);
+            display_sources = mono_route_sources;
         }
+        crate::publish_mod_source_display(params, &display_sources);
     }
 
     fn apply_bus_fx(

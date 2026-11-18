@@ -7,7 +7,7 @@
 //! Not Helm-identical.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
 use aura::prelude::*;
 
@@ -47,6 +47,8 @@ pub struct HelmiraParams {
     pub(crate) output_peak_l: std::sync::atomic::AtomicU32,
     #[skip]
     pub(crate) output_peak_r: std::sync::atomic::AtomicU32,
+    #[skip]
+    pub(crate) mod_source_display: [AtomicU32; 14],
     #[skip]
     indication: ParamIndicationStore,
 
@@ -1049,6 +1051,25 @@ pub struct HelmiraParams {
     pub osc_2_supersaw_mix: FloatParam,
 }
 
+pub(crate) fn publish_mod_source_display(params: &HelmiraParams, levels: &[f32; 14]) {
+    for (slot, level) in params.mod_source_display.iter().zip(levels) {
+        slot.store(
+            if level.is_finite() {
+                level.to_bits()
+            } else {
+                0.0_f32.to_bits()
+            },
+            Ordering::Relaxed,
+        );
+    }
+}
+
+pub(crate) fn load_mod_source_display(params: &HelmiraParams) -> [f32; 14] {
+    std::array::from_fn(|index| {
+        f32::from_bits(params.mod_source_display[index].load(Ordering::Relaxed))
+    })
+}
+
 impl HelmiraParams {
     fn indication_code(&self, id: u32) -> u8 {
         usize::try_from(id)
@@ -1235,6 +1256,18 @@ mod tests {
     use super::*;
     use aura::Tuning;
     use aura::core::tuning::TuningProvider;
+
+    #[test]
+    fn mod_source_display_roundtrips_bits() {
+        let params = HelmiraParams::default();
+        let mut levels = [0.0_f32; 14];
+        levels[3] = 0.5;
+        levels[12] = -0.25;
+        publish_mod_source_display(&params, &levels);
+        let got = load_mod_source_display(&params);
+        assert_eq!(got[3].to_bits(), 0.5_f32.to_bits());
+        assert_eq!(got[12].to_bits(), (-0.25_f32).to_bits());
+    }
 
     #[test]
     fn performance_params_match_helm_ranges() {
