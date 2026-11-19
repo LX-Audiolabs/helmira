@@ -2723,9 +2723,9 @@ export component AppWindow inherits Window {
         key-pressed(event) => {
             if event.text == Key.Escape {
                 root.mod_inspect_open = false;
-                accept
+                return accept;
             }
-            reject
+            return reject;
         }
     }
 

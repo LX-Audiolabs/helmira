@@ -3,7 +3,7 @@ members = [".", "crates/lx-ui-slint"]
 resolver = "3"
 
 [workspace.dependencies]
-slint = { version = "=1.18.1", default-features = false, features = ["compat-1-2", "std", "raw-window-handle-06"] }
+slint = { version = "=1.19.0", default-features = false, features = ["compat-1-2", "std", "raw-window-handle-06"] }
 # Sibling checkout: Helmira and AURA live next to each other (L:\LX-Audiolabs\{Helmira,AURA}).
 lx-aura-build = { path = "../AURA/crates/aura-build" }
 

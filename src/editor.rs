@@ -1,5 +1,6 @@
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use std::{
     cell::{Cell, RefCell},
     path::PathBuf,
@@ -183,6 +184,12 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
     let zoom_build = ui_zoom.clone();
     let scope_history = Arc::new(Mutex::new(Vec::<f32>::new()));
     let peak_display = Arc::new(Mutex::new((0.0f32, 0.0f32)));
+    // Last values pushed to Slint — skip set_* when unchanged so AURA dirty-gate can idle.
+    let last_ui_peaks = Arc::new(Mutex::new((f32::NAN, f32::NAN)));
+    let last_mod_src = Arc::new(Mutex::new([f32::NAN; 14]));
+    let last_scope_trace = Arc::new(Mutex::new(String::new()));
+    // Live meters (scope/peaks/mod src) capped — continuous audio would dirty every draw.
+    let last_meter_paint = Arc::new(Mutex::new(Instant::now() - Duration::from_secs(1)));
     Some(Box::new(LxSlintEditor::new_with_zoom(
         params,
         ui_zoom,
@@ -484,7 +491,14 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
                 macro_rules! sync_indication_row {
                     ($(($stem:ident, $id:literal);)*) => {
                         paste::paste! {
-                            $(ui.[<set_ $stem _indication>](i32::from(ctx.params.indication_code($id)));)*
+                            $(
+                                {
+                                    let next = i32::from(ctx.params.indication_code($id));
+                                    if ui.[<get_ $stem _indication>]() != next {
+                                        ui.[<set_ $stem _indication>](next);
+                                    }
+                                }
+                            )*
                         }
                     };
                 }
@@ -503,6 +517,7 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
                     (osc2_tune, 12);
                 }
             }
+            // Always drain tap so ring doesn't grow while meters are rate-limited.
             let fresh = ctx.params.output_tap.drain();
             if !fresh.is_empty() {
                 let mut history = scope_history
@@ -513,34 +528,117 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
                     let excess = history.len() - 128;
                     history.drain(..excess);
                 }
-                ui.set_output_trace(scope_path(&history).into());
             }
+            // Peak atomics must be read every sync (max-hold from audio); display throttle separate.
             let left = f32::from_bits(ctx.params.output_peak_l.swap(0, Ordering::Relaxed));
             let right = f32::from_bits(ctx.params.output_peak_r.swap(0, Ordering::Relaxed));
-            let mut display = peak_display
-                .lock()
-                .unwrap_or_else(|error| error.into_inner());
-            display.0 = left.max(display.0 * 0.88).clamp(0.0, 1.0);
-            display.1 = right.max(display.1 * 0.88).clamp(0.0, 1.0);
-            ui.set_output_peak_l(display.0);
-            ui.set_output_peak_r(display.1);
-            let mod_sources = load_mod_source_display(&ctx.params);
-            ui.set_mod_src_00(mod_sources[0]);
-            ui.set_mod_src_01(mod_sources[1]);
-            ui.set_mod_src_02(mod_sources[2]);
-            ui.set_mod_src_03(mod_sources[3]);
-            ui.set_mod_src_04(mod_sources[4]);
-            ui.set_mod_src_05(mod_sources[5]);
-            ui.set_mod_src_06(mod_sources[6]);
-            ui.set_mod_src_07(mod_sources[7]);
-            ui.set_mod_src_08(mod_sources[8]);
-            ui.set_mod_src_09(mod_sources[9]);
-            ui.set_mod_src_10(mod_sources[10]);
-            ui.set_mod_src_11(mod_sources[11]);
-            ui.set_mod_src_12(mod_sources[12]);
-            ui.set_mod_src_13(mod_sources[13]);
+            {
+                let mut display = peak_display
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner());
+                display.0 = decay_peak(display.0, left);
+                display.1 = decay_peak(display.1, right);
+            }
+
+            const METER_HZ: Duration = Duration::from_millis(50); // ~20 Hz live meters
+            let paint_meters = {
+                let mut last = last_meter_paint
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner());
+                let now = Instant::now();
+                if now.duration_since(*last) >= METER_HZ {
+                    *last = now;
+                    true
+                } else {
+                    false
+                }
+            };
+            if paint_meters {
+                {
+                    let history = scope_history
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner());
+                    let path = scope_path(&history);
+                    let mut last_trace = last_scope_trace
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner());
+                    if *last_trace != path {
+                        *last_trace = path.clone();
+                        ui.set_output_trace(path.into());
+                    }
+                }
+                {
+                    let display = peak_display
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner());
+                    let mut last = last_ui_peaks
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner());
+                    if peak_ui_changed(last.0, display.0) {
+                        last.0 = display.0;
+                        ui.set_output_peak_l(display.0);
+                    }
+                    if peak_ui_changed(last.1, display.1) {
+                        last.1 = display.1;
+                        ui.set_output_peak_r(display.1);
+                    }
+                }
+                let mod_sources = load_mod_source_display(&ctx.params);
+                let mut last = last_mod_src
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner());
+                for (index, value) in mod_sources.into_iter().enumerate() {
+                    // Quantize so LFO wobble doesn't dirt every 20 Hz tick at float noise.
+                    let value = quantize_mod_level(value);
+                    if last[index].to_bits() == value.to_bits() {
+                        continue;
+                    }
+                    last[index] = value;
+                    match index {
+                        0 => ui.set_mod_src_00(value),
+                        1 => ui.set_mod_src_01(value),
+                        2 => ui.set_mod_src_02(value),
+                        3 => ui.set_mod_src_03(value),
+                        4 => ui.set_mod_src_04(value),
+                        5 => ui.set_mod_src_05(value),
+                        6 => ui.set_mod_src_06(value),
+                        7 => ui.set_mod_src_07(value),
+                        8 => ui.set_mod_src_08(value),
+                        9 => ui.set_mod_src_09(value),
+                        10 => ui.set_mod_src_10(value),
+                        11 => ui.set_mod_src_11(value),
+                        12 => ui.set_mod_src_12(value),
+                        13 => ui.set_mod_src_13(value),
+                        _ => {}
+                    }
+                }
+            }
         },
     )))
+}
+
+/// Ballistics + snap-to-zero so silent peaks stop dirtying Slint.
+fn decay_peak(current: f32, incoming: f32) -> f32 {
+    const DECAY: f32 = 0.88;
+    const FLOOR: f32 = 1.0 / 512.0;
+    let next = incoming.max(current * DECAY).clamp(0.0, 1.0);
+    if next < FLOOR { 0.0 } else { next }
+}
+
+fn peak_ui_changed(previous: f32, next: f32) -> bool {
+    const EPS: f32 = 1.0 / 128.0;
+    if !previous.is_finite() {
+        return true;
+    }
+    (previous - next).abs() > EPS || (previous == 0.0) != (next == 0.0)
+}
+
+fn quantize_mod_level(value: f32) -> f32 {
+    const STEPS: f32 = 64.0;
+    if !value.is_finite() {
+        return 0.0;
+    }
+    (value * STEPS).round() / STEPS
 }
 
 fn automation_handler(
