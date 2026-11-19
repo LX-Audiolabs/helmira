@@ -10,6 +10,7 @@ use aura::dsp::dsp_util::{db_to_amplitude, soft_clip_tanh};
 use aura::dsp::effects::{Distortion, DistortionType};
 use aura::dsp::envelope::Adsr;
 use aura::dsp::filter::{BiquadFilter, FilterType, StateVariableFilter, SvfOutput};
+use aura::dsp::flush_denormal;
 use aura::dsp::mod_route_table::{ModRoute, ModRouteTable};
 use aura::dsp::modulation::{Lfo, LfoShape};
 use aura::dsp::oscillator::{Oscillator, Waveform};
@@ -340,8 +341,8 @@ fn apply_delay(
         for sample in &mut buffer.output(0)[range] {
             smoother.advance(smoothing, feedback, dry, wet, base_delay, base_delay);
             let input = if sample.is_finite() { *sample } else { 0.0 };
-            let delayed = delay_l.read(smoother.delay_l_samples);
-            *damp_l = *damp_l + coeff * (delayed - *damp_l);
+            let delayed = flush_denormal(delay_l.read(smoother.delay_l_samples));
+            *damp_l = flush_denormal(*damp_l + coeff * (delayed - *damp_l));
             let written = input + *damp_l * smoother.feedback;
             delay_l.write(if written.is_finite() { written } else { 0.0 });
             let output = input * smoother.dry + delayed * smoother.wet;
@@ -369,10 +370,10 @@ fn apply_delay(
         } else {
             0.0
         };
-        let d_l = delay_l.read(smoother.delay_l_samples);
-        let d_r = delay_r.read(smoother.delay_r_samples);
-        *damp_l = *damp_l + coeff * (d_l - *damp_l);
-        *damp_r = *damp_r + coeff * (d_r - *damp_r);
+        let d_l = flush_denormal(delay_l.read(smoother.delay_l_samples));
+        let d_r = flush_denormal(delay_r.read(smoother.delay_r_samples));
+        *damp_l = flush_denormal(*damp_l + coeff * (d_l - *damp_l));
+        *damp_r = flush_denormal(*damp_r + coeff * (d_r - *damp_r));
         let (w_l, w_r) = if style == 1.0 {
             (
                 in_l + *damp_r * smoother.feedback,
@@ -5051,6 +5052,37 @@ mod fx_pimp_delay_tests {
         assert!(smoother.delay_l_samples > previous_delay);
         assert!(smoother.delay_l_samples < target_delay);
         assert!(left[0].is_finite() && left[0].abs() < 2.0);
+    }
+
+    #[test]
+    fn delay_damp_flushes_denormal_state() {
+        let params = HelmiraParams::default();
+        params.set_plain(165, 1.0);
+        params.set_plain(197, 0.5);
+        let mut delay_l = DelayLine::new(MAX_DELAY_SAMPLES);
+        let mut delay_r = DelayLine::new(MAX_DELAY_SAMPLES);
+        let mut damp_l = 1.0e-40;
+        let mut damp_r = 1.0e-40;
+        let mut smoother = DelaySmoother::default();
+        let mut left = [0.0];
+        let mut right = [0.0];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 1);
+        apply_delay(
+            &params,
+            &SparseModAccum::default(),
+            &mut buffer,
+            0..1,
+            48_000.0,
+            120.0,
+            &mut delay_l,
+            &mut delay_r,
+            &mut damp_l,
+            &mut damp_r,
+            &mut smoother,
+        );
+        assert_eq!(damp_l, 0.0);
+        assert_eq!(damp_r, 0.0);
     }
 
     fn render_delay_stereo(

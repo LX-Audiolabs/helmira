@@ -1,4 +1,5 @@
 use aura::dsp::delay::DelayLine;
+use aura::dsp::flush_denormal;
 
 const COMB_MS: [f32; 8] = [29.7, 31.1, 33.7, 35.3, 37.9, 40.1, 42.7, 44.3];
 const ALLPASS_MS: [f32; 4] = [4.7, 6.1, 7.3, 9.1];
@@ -37,8 +38,10 @@ impl Comb {
     }
 
     fn process(&mut self, input: f32) -> f32 {
-        let delayed = self.delay.read(self.delay_samples);
-        self.filter_state += (1.0 - self.damping) * (delayed - self.filter_state);
+        let delayed = flush_denormal(self.delay.read(self.delay_samples));
+        self.filter_state = flush_denormal(
+            self.filter_state + (1.0 - self.damping) * (delayed - self.filter_state),
+        );
         self.delay.write(input + self.filter_state * self.feedback);
         delayed
     }
@@ -68,7 +71,7 @@ impl Allpass {
 
     fn process(&mut self, input: f32) -> f32 {
         const FEEDBACK: f32 = 0.5;
-        let delayed = self.delay.read(self.delay_samples);
+        let delayed = flush_denormal(self.delay.read(self.delay_samples));
         let output = delayed - FEEDBACK * input;
         self.delay.write(input + FEEDBACK * output);
         output
@@ -184,5 +187,19 @@ impl BusReverb {
 
     pub(crate) fn process_lr(&mut self, left: f32, right: f32) -> (f32, f32) {
         (self.left.process(left), self.right.process(right))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn comb_flushes_denormal_filter_state() {
+        let mut comb = Comb::new(44_100.0, 29.7);
+        comb.damping = 0.5;
+        comb.filter_state = 1.0e-40;
+        let _ = comb.process(0.0);
+        assert_eq!(comb.filter_state, 0.0);
     }
 }
