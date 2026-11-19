@@ -3908,7 +3908,7 @@ mod tests {
             .with_tuning(tuning);
         assert!(matches!(
             Helmira::process(state, params, &mut buffer, &mut context),
-            ProcessStatus::Continue
+            ProcessStatus::Continue | ProcessStatus::Sleep
         ));
         (left, right, context.notes_out)
     }
@@ -3929,7 +3929,7 @@ mod tests {
             .with_ump(ump);
         assert!(matches!(
             Helmira::process(state, params, &mut buffer, &mut context),
-            ProcessStatus::Continue
+            ProcessStatus::Continue | ProcessStatus::Sleep
         ));
         (left, right, context.notes_out)
     }

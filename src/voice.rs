@@ -4233,7 +4233,14 @@ pub fn process(
     for ev in state.pending_ends.iter() {
         context.notes_out.push(ev);
     }
-    ProcessStatus::Continue
+    if !state.voices.iter().any(|voice| voice.assigned)
+        && !state.delay_on_cached
+        && !state.reverb_on_cached
+    {
+        ProcessStatus::Sleep
+    } else {
+        ProcessStatus::Continue
+    }
 }
 
 fn apply_notes(
@@ -4314,7 +4321,7 @@ mod performance_voice_tests {
         params: &HelmiraParams,
         notes: NoteBuffer,
         midi: MidiBuffer,
-    ) {
+    ) -> ProcessStatus {
         let mut left = [0.0; 8];
         let mut right = [0.0; 8];
         let mut outputs = [&mut left[..], &mut right[..]];
@@ -4322,7 +4329,59 @@ mod performance_voice_tests {
         let mut context = ProcessContext::new(48_000.0, 8)
             .with_notes(notes)
             .with_midi(midi);
-        process(state, params, &mut buffer, &mut context);
+        process(state, params, &mut buffer, &mut context)
+    }
+
+    #[test]
+    fn process_sleep_when_silent_with_fx_off() {
+        let params = HelmiraParams::default();
+        params.set_plain(165, 0.0);
+        params.set_plain(171, 0.0);
+        let mut state = DspState::new(48_000.0);
+        assert!(matches!(
+            process_test_events(&mut state, &params, NoteBuffer::new(), MidiBuffer::new()),
+            ProcessStatus::Sleep
+        ));
+    }
+
+    #[test]
+    fn process_sleep_wakes_on_note_on() {
+        let params = HelmiraParams::default();
+        params.set_plain(165, 0.0);
+        params.set_plain(171, 0.0);
+        let mut state = DspState::new(48_000.0);
+        assert!(matches!(
+            process_test_events(&mut state, &params, NoteBuffer::new(), MidiBuffer::new()),
+            ProcessStatus::Sleep
+        ));
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        assert!(matches!(
+            process_test_events(&mut state, &params, notes, MidiBuffer::new()),
+            ProcessStatus::Continue
+        ));
+        assert_eq!(assigned_count(&state), 1);
+    }
+
+    #[test]
+    fn process_sleep_waits_for_delay_or_reverb_to_be_disabled() {
+        for fx_id in [165, 171] {
+            let params = HelmiraParams::default();
+            params.set_plain(165, 0.0);
+            params.set_plain(171, 0.0);
+            params.set_plain(fx_id, 1.0);
+            let mut state = DspState::new(48_000.0);
+            assert!(matches!(
+                process_test_events(&mut state, &params, NoteBuffer::new(), MidiBuffer::new()),
+                ProcessStatus::Continue
+            ));
+            assert_eq!(assigned_count(&state), 0);
+            params.set_plain(fx_id, 0.0);
+            assert!(matches!(
+                process_test_events(&mut state, &params, NoteBuffer::new(), MidiBuffer::new()),
+                ProcessStatus::Sleep
+            ));
+        }
     }
 
     #[test]
