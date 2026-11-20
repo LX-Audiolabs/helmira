@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-18** (mod amount visuals: formant XY paint + ADSR has-route; formant BP makeup ×2.25 for A/I corners; next free ID 206)
+Last update: **2026-11-20** (0.1.2 review hardening + width; ADSR graph visual bug open; next free ID **207**)
 
 ## Mission (short)
 
@@ -124,10 +124,11 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 
 | Slice | What | IDs | Notes |
 | ---: | --- | ---: | --- |
-| *(open)* | pick next product slice | ≥206 | FX pimp backlog parked |
+| **ADSR graph visual** | Amp/Fil/Mod ENV mini-curves wrong after 0.1.2 layout/scale pass | — | **Open bug (2026-11-20).** A stage looks much too wide; A=0 still shows a non-vertical attack ramp (not a straight left edge). Smoke: `ui/adsr_display.slint` floors times with `aa/dd/rr = max(stage, 0.04)` so zero attack never collapses to a vertical edge; also total `tot = aa+dd+rr+0.5` + quadratic handle coords may over-weight A vs S/R after B4 seconds/sqrt display. Bars may be fine; graph path is the fail. Screens: A huge triangle; A=0 still ramp. Fix path paint + zero-stage handling; check all three ENV cards. |
+| *(open)* | pick next product slice | ≥207 | FX pimp backlog parked |
 
-**Path (live):** per-osc spread → voice filter→stutter→formant→velocity/amp; bus dist→delay→DC→reverb→MonoFloor→out. Mono arp feeds voice notes.
-IDs 185–200: Sub Shuffle / Filter Soft Clip / Supersaw Mix ×2 / Mono Floor / Noise Color / Step Play Mode / Arp Latch / Smooth Random clock / Delay spread-damp-style / Reverb pre-delay-size. IDs 201–205: Polyphony / Pitch Bend Range / Portamento / Portamento Type / Legato. Next free **206**.
+**Path (live):** per-osc spread → voice filter→stutter→formant→velocity/amp; bus dist→delay→DC→reverb→MonoFloor→Width→out. Mono arp feeds voice notes.
+IDs 185–200: Sub Shuffle / Filter Soft Clip / Supersaw Mix ×2 / Mono Floor / Noise Color / Step Play Mode / Arp Latch / Smooth Random clock / Delay spread-damp-style / Reverb pre-delay-size. IDs 201–205: Polyphony / Pitch Bend Range / Portamento / Portamento Type / Legato. ID **206** Width. Next free **207**.
 
 **FX routing lock:** fixed Helm order only. Distortion stays **post voice-sum bus** (before delay). No Dist pre/post-filter switch — filter character is SC+Drive on the voice path; Dist is separate bus FX.
 
