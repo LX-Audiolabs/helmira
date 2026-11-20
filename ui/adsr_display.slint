@@ -8,6 +8,7 @@ export component AdsrStageBar inherits Rectangle {
     in property <float> minimum: 0.0;
     in property <float> maximum: 1.0;
     in property <float> default-value: 0.5;
+    in property <bool> quadratic: false;
     in property <string> hover-label: "Stage";
     in property <int> mod-armed-source: -1;
     in property <int> mod-dest-id: -1;
@@ -27,7 +28,7 @@ export component AdsrStageBar inherits Rectangle {
     border-color: root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? Lx.green-hi : (root.mod-has-route ? Lx.green-soft : Lx.stage-rim);
     clip: true;
 
-    property <float> norm: clamp((root.value - root.minimum) / max(root.maximum - root.minimum, 0.0001), 0, 1);
+    property <float> norm: root.quadratic ? sqrt(clamp(root.value / root.maximum, 0, 1)) : clamp((root.value - root.minimum) / max(root.maximum - root.minimum, 0.0001), 0, 1);
     property <float> paint-amount: ta.amount-drag-active && root.mod-armed-source >= 0 ? ta.amount-preview : root.mod-current-amount;
     property <float> live-norm: root.mod-armed-source >= 0
         ? clamp(norm + paint-amount * root.mod-source-level, 0, 1)
@@ -35,7 +36,7 @@ export component AdsrStageBar inherits Rectangle {
     property <float> depth-lo: clamp(norm - abs(paint-amount), 0, 1);
     property <float> depth-hi: clamp(norm + abs(paint-amount), 0, 1);
     pure function format-mod-amount(v: float) -> string { return "\{round(v * 100.0) / 100.0}"; }
-    property <string> hover-display: root.hover-label + ": " + root.value + (root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? "  mod " + root.format-mod-amount(ta.amount-drag-active ? ta.amount-preview : root.mod-current-amount) : "");
+    property <string> hover-display: root.hover-label + ": " + root.value + (root.quadratic ? " s" : "") + (root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? "  mod " + root.format-mod-amount(ta.amount-drag-active ? ta.amount-preview : root.mod-current-amount) : "");
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     // Free-geometry children without x default to CENTER in FemtoVG — pin left.
@@ -74,7 +75,7 @@ export component AdsrStageBar inherits Rectangle {
         changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
         function apply_x(mx: length) {
             let n = clamp((mx / 1px) / max(parent.width / 1px, 1.0), 0, 1);
-            root.value = root.minimum + n * (root.maximum - root.minimum);
+            root.value = root.quadratic ? n * n * root.maximum : root.minimum + n * (root.maximum - root.minimum);
             root.changed(root.value);
         }
         clicked => {
@@ -154,9 +155,9 @@ component AdsrGraphHandle inherits Rectangle {
     callback drag-state(bool);
 
     property <string> hover-display: root.has-x && root.has-y
-        ? root.hover-label + ": " + root.x-value + " / " + root.y-value
+        ? root.hover-label + ": " + root.x-value + " s / " + root.y-value
         : root.has-x
-            ? root.hover-label + ": " + root.x-value
+            ? root.hover-label + ": " + root.x-value + " s"
             : root.hover-label + ": " + root.y-value;
     changed hover-display => { if hit.has-hover { Lx.hover-text = root.hover-display; } }
 
@@ -184,7 +185,7 @@ component AdsrGraphHandle inherits Rectangle {
             let dx = (pointer-x - self.start-mouse-x) / max(root.graph-width / 1px, 1.0);
             let dy = (self.start-mouse-y - pointer-y) / max(root.graph-height / 1px, 1.0);
             if root.has-x {
-                root.x-value = clamp(self.start-x-value + dx * root.x-maximum, 0, root.x-maximum);
+                root.x-value = pow(clamp(sqrt(max(self.start-x-value, 0) / root.x-maximum) + dx, 0, 1), 2) * root.x-maximum;
                 root.x-changed(root.x-value);
             }
             if root.has-y {
@@ -236,16 +237,16 @@ export component AdsrDisplay inherits Rectangle {
     in property <bool> mod-has-route-r: false;
     in property <string> title: "ENVELOPE";
     in-out property <float> a: 0.0;
-    in-out property <float> d: 1.5;
+    in-out property <float> d: 2.25;
     in-out property <float> s: 0.5;
-    in-out property <float> r: 1.5;
-    in property <float> a-max: 4.0;
-    in property <float> d-max: 4.0;
-    in property <float> r-max: 4.0;
+    in-out property <float> r: 2.25;
+    in property <float> a-max: 16.0;
+    in property <float> d-max: 16.0;
+    in property <float> r-max: 16.0;
     in property <float> a-default: 0.0;
-    in property <float> d-default: 1.5;
+    in property <float> d-default: 2.25;
     in property <float> s-default: 0.5;
-    in property <float> r-default: 1.5;
+    in property <float> r-default: 2.25;
 
     callback a_changed(float);
     callback d_changed(float);
@@ -455,7 +456,7 @@ export component AdsrDisplay inherits Rectangle {
                         mod-source-level: root.mod-source-level; mod-live-delta-norm: root.mod-live-delta-a; mod-has-route: root.mod-has-route-a;
                         mod-amount-changed(src, dst, amount) => { root.mod_amount_changed(src, dst, amount); }
                         mod-inspect(kind, id) => { root.mod_inspect(kind, id); }
-                        value <=> root.a; minimum: 0; maximum: root.a-max; default-value: root.a-default;
+                        quadratic: true; value <=> root.a; minimum: 0; maximum: root.a-max; default-value: root.a-default;
                         hover-label: root.title + " Attack";
                         changed(v) => { root.a_changed(v); }
                     }
@@ -470,7 +471,7 @@ export component AdsrDisplay inherits Rectangle {
                         mod-source-level: root.mod-source-level; mod-live-delta-norm: root.mod-live-delta-d; mod-has-route: root.mod-has-route-d;
                         mod-amount-changed(src, dst, amount) => { root.mod_amount_changed(src, dst, amount); }
                         mod-inspect(kind, id) => { root.mod_inspect(kind, id); }
-                        value <=> root.d; minimum: 0; maximum: root.d-max; default-value: root.d-default;
+                        quadratic: true; value <=> root.d; minimum: 0; maximum: root.d-max; default-value: root.d-default;
                         hover-label: root.title + " Decay";
                         changed(v) => { root.d_changed(v); }
                     }
@@ -500,7 +501,7 @@ export component AdsrDisplay inherits Rectangle {
                         mod-source-level: root.mod-source-level; mod-live-delta-norm: root.mod-live-delta-r; mod-has-route: root.mod-has-route-r;
                         mod-amount-changed(src, dst, amount) => { root.mod_amount_changed(src, dst, amount); }
                         mod-inspect(kind, id) => { root.mod_inspect(kind, id); }
-                        value <=> root.r; minimum: 0; maximum: root.r-max; default-value: root.r-default;
+                        quadratic: true; value <=> root.r; minimum: 0; maximum: root.r-max; default-value: root.r-default;
                         hover-label: root.title + " Release";
                         changed(v) => { root.r_changed(v); }
                     }

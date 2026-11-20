@@ -146,6 +146,7 @@ export component FilterVBar inherits Rectangle {
 export component FilterHBar inherits Rectangle {
     in property <string> hover-label: "Filter Cutoff";
     in property <float> display-multiply: 1.0;
+    in property <bool> display-midi-hz: false;
     in property <int> display-decimals: 2;
     in property <string> hover-unit: "";
     in-out property <float> value: 0.5;
@@ -188,7 +189,7 @@ export component FilterHBar inherits Rectangle {
         return "\{round(v * 100.0) / 100.0}";
     }
     pure function format-mod-amount(v: float) -> string { return "\{round(v * 100.0) / 100.0}"; }
-    property <string> hover-display: root.hover-label + ": " + (root.display-multiply == 1.0 ? root.format-display(root.value) : round(root.value * root.display-multiply)) + (root.hover-unit == "" ? "" : " " + root.hover-unit) + (root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? "  mod " + root.format-mod-amount(ta.amount-drag-active ? ta.amount-preview : root.mod-current-amount) : "");
+    property <string> hover-display: root.hover-label + ": " + (root.display-midi-hz ? root.format-display(440 * pow(2, (root.value - 69) / 12)) : (root.display-multiply == 1.0 ? root.format-display(root.value) : round(root.value * root.display-multiply))) + (root.hover-unit == "" ? "" : " " + root.hover-unit) + (root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? "  mod " + root.format-mod-amount(ta.amount-drag-active ? ta.amount-preview : root.mod-current-amount) : "");
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     // Unipolar meter: fill ALWAYS from x=0 (left). Bipolar: from center.
@@ -350,8 +351,8 @@ export component FilterResponse inherits Rectangle {
         + root.drive * 0.01 + root.style * 1000.0 + root.shelf * 10000.0
         + (root.soft-clip ? 0.001 : 0.0) + (root.active ? 0.0001 : 0.0);
     property <string> hover-display: root.shelf-mode
-        ? ("Filter Cutoff: " + root.cutoff + " · Shelf Gain: " + round(-24.0 + 48.0 * clamp(root.resonance, 0, 1)) + " dB")
-        : ("Filter Cutoff: " + root.cutoff + " · Resonance: " + round(root.resonance * 100) + " %");
+        ? ("Filter Cutoff: " + round(440 * pow(2, (root.cutoff - 69) / 12)) + " Hz · Shelf Gain: " + round(-24.0 + 48.0 * clamp(root.resonance, 0, 1)) + " dB")
+        : ("Filter Cutoff: " + round(440 * pow(2, (root.cutoff - 69) / 12)) + " Hz · Resonance: " + round(root.resonance * 100) + " %");
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     background: Lx.stage;

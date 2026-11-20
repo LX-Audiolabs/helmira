@@ -637,14 +637,20 @@ fn rebuild_user_routes(params: &HelmiraParams, routes: &mut ModRouteTable<64>) {
         }
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let (src, dst) = (src as u16, dst as u16);
-        let scale = route_scale(dst);
+        let scale = if params.legacy_modulation.load(Ordering::Relaxed)
+            && matches!(dst, 45 | 57 | 60 | 65)
+        {
+            20.0
+        } else {
+            route_scale(dst)
+        };
         #[allow(clippy::cast_possible_truncation)]
         let amount = amount.clamp(-1.0, 1.0) as f32;
         let _ = routes.add(ModRoute::new_scaled(src, dst, amount, scale));
     }
 }
 
-fn route_scale(dst: u16) -> f32 {
+pub(crate) fn route_scale(dst: u16) -> f32 {
     match dst {
         DST_PITCH => 12.0,
         // shortcut: scale 64 until preset-import measures Helm mod amount on cutoff.
@@ -667,7 +673,7 @@ fn route_scale(dst: u16) -> f32 {
         42 => 24.0,
         43 => 1.0,
         44 => 1.0,
-        45 => 20.0,
+        45 => 13.0,
         46 => 12.0,
         47..=48 => 1.0,
         49 => 7.0,
@@ -677,13 +683,13 @@ fn route_scale(dst: u16) -> f32 {
         54 => 8.0,
         55 => 1.0,
         56 => 1.0,
-        57 => 20.0,
+        57 => 13.0,
         58 => 12.0,
         59 => 1.0,
-        60 => 20.0,
+        60 => 13.0,
         61 => 12.0,
         62..=64 => 1.0,
-        65 => 20.0,
+        65 => 11.0,
         66 => 1.0,
         67 => 31.0,
         68 => 60.0,
@@ -766,7 +772,8 @@ fn accumulate_routes_in_range(
 }
 
 fn routes_fingerprint(params: &HelmiraParams) -> u64 {
-    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    let mut hash =
+        0xcbf2_9ce4_8422_2325u64 ^ u64::from(params.legacy_modulation.load(Ordering::Relaxed));
     for id in 54..=101 {
         hash ^= u64::from(id);
         hash = hash.wrapping_mul(0x0000_0100_0000_01B3);
@@ -1305,7 +1312,7 @@ fn resample_hz(frequency: f32, sync: f32, tempo: f32, bpm: f32) -> f32 {
 fn helm_lfo_hz(free_hz: f32, sync: f32, tempo_index: f32, bpm: f32) -> f32 {
     if sync_mode(sync) == 0 {
         if free_hz.is_finite() {
-            free_hz.clamp(0.01, 20.0)
+            free_hz.clamp(0.0078125, 64.0)
         } else {
             1.0
         }
@@ -1384,7 +1391,7 @@ fn bounded_lfo_hz(settings: LfoSettings, bpm: f32, sample_rate: f32) -> f32 {
     // AURA advances phase with one wrap subtraction; keep even sync rates below half the sample rate.
     let max_hz = (sample_rate * 0.5).max(0.01);
     if sync_mode(settings.sync) == 0 {
-        hz.clamp(0.01, 20.0_f32.min(max_hz))
+        hz.clamp(0.0078125, 64.0_f32.min(max_hz))
     } else {
         hz.clamp(0.0, max_hz)
     }
@@ -1502,7 +1509,6 @@ impl FormantCache {
 
 #[derive(Clone, Copy)]
 struct BlockControls {
-    master: f32,
     filter_on: bool,
     filter_style: f32,
     filter_shelf: f32,
@@ -1532,7 +1538,6 @@ struct BlockControls {
 impl BlockControls {
     fn capture(params: &HelmiraParams) -> Self {
         Self {
-            master: params.master.value(),
             filter_on: params.filter_on.value() >= 0.5,
             filter_style: params.filter_style.value(),
             filter_shelf: params.filter_shelf.value(),
@@ -1639,7 +1644,7 @@ fn tick_mono_lfo(
         if sync_mode(controls.settings.sync) == 0 {
             // Freerun lock: phase from wall time × free Hz, not the tempo dial.
             let free_hz = if controls.settings.free_hz.is_finite() {
-                f64::from(controls.settings.free_hz.clamp(0.01, 20.0))
+                f64::from(controls.settings.free_hz.clamp(0.0078125, 64.0))
             } else {
                 1.0
             };
@@ -1815,7 +1820,7 @@ fn tick_step_seq(
     let rate = bounded_lfo_hz(
         LfoSettings {
             waveform: 0.0,
-            free_hz: params.step_seq_rate.value() + frequency_mod,
+            free_hz: routed_rate(params, params.step_seq_rate.value(), frequency_mod).max(0.01),
             sync,
             tempo,
         },
@@ -1891,20 +1896,47 @@ fn apply_fil_env(params: &HelmiraParams, env: &mut Adsr) {
 }
 
 fn apply_routed_envelopes(params: &HelmiraParams, voice: &mut Voice, routes: &SparseModAccum) {
-    voice.env.attack_time = (params.amp_attack.value() + routes.amount(18)).max(0.0);
-    voice.env.decay_time = (params.amp_decay.value() + routes.amount(19)).max(0.0);
+    voice.env.attack_time = routed_time(params, params.amp_attack.value(), routes.amount(18));
+    voice.env.decay_time = routed_time(params, params.amp_decay.value(), routes.amount(19));
     voice.env.sustain_level = (params.amp_sustain.value() + routes.amount(20)).clamp(0.0, 1.0);
-    voice.env.release_time = (params.amp_release.value() + routes.amount(21)).max(0.0);
+    voice.env.release_time = routed_time(params, params.amp_release.value(), routes.amount(21));
 
-    voice.mod_env.attack_time = finite_time(params.mod_attack.value() + routes.amount(22));
-    voice.mod_env.decay_time = finite_time(params.mod_decay.value() + routes.amount(23));
+    voice.mod_env.attack_time = routed_time(params, params.mod_attack.value(), routes.amount(22));
+    voice.mod_env.decay_time = routed_time(params, params.mod_decay.value(), routes.amount(23));
     voice.mod_env.sustain_level = finite_sustain(params.mod_sustain.value() + routes.amount(24));
-    voice.mod_env.release_time = finite_time(params.mod_release.value() + routes.amount(25));
+    voice.mod_env.release_time = routed_time(params, params.mod_release.value(), routes.amount(25));
 
-    voice.fil_env.attack_time = finite_time(params.fil_attack.value() + routes.amount(26));
-    voice.fil_env.decay_time = finite_time(params.fil_decay.value() + routes.amount(27));
+    voice.fil_env.attack_time = routed_time(params, params.fil_attack.value(), routes.amount(26));
+    voice.fil_env.decay_time = routed_time(params, params.fil_decay.value(), routes.amount(27));
     voice.fil_env.sustain_level = finite_sustain(params.fil_sustain.value() + routes.amount(28));
-    voice.fil_env.release_time = finite_time(params.fil_release.value() + routes.amount(29));
+    voice.fil_env.release_time = routed_time(params, params.fil_release.value(), routes.amount(29));
+}
+
+fn routed_time(params: &HelmiraParams, seconds: f32, amount: f32) -> f32 {
+    if params.legacy_modulation.load(Ordering::Relaxed) {
+        finite_time(seconds + amount)
+    } else {
+        modulated_time(seconds, amount)
+    }
+}
+
+fn routed_rate(params: &HelmiraParams, hz: f32, amount: f32) -> f32 {
+    if params.legacy_modulation.load(Ordering::Relaxed) {
+        (hz + amount).clamp(0.01, 20.0)
+    } else {
+        modulated_rate(hz, amount)
+    }
+}
+
+// Host values stay seconds/Hz; Helm modulation is added before the curve.
+fn modulated_time(seconds: f32, amount: f32) -> f32 {
+    (finite_time(seconds).sqrt() + amount)
+        .clamp(0.0, 4.0)
+        .powi(2)
+}
+
+fn modulated_rate(hz: f32, octaves: f32) -> f32 {
+    (hz * octaves.exp2()).clamp(0.0078125, 64.0)
 }
 
 fn finite_time(value: f32) -> f32 {
@@ -2915,7 +2947,6 @@ impl DspState {
         clock: TempoContext,
     ) {
         let controls = BlockControls::capture(params);
-        let master = controls.master;
         let outs = buffer.num_outputs();
         let routes_fp = routes_fingerprint(params);
         if routes_fp != self.last_routes_fp {
@@ -3050,15 +3081,21 @@ impl DspState {
             let mut mono_lfo_1_controls = controls.mono_lfo_1;
             mono_lfo_1_controls.amplitude =
                 (mono_lfo_1_controls.amplitude + mono_lfo_1_amp).clamp(-1.0, 1.0);
-            mono_lfo_1_controls.settings.free_hz =
-                (mono_lfo_1_controls.settings.free_hz + mono_lfo_1_freq).clamp(0.0, 20.0);
+            mono_lfo_1_controls.settings.free_hz = routed_rate(
+                params,
+                mono_lfo_1_controls.settings.free_hz,
+                mono_lfo_1_freq,
+            );
             mono_lfo_1_controls.settings.waveform =
                 (mono_lfo_1_controls.settings.waveform + mono_lfo_1_wave).clamp(0.0, 12.0);
             let mut mono_lfo_2_controls = controls.mono_lfo_2;
             mono_lfo_2_controls.amplitude =
                 (mono_lfo_2_controls.amplitude + mono_lfo_2_amp).clamp(-1.0, 1.0);
-            mono_lfo_2_controls.settings.free_hz =
-                (mono_lfo_2_controls.settings.free_hz + mono_lfo_2_freq).clamp(0.0, 20.0);
+            mono_lfo_2_controls.settings.free_hz = routed_rate(
+                params,
+                mono_lfo_2_controls.settings.free_hz,
+                mono_lfo_2_freq,
+            );
             mono_lfo_2_controls.settings.waveform =
                 (mono_lfo_2_controls.settings.waveform + mono_lfo_2_wave).clamp(0.0, 12.0);
             let mono_lfo_1 = tick_mono_lfo(
@@ -3121,7 +3158,7 @@ impl DspState {
                 }
                 let mut lfo_settings = controls.poly_lfo_settings;
                 lfo_settings.free_hz =
-                    (lfo_settings.free_hz + voice.poly_lfo_freq_mod).clamp(0.0, 20.0);
+                    routed_rate(params, lfo_settings.free_hz, voice.poly_lfo_freq_mod);
                 lfo_settings.waveform =
                     (lfo_settings.waveform + voice.poly_lfo_wave_mod).clamp(0.0, 12.0);
                 apply_lfo(
@@ -3636,7 +3673,6 @@ impl DspState {
                     mid = if output.is_finite() { output } else { 0.0 };
                 }
                 let amp = src[usize::from(SRC_AMP_ENV)]
-                    * master
                     * voice.volume.clamp(0.0, 4.0)
                     * voice.pressure.clamp(0.0, 1.0)
                     * voice.expression.clamp(0.0, 1.0)
@@ -3728,21 +3764,20 @@ impl DspState {
             &mut self.reverb_pre_delay,
             &mut self.reverb_pre_delay_r,
         );
-        let master_gain = (1.0 + routes.amount(55)).max(0.0);
-        for channel in 0..buffer.num_outputs() {
-            for sample in &mut buffer.output(channel)[from..to] {
-                *sample *= master_gain;
-            }
-        }
+        let master_gain = params.master.value() * (1.0 + routes.amount(55)).max(0.0);
         // Mono floor needs stereo sides. Bus is always stereo; guard anyway.
         if buffer.num_outputs() >= 2 {
             let frequency = (params.mono_floor.value() + routes.amount(85)).clamp(0.0, 300.0);
             let mut peak_l = 0.0f32;
             let mut peak_r = 0.0f32;
             for i in from..to {
-                let (left, right) =
-                    self.mono_floor
-                        .process(buffer.output(0)[i], buffer.output(1)[i], frequency);
+                let left = buffer.output(0)[i];
+                let right = buffer.output(1)[i];
+                let mid = (left + right) * 0.5;
+                let side = (left - right) * 0.5 * (params.width.value() * 0.01).clamp(0.0, 2.0);
+                let (left, right) = self.mono_floor.process(mid + side, mid - side, frequency);
+                let left = left * master_gain;
+                let right = right * master_gain;
                 buffer.output(0)[i] = left;
                 buffer.output(1)[i] = right;
                 let (sample_peak_l, sample_peak_r) =
@@ -3753,6 +3788,11 @@ impl DspState {
             }
             publish_output_peaks(params, peak_l, peak_r);
         } else {
+            for channel in 0..buffer.num_outputs() {
+                for sample in &mut buffer.output(channel)[from..to] {
+                    *sample *= master_gain;
+                }
+            }
             self.publish_output_metrics(params, buffer, from, to);
         }
     }
@@ -4320,6 +4360,32 @@ fn apply_notes(
 mod performance_voice_tests {
     use super::*;
     use aura::dsp::envelope::EnvelopeState;
+
+    #[test]
+    fn helm_rate_and_envelope_modulation_use_raw_domains() {
+        assert_eq!(modulated_rate(2.0, 1.0), 4.0);
+        assert_eq!(modulated_rate(2.0, -1.0), 1.0);
+        assert_eq!(modulated_rate(64.0, 1.0), 64.0);
+        assert!((modulated_time(0.01, 0.1) - 0.04).abs() < 1e-6);
+        assert_eq!(modulated_time(0.0, -1.0), 0.0);
+        assert_eq!(modulated_time(16.0, 1.0), 16.0);
+        assert_eq!(helm_lfo_hz(64.0, 0.0, 0.0, 120.0), 64.0);
+        assert_eq!(helm_lfo_hz(1.0 / 128.0, 0.0, 0.0, 120.0), 1.0 / 128.0);
+    }
+
+    #[test]
+    fn legacy_routed_controls_keep_old_seconds_hz_and_route_scales() {
+        let params = HelmiraParams::default();
+        params.legacy_modulation.store(true, Ordering::Relaxed);
+        assert_eq!(routed_time(&params, 0.01, 0.4), 0.01 + 0.4);
+        assert_eq!(routed_rate(&params, 2.0, 1.0), 3.0);
+        assert_eq!(routed_rate(&params, 20.0, 13.0), 20.0);
+        assert_eq!(routed_rate(&params, 0.01, -1.0), 0.01);
+        let old_fp = routes_fingerprint(&params);
+        params.legacy_modulation.store(false, Ordering::Relaxed);
+        assert_ne!(old_fp, routes_fingerprint(&params));
+        assert_eq!(routed_rate(&params, 2.0, 1.0), 4.0);
+    }
 
     fn assigned_count(state: &DspState) -> usize {
         state.voices.iter().filter(|voice| voice.assigned).count()
@@ -6500,7 +6566,6 @@ mod block_controls_tests {
         let params = HelmiraParams::default();
         let controls = BlockControls::capture(&params);
 
-        assert_eq!(controls.master, params.master.value());
         assert_eq!(controls.cutoff, params.cutoff.value());
         assert_eq!(controls.filter_on, params.filter_on.value() >= 0.5);
         assert_eq!(controls.formant_x, params.formant_x.value());

@@ -8,6 +8,8 @@ export component DragValue inherits VerticalLayout {
     in-out property <float> value: 0.0;
     in property <float> minimum: 0.0;
     in property <float> maximum: 1.0;
+    in property <bool> logarithmic: false;
+    in property <bool> display-exp2: false;
     in property <float> step: 0.0; // 0 = continuous fine drag
     in property <float> default-value: 0.0;
     in property <int> decimals: 2;
@@ -38,16 +40,17 @@ export component DragValue inherits VerticalLayout {
         if root.choices.length > 0 {
             return root.choices[min(max(round(v), 0), root.choices.length - 1)];
         }
+        let shown = root.display-exp2 ? pow(2, v) : v;
         if root.step >= 1.0 {
-            return "\{round(v)}";
+            return "\{round(shown)}";
         }
         if root.decimals <= 0 {
-            return "\{round(v)}";
+            return "\{round(shown)}";
         }
         if root.decimals == 1 {
-            return "\{round(v * 10.0) / 10.0}";
+            return "\{round(shown * 10.0) / 10.0}";
         }
-        return "\{round(v * 100.0) / 100.0}";
+        return "\{round(shown * 100.0) / 100.0}";
     }
     pure function format-mod-amount(v: float) -> string { return "\{round(v * 100.0) / 100.0}"; }
 
@@ -61,6 +64,9 @@ export component DragValue inherits VerticalLayout {
             );
         }
         let n = (-dy / 1px) / root.drag-scale;
+        if root.logarithmic {
+            return clamp(start-val * pow(root.maximum / root.minimum, n), root.minimum, root.maximum);
+        }
         return clamp(start-val + n * (root.maximum - root.minimum), root.minimum, root.maximum);
     }
 
@@ -82,7 +88,7 @@ export component DragValue inherits VerticalLayout {
         horizontal-stretch: 0;
         vertical-stretch: 0;
 
-        property <float> norm: clamp((root.value - root.minimum) / max(root.maximum - root.minimum, 0.0001), 0, 1);
+        property <float> norm: root.logarithmic ? clamp(ln(max(root.value, root.minimum) / root.minimum) / ln(root.maximum / root.minimum), 0, 1) : clamp((root.value - root.minimum) / max(root.maximum - root.minimum, 0.0001), 0, 1);
         property <float> paint-amount: ta.amount-drag-active && root.mod-armed-source >= 0 ? ta.amount-preview : root.mod-current-amount;
         property <float> live-norm: root.mod-armed-source >= 0
             ? clamp(norm + paint-amount * root.mod-source-level, 0, 1)

@@ -836,6 +836,9 @@ fn show_preset_error(ui: &AppWindow, action: &str, error: &str) {
 }
 
 fn apply_preset(ctx: &LxPluginContext<HelmiraParams>, preset: &preset::Preset) {
+    ctx.params
+        .legacy_modulation
+        .store(preset.legacy_modulation, Ordering::Relaxed);
     // Host bridge gets begin/set/end per id so automation + UI see the load.
     // No bulk gesture API yet; per-id is the honest CLAP path.
     let infos = ctx.params.param_infos();
@@ -854,6 +857,7 @@ fn current_preset(
     name: String,
 ) -> preset::Preset {
     let mut result = template.clone();
+    result.legacy_modulation = ctx.params.legacy_modulation.load(Ordering::Relaxed);
     result.name = name;
     result.values = ctx
         .params

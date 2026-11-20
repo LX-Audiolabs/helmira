@@ -17,6 +17,7 @@ mod editor;
 mod file_dialog;
 mod fx_bus;
 mod preset;
+mod state;
 mod voice;
 
 const INDICATION_SLOTS: usize = 256;
@@ -31,6 +32,8 @@ impl Default for ParamIndicationStore {
 
 #[derive(Params)]
 pub struct HelmiraParams {
+    #[skip]
+    pub(crate) legacy_modulation: std::sync::atomic::AtomicBool,
     // Reserved output scaler. Not Helm `volume` (quadratic 0..1.4143, default 0.707).
     #[param(
         id = 1,
@@ -62,10 +65,19 @@ pub struct HelmiraParams {
     pub mono_floor: FloatParam,
 
     #[param(
+        id = 206,
+        name = "Width",
+        range = "linear(0, 200)",
+        default = 100.0,
+        unit = "%"
+    )]
+    pub width: FloatParam,
+
+    #[param(
         id = 2,
         name = "Amp Attack",
-        range = "linear(0, 4)",
-        default = 0.109545,
+        range = "skewed(0, 16, 0.5)",
+        default = 0.011999957025,
         unit = "s"
     )]
     pub amp_attack: FloatParam,
@@ -73,8 +85,8 @@ pub struct HelmiraParams {
     #[param(
         id = 3,
         name = "Amp Decay",
-        range = "linear(0, 4)",
-        default = 1.5,
+        range = "skewed(0, 16, 0.5)",
+        default = 2.25,
         unit = "s"
     )]
     pub amp_decay: FloatParam,
@@ -85,8 +97,8 @@ pub struct HelmiraParams {
     #[param(
         id = 5,
         name = "Amp Release",
-        range = "linear(0, 4)",
-        default = 0.3,
+        range = "skewed(0, 16, 0.5)",
+        default = 0.09,
         unit = "s"
     )]
     pub amp_release: FloatParam,
@@ -256,7 +268,7 @@ pub struct HelmiraParams {
     #[param(
         id = 28,
         name = "Mod Attack",
-        range = "linear(0, 4)",
+        range = "skewed(0, 16, 0.5)",
         default = 0.0,
         unit = "s"
     )]
@@ -265,8 +277,8 @@ pub struct HelmiraParams {
     #[param(
         id = 29,
         name = "Mod Decay",
-        range = "linear(0, 4)",
-        default = 1.5,
+        range = "skewed(0, 16, 0.5)",
+        default = 2.25,
         unit = "s"
     )]
     pub mod_decay: FloatParam,
@@ -277,8 +289,8 @@ pub struct HelmiraParams {
     #[param(
         id = 31,
         name = "Mod Release",
-        range = "linear(0, 4)",
-        default = 1.5,
+        range = "skewed(0, 16, 0.5)",
+        default = 2.25,
         unit = "s"
     )]
     pub mod_release: FloatParam,
@@ -286,7 +298,7 @@ pub struct HelmiraParams {
     #[param(
         id = 32,
         name = "Fil Attack",
-        range = "linear(0, 4)",
+        range = "skewed(0, 16, 0.5)",
         default = 0.0,
         unit = "s"
     )]
@@ -295,8 +307,8 @@ pub struct HelmiraParams {
     #[param(
         id = 33,
         name = "Fil Decay",
-        range = "linear(0, 4)",
-        default = 1.5,
+        range = "skewed(0, 16, 0.5)",
+        default = 2.25,
         unit = "s"
     )]
     pub fil_decay: FloatParam,
@@ -307,8 +319,8 @@ pub struct HelmiraParams {
     #[param(
         id = 35,
         name = "Fil Release",
-        range = "linear(0, 4)",
-        default = 1.5,
+        range = "skewed(0, 16, 0.5)",
+        default = 2.25,
         unit = "s"
     )]
     pub fil_release: FloatParam,
@@ -330,8 +342,8 @@ pub struct HelmiraParams {
     #[param(
         id = 38,
         name = "Poly LFO Frequency",
-        range = "linear(0.01, 20)",
-        default = 1.0,
+        range = "log(0.0078125, 64)",
+        default = 2.0,
         unit = "Hz"
     )]
     pub poly_lfo_frequency: FloatParam,
@@ -366,8 +378,8 @@ pub struct HelmiraParams {
     #[param(
         id = 43,
         name = "Mono LFO 1 Frequency",
-        range = "linear(0.01, 20)",
-        default = 1.0,
+        range = "log(0.0078125, 64)",
+        default = 2.0,
         unit = "Hz"
     )]
     pub mono_lfo_1_frequency: FloatParam,
@@ -415,8 +427,8 @@ pub struct HelmiraParams {
     #[param(
         id = 49,
         name = "Mono LFO 2 Frequency",
-        range = "linear(0.01, 20)",
-        default = 1.0,
+        range = "log(0.0078125, 64)",
+        default = 2.0,
         unit = "Hz"
     )]
     pub mono_lfo_2_frequency: FloatParam,
@@ -678,7 +690,7 @@ pub struct HelmiraParams {
     #[param(
         id = 105,
         name = "Step Rate",
-        range = "linear(0.01, 20)",
+        range = "log(0.01, 64)",
         default = 4.0,
         unit = "Hz"
     )]
@@ -1099,6 +1111,18 @@ impl PluginLogic for Helmira {
     type Params = HelmiraParams;
     type DspState = voice::DspState;
 
+    fn state_context_supported() -> bool {
+        true
+    }
+
+    fn save_state_with_context(params: &Self::Params, _context: StateContext) -> Vec<u8> {
+        state::save(params)
+    }
+
+    fn load_state_with_context(params: &Self::Params, _context: StateContext, blob: &[u8]) -> bool {
+        state::load(params, blob)
+    }
+
     fn on_param_mapping(params: &Self::Params, param_id: u32, has_mapping: bool) {
         params.set_indication_bit(param_id, 1, has_mapping);
     }
@@ -1162,8 +1186,11 @@ impl PluginLogic for Helmira {
                     let params = HelmiraParams::default();
                     let preset = preset::parse_native(text.as_bytes(), &params)
                         .expect("valid bundled preset");
+                    params
+                        .legacy_modulation
+                        .store(preset.legacy_modulation, Ordering::Relaxed);
                     params.restore_values(&preset.values.into_iter().collect::<Vec<_>>());
-                    Box::leak(encode_state(&params).into_boxed_slice()) as &'static [u8]
+                    Box::leak(state::save(&params).into_boxed_slice()) as &'static [u8]
                 };
                 [
                     FactoryPreset {
@@ -1216,6 +1243,9 @@ impl PluginLogic for Helmira {
     fn load_preset_from_file(params: &Self::Params, path: &std::path::Path) -> Result<(), String> {
         let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
         let preset = preset::parse_native(&bytes, params)?;
+        params
+            .legacy_modulation
+            .store(preset.legacy_modulation, Ordering::Relaxed);
         params.restore_values(&preset.values.into_iter().collect::<Vec<_>>());
         params.snap_smoothers();
         Ok(())
@@ -1254,6 +1284,14 @@ impl PluginLogic for Helmira {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn load_factory(params: &HelmiraParams, preset: &FactoryPreset) -> bool {
+        match preset.state {
+            FactoryPresetState::Blob(blob) => {
+                Helmira::load_state_with_context(params, StateContext::Preset, blob)
+            }
+            _ => aura::apply_factory_preset(params, preset),
+        }
+    }
     use aura::Tuning;
     use aura::core::tuning::TuningProvider;
 
@@ -1385,7 +1423,7 @@ mod tests {
             .iter()
             .find(|preset| preset.key == "basic-saw")
             .expect("Basic Saw preset");
-        assert!(aura::apply_factory_preset(&params, preset));
+        assert!(load_factory(&params, preset));
         assert_eq!(params.get_plain(9), Some(4.0));
         assert_eq!(params.get_plain(6), Some(0.7));
         assert_eq!(params.get_plain(142), Some(1.0));
@@ -1413,7 +1451,7 @@ mod tests {
                 .iter()
                 .find(|preset| preset.key == key)
                 .expect("factory preset");
-            assert!(aura::apply_factory_preset(&params, preset));
+            assert!(load_factory(&params, preset));
             let mut state = Helmira::init(&params, 48_000.0);
             let mut notes = NoteBuffer::new();
             notes.push(NoteEvent::on(0, 1, 60, 1.0));
@@ -1468,13 +1506,16 @@ mod tests {
     fn init_factory_preset_restores_dirty_master() {
         let params = HelmiraParams::default();
         params.set_plain(1, 0.37);
+        params.legacy_modulation.store(true, Ordering::Relaxed);
         assert_eq!(params.get_plain(1), Some(0.37));
         let preset = Helmira::factory_presets()
             .iter()
             .find(|preset| preset.key == "init")
             .expect("Init preset");
-        assert!(aura::apply_factory_preset(&params, preset));
+        assert!(load_factory(&params, preset));
         assert_eq!(params.get_plain(1), Some(0.8));
+        assert!(!params.legacy_modulation.load(Ordering::Relaxed));
+        assert_eq!(params.get_plain(2), Some(0.011999957025));
     }
 
     #[test]
@@ -1485,6 +1526,40 @@ mod tests {
         let destination = HelmiraParams::default();
         assert!(decode_state(&destination, &blob));
         assert_eq!(destination.get_plain(1), Some(0.37));
+    }
+
+    #[test]
+    fn legacy_host_state_migration_preserves_routed_audio() {
+        let source = HelmiraParams::default();
+        source.restore_values(&preset::legacy_defaults());
+        source.legacy_modulation.store(true, Ordering::Relaxed);
+        for (id, plain) in [
+            (6, 0.8),
+            (10, 0.0),
+            (40, 0.0),
+            (54, 4.0),
+            (55, 45.0),
+            (56, 0.5),
+            (57, 4.0),
+            (58, 18.0),
+            (59, 0.1),
+        ] {
+            source.set_plain(id, plain);
+        }
+        let restored = HelmiraParams::default();
+        assert!(state::load(&restored, &encode_state(&source)));
+        let render = |params: &HelmiraParams| {
+            let mut dsp = Helmira::init(params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 69, 1.0));
+            let (left, right, _) = render_block(&mut dsp, params, notes, 2048, 48_000.0);
+            (left, right)
+        };
+        assert_eq!(render(&source), render(&restored));
+        assert!(restored.legacy_modulation.load(Ordering::Relaxed));
+        let reloaded = HelmiraParams::default();
+        assert!(state::load(&reloaded, &state::save(&restored)));
+        assert_eq!(render(&source), render(&reloaded));
     }
 
     #[test]
@@ -1854,13 +1929,13 @@ mod tests {
         let params = HelmiraParams::default();
         for (id, default) in [
             (28, 0.0),
-            (29, 1.5),
+            (29, 2.25),
             (30, 0.5),
-            (31, 1.5),
+            (31, 2.25),
             (32, 0.0),
-            (33, 1.5),
+            (33, 2.25),
             (34, 0.5),
-            (35, 1.5),
+            (35, 2.25),
             (36, 0.0),
         ] {
             assert_eq!(params.get_plain(id), Some(default));
@@ -1869,14 +1944,14 @@ mod tests {
         let infos = params.param_infos();
         let info = |id: u32| *infos.iter().find(|info| info.id == id).unwrap();
         for (id, name, min, max) in [
-            (28, "Mod Attack", 0.0, 4.0),
-            (29, "Mod Decay", 0.0, 4.0),
+            (28, "Mod Attack", 0.0, 16.0),
+            (29, "Mod Decay", 0.0, 16.0),
             (30, "Mod Sustain", 0.0, 1.0),
-            (31, "Mod Release", 0.0, 4.0),
-            (32, "Fil Attack", 0.0, 4.0),
-            (33, "Fil Decay", 0.0, 4.0),
+            (31, "Mod Release", 0.0, 16.0),
+            (32, "Fil Attack", 0.0, 16.0),
+            (33, "Fil Decay", 0.0, 16.0),
             (34, "Fil Sustain", 0.0, 1.0),
-            (35, "Fil Release", 0.0, 4.0),
+            (35, "Fil Release", 0.0, 16.0),
             (36, "Fil Env Depth", -128.0, 128.0),
         ] {
             assert_eq!(info(id).name, name);
@@ -1892,7 +1967,7 @@ mod tests {
     #[test]
     fn poly_lfo_params_match_defaults() {
         let params = HelmiraParams::default();
-        for (id, default) in [(37, 1.0), (38, 1.0), (39, 0.0), (40, 1.0), (41, 7.0)] {
+        for (id, default) in [(37, 1.0), (38, 2.0), (39, 0.0), (40, 1.0), (41, 7.0)] {
             assert_eq!(params.get_plain(id), Some(default));
         }
 
@@ -1900,7 +1975,7 @@ mod tests {
         let info = |id: u32| *infos.iter().find(|info| info.id == id).unwrap();
         for (id, name, min, max) in [
             (37, "Poly LFO Amp", -1.0, 1.0),
-            (38, "Poly LFO Frequency", 0.01, 20.0),
+            (38, "Poly LFO Frequency", 0.0078125, 64.0),
             (39, "Poly LFO Waveform", 0.0, 12.0),
             (40, "Poly LFO Sync", 0.0, 3.0),
             (41, "Poly LFO Tempo", 0.0, 11.0),
@@ -1917,13 +1992,13 @@ mod tests {
         let params = HelmiraParams::default();
         for (id, default) in [
             (42, 1.0),
-            (43, 1.0),
+            (43, 2.0),
             (44, 0.0),
             (45, 1.0),
             (46, 6.0),
             (47, 2.0),
             (48, 1.0),
-            (49, 1.0),
+            (49, 2.0),
             (50, 0.0),
             (51, 1.0),
             (52, 7.0),
@@ -1936,13 +2011,13 @@ mod tests {
         let info = |id: u32| *infos.iter().find(|info| info.id == id).unwrap();
         for (id, name, min, max) in [
             (42, "Mono LFO 1 Amp", -1.0, 1.0),
-            (43, "Mono LFO 1 Frequency", 0.01, 20.0),
+            (43, "Mono LFO 1 Frequency", 0.0078125, 64.0),
             (44, "Mono LFO 1 Waveform", 0.0, 12.0),
             (45, "Mono LFO 1 Sync", 0.0, 3.0),
             (46, "Mono LFO 1 Tempo", 0.0, 11.0),
             (47, "Mono LFO 1 Retrigger", 0.0, 2.0),
             (48, "Mono LFO 2 Amp", -1.0, 1.0),
-            (49, "Mono LFO 2 Frequency", 0.01, 20.0),
+            (49, "Mono LFO 2 Frequency", 0.0078125, 64.0),
             (50, "Mono LFO 2 Waveform", 0.0, 12.0),
             (51, "Mono LFO 2 Sync", 0.0, 3.0),
             (52, "Mono LFO 2 Tempo", 0.0, 11.0),
@@ -2043,7 +2118,7 @@ mod tests {
         let info = |id: u32| *infos.iter().find(|info| info.id == id).unwrap();
         for (id, name, min, max) in [
             (104, "Num Steps", 1.0, 32.0),
-            (105, "Step Rate", 0.01, 20.0),
+            (105, "Step Rate", 0.01, 64.0),
             (106, "Step Sync", 0.0, 3.0),
             (107, "Step Tempo", 0.0, 11.0),
             (108, "Step Retrigger", 0.0, 2.0),
@@ -2253,6 +2328,46 @@ mod tests {
             .zip(right)
             .map(|(left, right)| (left - right).abs())
             .sum()
+    }
+
+    #[test]
+    fn output_width_scales_side_signal() {
+        let render = |width: f64| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(6, 1.0);
+            params.set_plain(10, 0.0);
+            params.set_plain(22, 5.0);
+            params.set_plain(23, 12.0);
+            params.set_plain(175, 1.0);
+            assert_eq!(params.get_plain(206), Some(100.0));
+            params.set_plain(206, width);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 69, 1.0));
+            let (left, right, _) = render_block(&mut state, &params, notes, 2048, 48_000.0);
+            (left, right)
+        };
+        let (l0, r0) = render(0.0);
+        let (l1, r1) = render(100.0);
+        let (l2, r2) = render(200.0);
+        let side1 = stereo_width(&l1, &r1);
+        let side2 = stereo_width(&l2, &r2);
+        assert!(stereo_width(&l0, &r0) < 1e-5);
+        assert!(side1 > 1e-3);
+        assert!((side2 / side1 - 2.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn old_state_without_width_keeps_default_width() {
+        let mut blob = Vec::new();
+        blob.extend_from_slice(&1_u32.to_le_bytes());
+        blob.extend_from_slice(&1_u32.to_le_bytes());
+        blob.extend_from_slice(&0.5_f64.to_le_bytes());
+        let params = HelmiraParams::default();
+        assert!(decode_state(&params, &blob));
+        assert_eq!(params.get_plain(1), Some(0.5));
+        assert_eq!(params.get_plain(206), Some(100.0));
     }
 
     #[test]
@@ -3299,6 +3414,33 @@ mod tests {
     }
 
     #[test]
+    fn cross_mod_changes_supersaw_side_voices() {
+        let render = |amount: f64| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(1, 1.0);
+            params.set_plain(9, 11.0);
+            params.set_plain(10, 0.0);
+            params.set_plain(11, 7.0);
+            params.set_plain(18, amount);
+            params.set_plain(23, 60.0);
+            params.set_plain(187, 1.0);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 60, 1.0));
+            render_block(&mut state, &params, notes, 1024, 48_000.0).0
+        };
+        let dry = render(0.0);
+        let modulated = render(0.5);
+        assert!(dry.iter().chain(&modulated).all(|s| s.is_finite()));
+        assert!(
+            dry.iter()
+                .zip(&modulated)
+                .any(|(a, b)| (a - b).abs() > 1e-5)
+        );
+    }
+
+    #[test]
     fn muted_osc2_transpose_still_modulates_osc1() {
         let render = |transpose: f64| {
             let params = HelmiraParams::default();
@@ -3841,10 +3983,10 @@ mod tests {
     fn first_voice_params_match_helm_amp_defaults() {
         let params = HelmiraParams::default();
         assert_eq!(params.get_plain(1), Some(0.8));
-        assert_eq!(params.get_plain(2), Some(0.109545));
-        assert_eq!(params.get_plain(3), Some(1.5));
+        assert_eq!(params.get_plain(2), Some(0.011999957025));
+        assert_eq!(params.get_plain(3), Some(2.25));
         assert_eq!(params.get_plain(4), Some(1.0));
-        assert_eq!(params.get_plain(5), Some(0.3));
+        assert_eq!(params.get_plain(5), Some(0.09));
 
         let infos = params.param_infos();
         let info = |id: u32| {
@@ -3860,12 +4002,15 @@ mod tests {
 
         assert_eq!(info(2).name, "Amp Attack");
         assert_eq!(info(2).range.min(), 0.0);
-        assert_eq!(info(2).range.max(), 4.0);
+        assert_eq!(info(2).range.max(), 16.0);
         assert_eq!(info(2).unit, ParamUnit::Seconds);
+        assert_eq!(info(2).range.denormalize(0.5), 4.0);
+        assert_eq!(info(2).range.normalize(4.0), 0.5);
+        assert_eq!(info(2).range.denormalize(0.0), 0.0);
 
         assert_eq!(info(3).name, "Amp Decay");
         assert_eq!(info(3).range.min(), 0.0);
-        assert_eq!(info(3).range.max(), 4.0);
+        assert_eq!(info(3).range.max(), 16.0);
         assert_eq!(info(3).unit, ParamUnit::Seconds);
 
         assert_eq!(info(4).name, "Amp Sustain");
@@ -3874,7 +4019,7 @@ mod tests {
 
         assert_eq!(info(5).name, "Amp Release");
         assert_eq!(info(5).range.min(), 0.0);
-        assert_eq!(info(5).range.max(), 4.0);
+        assert_eq!(info(5).range.max(), 16.0);
         assert_eq!(info(5).unit, ParamUnit::Seconds);
     }
 

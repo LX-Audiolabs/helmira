@@ -12,6 +12,7 @@ macro_rules! helmira_controls {
         $m! {
         (master, 1, none);
         (mono_floor, 189, none);
+        (stereo_width, 206, none);
         (osc1_vol, 6, none);
         (osc1_transpose, 7, none);
         (osc1_tune, 8, none);

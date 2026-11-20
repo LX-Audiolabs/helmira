@@ -4,6 +4,45 @@ mod tests {
     use crate::HelmiraParams;
 
     #[test]
+    fn helm_time_and_rate_domains_reach_helm_endpoints() {
+        let params = HelmiraParams::default();
+        let patch = r#"{"synth_version":"0.9.0","settings":{"amp_attack":0.1,"amp_decay":4,"amp_release":0,"poly_lfo_frequency":-7,"mono_lfo_1_frequency":6,"step_frequency":6,"modulations":[]}}"#;
+        let imported = parse_helm(patch, &params).unwrap();
+        assert!((imported.values[&2] - 0.01).abs() < 1e-12);
+        assert_eq!(imported.values[&3], 16.0);
+        assert_eq!(imported.values[&5], 0.0);
+        assert_eq!(imported.values[&38], 1.0 / 128.0);
+        assert_eq!(imported.values[&43], 64.0);
+        assert_eq!(imported.values[&105], 64.0);
+    }
+
+    #[test]
+    fn helm_import_converts_raw_modulation_amounts_to_normalized_routes() {
+        let params = HelmiraParams::default();
+        let patch = r#"{"synth_version":"0.9.0","settings":{"modulations":[{"source":"mono_lfo_1","destination":"amp_attack","amount":0.4},{"source":"mono_lfo_1","destination":"poly_lfo_frequency","amount":1.3}]}}"#;
+        let imported = parse_helm(patch, &params).unwrap();
+        assert!((imported.values[&56] - 0.1).abs() < 1e-6);
+        assert!((imported.values[&59] - 0.1).abs() < 1e-6);
+        assert!(!imported.legacy_modulation);
+    }
+
+    #[test]
+    fn native_v1_keeps_old_seconds_rates_and_missing_defaults() {
+        let params = HelmiraParams::default();
+        let mut root: Value =
+            serde_json::from_slice(include_bytes!("../presets/factory/Init.helmira")).unwrap();
+        root["version"] = json!(1);
+        root["parameters"] = json!({"2":0.5,"38":0.01});
+        let preset = parse_native(&serde_json::to_vec(&root).unwrap(), &params).unwrap();
+        assert_eq!(preset.values[&2], 0.5);
+        assert_eq!(preset.values[&3], 1.5);
+        assert_eq!(preset.values[&38], 0.01);
+        assert_eq!(preset.values[&43], 1.0);
+        let saved: Value = serde_json::from_slice(&serialize_native(&preset).unwrap()).unwrap();
+        assert_eq!(saved["version"], 2);
+    }
+
+    #[test]
     fn helm_import_keeps_provenance_and_reports_unsupported_controls() {
         let params = HelmiraParams::default();
         let imported = parse_helm(
@@ -126,7 +165,7 @@ mod tests {
         assert_eq!(imported.values.get(&56), Some(&0.5));
         assert_eq!(imported.values.get(&57), Some(&13.0));
         assert_eq!(imported.values.get(&58), Some(&15.0));
-        assert_eq!(imported.values.get(&59), Some(&-0.25));
+        assert_eq!(imported.values.get(&59), Some(&(-0.25 / 32.0)));
         assert!(
             !imported
                 .warnings
@@ -144,6 +183,7 @@ use serde_json::{Map, Value, json};
 
 #[derive(Clone)]
 pub(crate) struct Preset {
+    pub legacy_modulation: bool,
     pub name: String,
     pub author: String,
     pub category: String,
@@ -152,6 +192,21 @@ pub(crate) struct Preset {
     pub values: BTreeMap<u32, f64>,
     pub source_helm: Option<String>,
     pub warnings: Vec<String>,
+}
+
+pub(crate) fn legacy_defaults() -> [(u32, f64); 10] {
+    [
+        (2, 0.109545),
+        (3, 1.5),
+        (5, 0.3),
+        (29, 1.5),
+        (31, 1.5),
+        (33, 1.5),
+        (35, 1.5),
+        (38, 1.0),
+        (43, 1.0),
+        (49, 1.0),
+    ]
 }
 
 fn defaults(params: &dyn Params) -> BTreeMap<u32, f64> {
@@ -379,6 +434,9 @@ pub(crate) fn parse_helm(text: &str, params: &dyn Params) -> Result<Preset, Stri
         if matches!(id, 38 | 43 | 49 | 105) {
             value = 2.0_f64.powf(value);
         }
+        if matches!(id, 2 | 3 | 5 | 28 | 29 | 31 | 32 | 33 | 35) {
+            value = value.clamp(0.0, 4.0).powi(2);
+        }
         let info = infos
             .iter()
             .find(|info| info.id == id)
@@ -507,7 +565,7 @@ pub(crate) fn parse_helm(text: &str, params: &dyn Params) -> Result<Preset, Stri
             "osc_feedback_transpose" | "feedback_transpose" => Some(42),
             "osc_feedback_tune" | "feedback_tune" => Some(43),
             "poly_lfo_amp" => Some(44),
-            "poly_lfo_freq" => Some(45),
+            "poly_lfo_freq" | "poly_lfo_frequency" => Some(45),
             "poly_lfo_wave" => Some(46),
             "formant_x" => Some(47),
             "formant_y" => Some(48),
@@ -519,10 +577,10 @@ pub(crate) fn parse_helm(text: &str, params: &dyn Params) -> Result<Preset, Stri
             "portamento" => Some(54),
             "master" | "volume" => Some(55),
             "mono_lfo_1_amp" | "mono_lfo1_amp" => Some(56),
-            "mono_lfo_1_freq" | "mono_lfo1_freq" => Some(57),
+            "mono_lfo_1_freq" | "mono_lfo1_freq" | "mono_lfo_1_frequency" => Some(57),
             "mono_lfo_1_wave" | "mono_lfo1_wave" => Some(58),
             "mono_lfo_2_amp" | "mono_lfo2_amp" => Some(59),
-            "mono_lfo_2_freq" | "mono_lfo2_freq" => Some(60),
+            "mono_lfo_2_freq" | "mono_lfo2_freq" | "mono_lfo_2_frequency" => Some(60),
             "mono_lfo_2_wave" | "mono_lfo2_wave" => Some(61),
             "smooth_random_amp" | "smooth_rnd_amp" => Some(62),
             "smooth_random_smooth" | "smooth_rnd_smooth" => Some(63),
@@ -556,7 +614,13 @@ pub(crate) fn parse_helm(text: &str, params: &dyn Params) -> Result<Preset, Stri
             let id = 54 + slot * 3;
             values.insert(id, f64::from(source));
             values.insert(id + 1, f64::from(destination));
-            values.insert(id + 2, amount.clamp(-1.0, 1.0));
+            let normalized = amount / f64::from(crate::voice::route_scale(destination));
+            if !(-1.0..=1.0).contains(&normalized) {
+                warnings.push(format!(
+                    "Helm-Modulationsbetrag begrenzt: {src} → {dst} ({amount})"
+                ));
+            }
+            values.insert(id + 2, normalized.clamp(-1.0, 1.0));
             slot += 1;
             continue;
         }
@@ -568,6 +632,7 @@ pub(crate) fn parse_helm(text: &str, params: &dyn Params) -> Result<Preset, Stri
         "{mapped} Helm-Controls übernommen; Klangabweichungen möglich"
     ));
     Ok(Preset {
+        legacy_modulation: false,
         name: root
             .get("patch_name")
             .and_then(Value::as_str)
@@ -597,11 +662,12 @@ pub(crate) fn parse_helm(text: &str, params: &dyn Params) -> Result<Preset, Stri
 
 pub(crate) fn serialize_native(preset: &Preset) -> Result<Vec<u8>, String> {
     serde_json::to_vec_pretty(&json!({
-        "format": "helmira", "version": 1, "name": preset.name,
+        "format": "helmira", "version": 2, "name": preset.name,
         "author": preset.author, "category": preset.category,
         "license": preset.license, "changes": preset.changes,
         "parameters": preset.values, "source_helm": preset.source_helm,
         "warnings": preset.warnings,
+        "legacy_modulation": preset.legacy_modulation,
     }))
     .map_err(|e| e.to_string())
 }
@@ -612,7 +678,7 @@ pub(crate) fn parse_native(bytes: &[u8], params: &dyn Params) -> Result<Preset, 
         .as_object()
         .ok_or("Helmira-Preset muss ein JSON-Objekt sein")?;
     if root.get("format").and_then(Value::as_str) != Some("helmira")
-        || root.get("version").and_then(Value::as_u64) != Some(1)
+        || !matches!(root.get("version").and_then(Value::as_u64), Some(1 | 2))
     {
         return Err("Unbekannte Helmira-Preset-Version".into());
     }
@@ -628,6 +694,7 @@ pub(crate) fn parse_native(bytes: &[u8], params: &dyn Params) -> Result<Preset, 
             "parameters",
             "source_helm",
             "warnings",
+            "legacy_modulation",
         ]
         .contains(&key.as_str())
         {
@@ -635,6 +702,10 @@ pub(crate) fn parse_native(bytes: &[u8], params: &dyn Params) -> Result<Preset, 
         }
     }
     let mut values = defaults(params);
+    // v1 stores seconds/Hz already; preserve even omitted v1 defaults.
+    if root.get("version").and_then(Value::as_u64) == Some(1) {
+        values.extend(legacy_defaults());
+    }
     let infos = params.param_infos();
     let saved = root
         .get("parameters")
@@ -689,6 +760,13 @@ pub(crate) fn parse_native(bytes: &[u8], params: &dyn Params) -> Result<Preset, 
         _ => return Err("source_helm muss Text oder null sein".into()),
     };
     Ok(Preset {
+        legacy_modulation: if root.get("version").and_then(Value::as_u64) == Some(1) {
+            true
+        } else {
+            root.get("legacy_modulation")
+                .and_then(Value::as_bool)
+                .ok_or("legacy_modulation fehlt oder ungültig")?
+        },
         name,
         author,
         category,

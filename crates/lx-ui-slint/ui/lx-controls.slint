@@ -10,6 +10,7 @@ export component LxKnob inherits VerticalLayout {
     in property <string> hover-label: root.label;
     in property <string> hover-unit: "";
     in property <float> display-multiply: 1.0;
+    in property <bool> display-exp2: false;
     in property <int> display-decimals: 2;
     in-out property <float> value: 0.5;
     in property <string> value-text: "";
@@ -41,7 +42,7 @@ export component LxKnob inherits VerticalLayout {
         return "\{round(v * 100.0) / 100.0}";
     }
     pure function format-mod-amount(v: float) -> string { return "\{round(v * 100.0) / 100.0}"; }
-    property <string> hover-display: root.hover-label + ": " + (root.display-multiply == 1.0 ? root.format-display(root.value) : round(root.value * root.display-multiply)) + (root.hover-unit == "" ? "" : " " + root.hover-unit) + (root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? "  mod " + root.format-mod-amount(ta.mod_drag_active ? ta.mod_preview_amount : root.mod-current-amount) : "");
+    property <string> hover-display: root.hover-label + ": " + root.format-display((root.display-exp2 ? pow(2, root.value) : root.value) * root.display-multiply) + (root.hover-unit == "" ? "" : " " + root.hover-unit) + (root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? "  mod " + root.format-mod-amount(ta.mod_drag_active ? ta.mod_preview_amount : root.mod-current-amount) : "");
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     spacing: Lx.knob-gap;
