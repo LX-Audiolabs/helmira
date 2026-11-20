@@ -273,14 +273,16 @@ export component AdsrDisplay inherits Rectangle {
     clip: true;
 
     // Envelope geometry → SVG path (viewBox 0..100 × 0..60). Same style as filter_response.
+    // Proportional A/D/S/R shares; sustain has a fixed min width so stages stay left→right.
     property <float> aa: max(root.a, 0.04);
     property <float> dd: max(root.d, 0.04);
     property <float> rr: max(root.r, 0.04);
     property <float> sus: clamp(root.s, 0.0, 1.0);
-    property <float> tot: root.aa + root.dd + root.rr + 0.5;
+    property <float> ss: 0.5;
+    property <float> tot: root.aa + root.dd + root.ss + root.rr;
     property <float> peak-x: 100.0 * root.aa / root.tot;
     property <float> decay-x: root.peak-x + 100.0 * root.dd / root.tot;
-    property <float> sus-x: min(root.decay-x + 16.0, 86.0);
+    property <float> sus-x: root.decay-x + 100.0 * root.ss / root.tot;
     property <float> sus-y: 56.0 - 48.0 * root.sus;
     property <string> line-cmds:
         "M 0 56 L \{root.peak-x} 8 L \{root.decay-x} \{root.sus-y} L \{root.sus-x} \{root.sus-y} L 100 56";

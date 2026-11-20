@@ -47,6 +47,146 @@ mod mod_route_editor_tests {
         }
     }
 
+    slint::slint! {
+        #[edition = "1.19"]
+        import { DragValue } from "ui/drag_value.slint";
+        export component NumericProbe inherits Window {
+            width: 120px;
+            height: 70px;
+            in-out property <float> value: 9;
+            in property <float> minimum: 0;
+            in property <float> maximum: 11;
+            in property <float> step: 1;
+            in property <int> armed-source: -1;
+            DragValue {
+                x: 10px;
+                y: 10px;
+                width: 48px;
+                height: 20px;
+                value <=> root.value;
+                minimum: root.minimum;
+                maximum: root.maximum;
+                step: root.step;
+                mod-armed-source: root.armed-source;
+                mod-dest-id: 49;
+                choices: ["32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
+            }
+        }
+    }
+
+    fn click_numeric(ui: &NumericProbe) {
+        click_numeric_button(ui, slint::platform::PointerEventButton::Left);
+    }
+
+    fn click_numeric_button(ui: &NumericProbe, button: slint::platform::PointerEventButton) {
+        let position = slint::LogicalPosition::new(30.0, 20.0);
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::PointerMoved { position });
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::PointerPressed { position, button });
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::PointerReleased { position, button });
+    }
+
+    #[test]
+    fn clicking_a_numeric_tempo_button_advances_one_step() {
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = NumericProbe::new().unwrap();
+        click_numeric(&ui);
+        assert_eq!(ui.get_value(), 10.0);
+    }
+
+    #[test]
+    fn right_clicking_a_numeric_tempo_button_steps_down_one() {
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = NumericProbe::new().unwrap();
+        assert_eq!(ui.get_value(), 9.0); // 1/16
+        click_numeric_button(&ui, slint::platform::PointerEventButton::Right);
+        assert_eq!(ui.get_value(), 8.0); // 1/8
+    }
+
+    #[test]
+    fn clicking_a_continuous_numeric_button_changes_its_value() {
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = NumericProbe::new().unwrap();
+        ui.set_minimum(0.0);
+        ui.set_maximum(1.0);
+        ui.set_step(0.0);
+        ui.set_value(0.5);
+        click_numeric(&ui);
+        assert!((ui.get_value() - 0.51).abs() < 1e-6);
+    }
+
+    #[test]
+    fn clicking_armed_numeric_field_does_not_change_the_base_value() {
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = NumericProbe::new().unwrap();
+        ui.set_armed_source(2);
+        click_numeric(&ui);
+        assert_eq!(ui.get_value(), 9.0);
+    }
+
+    #[test]
+    fn dragging_a_numeric_tempo_button_keeps_step_control() {
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = NumericProbe::new().unwrap();
+        let position = slint::LogicalPosition::new(30.0, 20.0);
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::PointerMoved { position });
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::PointerPressed {
+                position,
+                button: slint::platform::PointerEventButton::Left,
+            });
+        for y in [24.0, 28.0] {
+            ui.window()
+                .dispatch_event(slint::platform::WindowEvent::PointerMoved {
+                    position: slint::LogicalPosition::new(30.0, y),
+                });
+        }
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::PointerReleased {
+                position: slint::LogicalPosition::new(30.0, 28.0),
+                button: slint::platform::PointerEventButton::Left,
+            });
+        assert_eq!(ui.get_value(), 8.0);
+    }
+
+    /// Mirrors ui/adsr_display.slint proportional A/D/S/R geometry (min sustain share 0.5).
+    fn adsr_stage_xs(a: f32, d: f32, r: f32) -> (f32, f32, f32) {
+        let aa = a.max(0.04);
+        let dd = d.max(0.04);
+        let rr = r.max(0.04);
+        let ss = 0.5_f32;
+        let tot = aa + dd + ss + rr;
+        let peak_x = 100.0 * aa / tot;
+        let decay_x = peak_x + 100.0 * dd / tot;
+        let sus_x = decay_x + 100.0 * ss / tot;
+        (peak_x, decay_x, sus_x)
+    }
+
+    #[test]
+    fn adsr_geometry_keeps_stages_left_to_right_even_with_long_decay() {
+        // Old layout: fixed +16 / cap 86 put sus-x left of decay-x when D is long.
+        for (a, d, r) in [(0.2, 12.0, 0.2), (14.0, 14.0, 14.0), (0.0, 16.0, 0.0)] {
+            let (peak_x, decay_x, sus_x) = adsr_stage_xs(a, d, r);
+            assert!(peak_x < decay_x, "A peak must precede decay ({a},{d},{r})");
+            assert!(
+                decay_x < sus_x,
+                "sustain must start after decay ({a},{d},{r})"
+            );
+            assert!(sus_x < 100.0, "release needs remaining width ({a},{d},{r})");
+        }
+    }
+
+    #[test]
+    fn editor_accepts_the_build_version() {
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = AppWindow::new().unwrap();
+        ui.set_version(env!("CARGO_PKG_VERSION").into());
+        assert_eq!(ui.get_version().as_str(), env!("CARGO_PKG_VERSION"));
+    }
+
     #[test]
     fn envelope_depth_starts_at_base_instead_of_mirroring() {
         i_slint_backend_testing::init_no_event_loop();
@@ -292,6 +432,7 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
         ui_zoom,
         move |ctx| {
             let ui = AppWindow::new().expect("create Helmira window");
+            ui.set_version(env!("CARGO_PKG_VERSION").into());
             ui.set_ui_zoom_percent(zoom_build.percent() as i32);
             {
                 use crate::controls::helmira_controls;

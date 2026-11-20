@@ -133,16 +133,23 @@ export component DragValue inherits VerticalLayout {
             property <bool> amount-drag-active: false;
             property <bool> amount-drag-moved: false;
             property <bool> block-base-drag: false;
+            property <bool> suppress-click: false;
+            property <bool> value-dragged: false;
 
             pointer-event(e) => {
                 if e.kind == PointerEventKind.down {
                     if e.button == PointerEventButton.right {
+                        self.suppress-click = true;
                         self.amount-drag-active = false;
                         self.amount-drag-moved = false;
                         self.block-base-drag = false;
-                        root.value = root.default-value;
+                        // Discrete (tempo 1/16 etc.): step down. Continuous: reset default.
+                        root.value = root.step > 0
+                            ? root.apply_delta(root.value, 8px)
+                            : root.default-value;
                         root.changed(root.value);
                     } else if e.button == PointerEventButton.left && e.modifiers.control {
+                        self.suppress-click = true;
                         self.amount-drag-active = false;
                         self.block-base-drag = true;
                         // Inspect lists routes for this dest even when no source is armed.
@@ -150,6 +157,8 @@ export component DragValue inherits VerticalLayout {
                             root.mod-inspect(0, root.mod-dest-id);
                         }
                     } else if e.button == PointerEventButton.left {
+                        self.suppress-click = false;
+                        self.value-dragged = false;
                         self.block-base-drag = false;
                         self.amount-drag-active = root.mod-armed-source >= 0 && root.mod-dest-id >= 0;
                         self.amount-drag-moved = false;
@@ -167,6 +176,12 @@ export component DragValue inherits VerticalLayout {
                     self.block-base-drag = false;
                 }
             }
+            clicked => {
+                if self.suppress-click { self.suppress-click = false; return; }
+                if self.value-dragged || (root.mod-armed-source >= 0 && root.mod-dest-id >= 0) { return; }
+                root.value = root.apply_delta(root.value, root.step > 0 ? -8px : -root.drag-scale * 1px / 100.0);
+                root.changed(root.value);
+            }
             moved => {
                 if !self.pressed || self.block-base-drag { return; }
                 if self.amount-drag-active && root.mod-armed-source >= 0 && root.mod-dest-id >= 0 {
@@ -177,7 +192,9 @@ export component DragValue inherits VerticalLayout {
                     return;
                 }
                 if root.mod-armed-source >= 0 && root.mod-dest-id >= 0 { return; }
-                root.value = root.apply_delta(self.start-val, self.mouse-y - self.start-y * 1px);
+                let next = root.apply_delta(self.start-val, self.mouse-y - self.start-y * 1px);
+                self.value-dragged = self.value-dragged || next != self.start-val;
+                root.value = next;
                 root.changed(root.value);
             }
         }
