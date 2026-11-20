@@ -87,6 +87,8 @@ export component FormantXy inherits VerticalLayout {
     in property <bool> active: true;
     in property <int> mod-armed-source: -1;
     in property <float> mod-x-amount: 0.0;
+    in property <bool> mod-x-unipolar: false;
+    in property <bool> mod-y-unipolar: false;
     in property <float> mod-y-amount: 0.0;
     in property <float> mod-source-level: 0.0;
     in property <float> mod-live-delta-x: 0.0;
@@ -120,6 +122,7 @@ export component FormantXy inherits VerticalLayout {
             mod-armed-source: root.mod-armed-source;
             mod-dest-id: 48;
             mod-current-amount: root.mod-y-amount;
+            mod-source-unipolar: root.mod-y-unipolar;
             mod-source-level: root.mod-source-level;
             mod-live-delta-norm: root.mod-live-delta-y;
             mod-has-route: root.mod-has-route-y;
@@ -139,6 +142,7 @@ export component FormantXy inherits VerticalLayout {
         mod-armed-source: root.mod-armed-source;
         mod-dest-id: 47;
         mod-current-amount: root.mod-x-amount;
+        mod-source-unipolar: root.mod-x-unipolar;
         mod-source-level: root.mod-source-level;
         mod-live-delta-norm: root.mod-live-delta-x;
         mod-has-route: root.mod-has-route-x;

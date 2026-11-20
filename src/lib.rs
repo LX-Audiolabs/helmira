@@ -69,7 +69,8 @@ pub struct HelmiraParams {
         name = "Width",
         range = "linear(0, 200)",
         default = 100.0,
-        unit = "%"
+        unit = "%",
+        smooth = "exp(10)"
     )]
     pub width: FloatParam,
 
@@ -1002,6 +1003,8 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub velocity_track: FloatParam,
+    // CHUNKED default (AURA): host automation of Arp On splits process chunks
+    // so Helmira sees the edge at the event time without an internal segmenter.
     #[param(id = 178, name = "Arp On", range = "linear(0, 1)", default = 0.0)]
     pub arp_on: FloatParam,
     #[param(
@@ -1256,6 +1259,8 @@ impl PluginLogic for Helmira {
     }
 
     fn init(params: &Self::Params, sample_rate: f64) -> Self::DspState {
+        params.set_sample_rate(sample_rate);
+        params.snap_smoothers();
         voice::DspState::new_with_params(sample_rate, params)
     }
 
@@ -1416,13 +1421,15 @@ mod tests {
             .find(|preset| preset.key == "basic-saw")
             .expect("Basic Saw preset");
         assert!(Helmira::apply_factory_preset(&params, preset));
-        assert!(params.legacy_modulation.load(Ordering::Relaxed));
+        assert!(!params.legacy_modulation.load(Ordering::Relaxed));
         assert_eq!(params.get_plain(9), Some(4.0));
         assert_eq!(params.get_plain(6), Some(0.7));
         assert_eq!(params.get_plain(142), Some(1.0));
         assert_eq!(params.get_plain(143), Some(90.0));
         assert_eq!(params.get_plain(2), Some(0.01));
         assert_eq!(params.get_plain(5), Some(0.2));
+        // Baked former v1 legacy defaults (amp decay still 1.5, not new 2.25).
+        assert_eq!(params.get_plain(3), Some(1.5));
     }
 
     #[test]
@@ -2324,6 +2331,35 @@ mod tests {
     }
 
     #[test]
+    fn output_width_ramps_instead_of_jumping() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(6, 1.0);
+        params.set_plain(9, 4.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(14, 0.0);
+        params.set_plain(17, 0.0);
+        params.set_plain(22, 3.0);
+        params.set_plain(23, 20.0);
+        params.set_plain(175, 1.0);
+        params.set_plain(206, 0.0);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        let _ = render_block(&mut state, &params, notes, 512, 48_000.0);
+        // No snap: host-like automation should ramp, not zipper.
+        params.set_plain(206, 200.0);
+        assert!(params.width.is_smoothing());
+        let (left, right, _) = render_block(&mut state, &params, NoteBuffer::new(), 64, 48_000.0);
+        let early = stereo_width(&left[..8], &right[..8]);
+        let late = stereo_width(&left[56..], &right[56..]);
+        assert!(
+            late > early,
+            "width smoother must open the image over samples"
+        );
+    }
+
+    #[test]
     fn output_width_scales_side_signal() {
         let render = |width: f64| {
             let params = HelmiraParams::default();
@@ -2336,8 +2372,9 @@ mod tests {
             assert_eq!(params.get_plain(206), Some(100.0));
             params.set_plain(206, width);
             let mut state = Helmira::init(&params, 48_000.0);
+            // init snaps smoothers so steady-state side ratio is exact.
             let mut notes = NoteBuffer::new();
-            notes.push(NoteEvent::on(0, 1, 69, 1.0));
+            notes.push(NoteEvent::on(0, 1, 60, 1.0));
             let (left, right, _) = render_block(&mut state, &params, notes, 2048, 48_000.0);
             (left, right)
         };
@@ -2476,6 +2513,19 @@ mod tests {
                 .iter()
                 .chain(&right[2048..])
                 .all(|s| s.abs() < 1e-6)
+        );
+    }
+
+    #[test]
+    fn arp_on_is_chunked_for_sample_accurate_host_automation() {
+        let info = HelmiraParams::default()
+            .param_infos()
+            .into_iter()
+            .find(|info| info.id == 178)
+            .expect("Arp On");
+        assert!(
+            info.flags.contains(ParamFlags::CHUNKED),
+            "AURA splits process on CHUNKED params so Arp On edges land at event time"
         );
     }
 

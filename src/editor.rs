@@ -18,6 +18,103 @@ use crate::{file_dialog, preset};
 mod mod_route_editor_tests {
     use super::*;
 
+    slint::slint! {
+        #[edition = "1.19"]
+        import { FilterHBar, FilterVBar } from "ui/filter_response.slint";
+        export component SpanProbe inherits Window {
+            in property <int> source: 0;
+            in property <float> amount: 0.25;
+            in property <float> base: 0.5;
+            in property <bool> unipolar: true;
+            out property <float> low: bar.depth-lo;
+            out property <float> high: bar.depth-hi;
+            out property <float> vertical-low: vertical.depth-lo;
+            out property <float> vertical-high: vertical.depth-hi;
+            bar := FilterHBar {
+                value: root.base;
+                mod-dest-id: 2;
+                mod-armed-source: root.source;
+                mod-current-amount: root.amount;
+                mod-source-unipolar: root.unipolar;
+            }
+            vertical := FilterVBar {
+                value: root.base;
+                mod-dest-id: 2;
+                mod-armed-source: root.source;
+                mod-current-amount: root.amount;
+                mod-source-unipolar: root.unipolar;
+            }
+        }
+    }
+
+    #[test]
+    fn envelope_depth_starts_at_base_instead_of_mirroring() {
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = SpanProbe::new().unwrap();
+        let editor = AppWindow::new().unwrap();
+        for source in 0..14 {
+            editor.set_armed_mod_src(source);
+            let unipolar = editor.invoke_route_source_is_unipolar(2);
+            assert_eq!(unipolar, matches!(source, 0..=2 | 9..=12));
+            ui.set_source(source);
+            ui.set_unipolar(unipolar);
+            for (amount, low, high) in if unipolar {
+                [(0.25, 0.5, 0.75), (-0.25, 0.25, 0.5)]
+            } else {
+                [(0.25, 0.25, 0.75), (-0.25, 0.25, 0.75)]
+            } {
+                ui.set_amount(amount);
+                assert_eq!((ui.get_low(), ui.get_high()), (low, high));
+                assert_eq!((ui.get_vertical_low(), ui.get_vertical_high()), (low, high));
+            }
+        }
+        for (unipolar, amount, low, high) in [
+            (true, 1.0, 0.5, 1.0),
+            (true, -1.0, 0.0, 0.5),
+            (false, 1.0, 0.0, 1.0),
+            (true, 0.0, 0.5, 0.5),
+        ] {
+            ui.set_unipolar(unipolar);
+            ui.set_amount(amount);
+            assert_eq!((ui.get_low(), ui.get_high()), (low, high));
+        }
+    }
+
+    #[test]
+    fn disarmed_span_follows_primary_route_source_and_signed_amount() {
+        i_slint_backend_testing::init_no_event_loop();
+        let editor = AppWindow::new().unwrap();
+        let ui = SpanProbe::new().unwrap();
+        editor.set_route_01_src(0.0);
+        editor.set_route_01_dst(2.0);
+        editor.set_route_01_amt(-0.25);
+        editor.set_route_02_src(3.0);
+        editor.set_route_02_dst(2.0);
+        editor.set_route_02_amt(0.125);
+        for (source, amount, low, high) in [
+            (0.0, -0.25, 0.25, 0.5),
+            (3.0, -0.25, 0.25, 0.75),
+            (2.0, 0.25, 0.5, 0.75),
+        ] {
+            editor.set_route_01_src(source);
+            editor.set_route_01_amt(amount);
+            assert_eq!(editor.invoke_route_source_for(-1, 2), source as i32);
+            ui.set_source(-1);
+            ui.set_unipolar(editor.invoke_route_source_is_unipolar(2));
+            ui.set_amount(editor.invoke_route_amount_for(-1, 2));
+            assert_eq!((ui.get_low(), ui.get_high()), (low, high));
+        }
+        editor.set_route_01_amt(0.0);
+        assert_eq!(editor.invoke_route_source_for(-1, 2), 3);
+        assert!(!editor.invoke_route_source_is_unipolar(2));
+        editor.set_route_02_amt(0.0);
+        assert_eq!(editor.invoke_route_source_for(-1, 2), -1);
+        assert_eq!(editor.invoke_route_amount_for(-1, 2), 0.0);
+        editor.set_armed_mod_src(1);
+        assert!(editor.invoke_route_source_is_unipolar(2));
+        assert_eq!(editor.invoke_route_source_for(1, 2), 1);
+    }
+
     #[test]
     fn route_slot_picker_prefers_matching_route_then_free_slot() {
         let mut plains = [(0.0, 0.0, 0.0); 16];

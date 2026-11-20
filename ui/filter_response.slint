@@ -1,5 +1,6 @@
 // Helm-like filter graph + edge bars. Lightweight display approx — no binding storm.
 import { Lx } from "../crates/lx-ui-slint/ui/lx-theme.slint";
+import { LxModulation } from "../crates/lx-ui-slint/ui/lx-modulation.slint";
 
 export component FilterVBar inherits Rectangle {
     in property <string> hover-label: "Filter Resonance";
@@ -14,6 +15,7 @@ export component FilterVBar inherits Rectangle {
     in property <int> mod-armed-source: -1;
     in property <int> mod-dest-id: -1;
     in property <float> mod-current-amount: 0.0;
+    in property <bool> mod-source-unipolar: false;
     in property <float> mod-source-level: 0.0;
     in property <float> mod-live-delta-norm: 0.0;
     in property <bool> mod-has-route: false;
@@ -34,8 +36,8 @@ export component FilterVBar inherits Rectangle {
     property <float> live-norm: root.mod-armed-source >= 0
         ? clamp(norm + paint-amount * root.mod-source-level, 0, 1)
         : clamp(norm + root.mod-live-delta-norm, 0, 1);
-    property <float> depth-lo: clamp(norm - abs(paint-amount), 0, 1);
-    property <float> depth-hi: clamp(norm + abs(paint-amount), 0, 1);
+    out property <float> depth-lo: LxModulation.span-low(norm, paint-amount, root.mod-source-unipolar);
+    out property <float> depth-hi: LxModulation.span-high(norm, paint-amount, root.mod-source-unipolar);
     pure function format-display(v: float) -> string {
         if root.display-decimals <= 0 { return "\{round(v)}"; }
         if root.display-decimals == 1 { return "\{round(v * 10.0) / 10.0}"; }
@@ -160,6 +162,7 @@ export component FilterHBar inherits Rectangle {
     in property <int> mod-armed-source: -1;
     in property <int> mod-dest-id: -1;
     in property <float> mod-current-amount: 0.0;
+    in property <bool> mod-source-unipolar: false;
     in property <float> mod-source-level: 0.0;
     in property <float> mod-live-delta-norm: 0.0;
     in property <bool> mod-has-route: false;
@@ -181,8 +184,8 @@ export component FilterHBar inherits Rectangle {
     property <float> live-norm: root.mod-armed-source >= 0
         ? clamp(norm + paint-amount * root.mod-source-level, 0, 1)
         : clamp(norm + root.mod-live-delta-norm, 0, 1);
-    property <float> depth-lo: clamp(norm - abs(paint-amount), 0, 1);
-    property <float> depth-hi: clamp(norm + abs(paint-amount), 0, 1);
+    out property <float> depth-lo: LxModulation.span-low(norm, paint-amount, root.mod-source-unipolar);
+    out property <float> depth-hi: LxModulation.span-high(norm, paint-amount, root.mod-source-unipolar);
     pure function format-display(v: float) -> string {
         if root.display-decimals <= 0 { return "\{round(v)}"; }
         if root.display-decimals == 1 { return "\{round(v * 10.0) / 10.0}"; }

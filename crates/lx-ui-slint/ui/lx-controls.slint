@@ -2,6 +2,7 @@
 // (LX UI ships its own components; @aura is available via aura-build but unused here).
 
 import { Lx } from "lx-theme.slint";
+import { LxModulation } from "lx-modulation.slint";
 
 // ─── Compact amber knob ──────────────────────────────────────────────────────
 
@@ -29,6 +30,7 @@ export component LxKnob inherits VerticalLayout {
     in property <int> mod-armed-source: -1;
     in property <int> mod-dest-id: -1;
     in property <float> mod-current-amount: 0.0;
+    in property <bool> mod-source-unipolar: false;
     in property <float> mod-source-level: 0.0;
     in property <float> mod-live-delta-norm: 0.0;
     in property <bool> mod-has-route: false;
@@ -216,7 +218,7 @@ export component LxKnob inherits VerticalLayout {
             height: parent.height;
             viewbox-x: 0; viewbox-y: 0;
             viewbox-width: 100; viewbox-height: 100;
-            commands: root.knob_arc_span_commands(50, 50, 30, clamp(root.norm - max(abs(root.mod-paint-amount), 0.02), 0, 1), clamp(root.norm + max(abs(root.mod-paint-amount), 0.02), 0, 1));
+            commands: root.knob_arc_span_commands(50, 50, 30, LxModulation.span-low(root.norm, root.mod-paint-amount, root.mod-source-unipolar), LxModulation.span-high(root.norm, root.mod-paint-amount, root.mod-source-unipolar));
             stroke: Lx.green;
             stroke-width: 1.5px;
             fill: transparent;

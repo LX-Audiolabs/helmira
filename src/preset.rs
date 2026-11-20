@@ -38,8 +38,10 @@ mod tests {
         assert_eq!(preset.values[&3], 1.5);
         assert_eq!(preset.values[&38], 0.01);
         assert_eq!(preset.values[&43], 1.0);
+        assert!(preset.legacy_modulation);
         let saved: Value = serde_json::from_slice(&serialize_native(&preset).unwrap()).unwrap();
         assert_eq!(saved["version"], 2);
+        assert_eq!(saved["legacy_modulation"], true);
     }
 
     #[test]

@@ -1,5 +1,6 @@
 // Helm-style text rotary: show number, vertical drag changes value. No typing required.
 import { Lx } from "../crates/lx-ui-slint/ui/lx-theme.slint";
+import { LxModulation } from "../crates/lx-ui-slint/ui/lx-modulation.slint";
 
 export component DragValue inherits VerticalLayout {
     in property <string> label: "";
@@ -21,6 +22,7 @@ export component DragValue inherits VerticalLayout {
     in property <int> mod-armed-source: -1;
     in property <int> mod-dest-id: -1;
     in property <float> mod-current-amount: 0.0;
+    in property <bool> mod-source-unipolar: false;
     in property <float> mod-source-level: 0.0;
     in property <float> mod-live-delta-norm: 0.0;
     in property <bool> mod-has-route: false;
@@ -95,9 +97,9 @@ export component DragValue inherits VerticalLayout {
             : clamp(norm + root.mod-live-delta-norm, 0, 1);
 
         if root.mod-dest-id >= 0 && (root.mod-armed-source >= 0 || root.mod-has-route || abs(root.mod-current-amount) > 0): Rectangle {
-            x: parent.width * clamp(norm - abs(paint-amount), 0, 1);
+            x: parent.width * LxModulation.span-low(norm, paint-amount, root.mod-source-unipolar);
             y: parent.height - 2px;
-            width: max(parent.width * (clamp(norm + abs(paint-amount), 0, 1) - clamp(norm - abs(paint-amount), 0, 1)), 1px);
+            width: max(parent.width * (LxModulation.span-high(norm, paint-amount, root.mod-source-unipolar) - LxModulation.span-low(norm, paint-amount, root.mod-source-unipolar)), 1px);
             height: 1px;
             background: Lx.green;
             opacity: 0.75;

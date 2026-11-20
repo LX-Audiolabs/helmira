@@ -1,6 +1,7 @@
 // Helm envelope: title · [badge | GRAPH | A/D/S/R bars]
 // Path paint copied from working WaveDisplay / FilterResponse (100% size, fit fills, fill+stroke).
 import { Lx } from "../crates/lx-ui-slint/ui/lx-theme.slint";
+import { LxModulation } from "../crates/lx-ui-slint/ui/lx-modulation.slint";
 import { ModSourceBadge } from "mod_source_badge.slint";
 
 export component AdsrStageBar inherits Rectangle {
@@ -13,6 +14,7 @@ export component AdsrStageBar inherits Rectangle {
     in property <int> mod-armed-source: -1;
     in property <int> mod-dest-id: -1;
     in property <float> mod-current-amount: 0.0;
+    in property <bool> mod-source-unipolar: false;
     in property <float> mod-source-level: 0.0;
     in property <float> mod-live-delta-norm: 0.0;
     in property <bool> mod-has-route: false;
@@ -33,8 +35,8 @@ export component AdsrStageBar inherits Rectangle {
     property <float> live-norm: root.mod-armed-source >= 0
         ? clamp(norm + paint-amount * root.mod-source-level, 0, 1)
         : clamp(norm + root.mod-live-delta-norm, 0, 1);
-    property <float> depth-lo: clamp(norm - abs(paint-amount), 0, 1);
-    property <float> depth-hi: clamp(norm + abs(paint-amount), 0, 1);
+    property <float> depth-lo: LxModulation.span-low(norm, paint-amount, root.mod-source-unipolar);
+    property <float> depth-hi: LxModulation.span-high(norm, paint-amount, root.mod-source-unipolar);
     pure function format-mod-amount(v: float) -> string { return "\{round(v * 100.0) / 100.0}"; }
     property <string> hover-display: root.hover-label + ": " + root.value + (root.quadratic ? " s" : "") + (root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? "  mod " + root.format-mod-amount(ta.amount-drag-active ? ta.amount-preview : root.mod-current-amount) : "");
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
@@ -226,6 +228,10 @@ export component AdsrDisplay inherits Rectangle {
     in property <float> mod-amount-d: 0.0;
     in property <float> mod-amount-s: 0.0;
     in property <float> mod-amount-r: 0.0;
+    in property <bool> mod-unipolar-a: false;
+    in property <bool> mod-unipolar-d: false;
+    in property <bool> mod-unipolar-s: false;
+    in property <bool> mod-unipolar-r: false;
     in property <float> mod-source-level: 0.0;
     in property <float> mod-live-delta-a: 0.0;
     in property <float> mod-live-delta-d: 0.0;
@@ -453,6 +459,7 @@ export component AdsrDisplay inherits Rectangle {
                         horizontal-stretch: 1;
                         mod-armed-source: root.armed-source; mod-dest-id: root.dest-base-id < 0 ? -1 : root.dest-base-id;
                         mod-current-amount: root.mod-amount-a;
+                        mod-source-unipolar: root.mod-unipolar-a;
                         mod-source-level: root.mod-source-level; mod-live-delta-norm: root.mod-live-delta-a; mod-has-route: root.mod-has-route-a;
                         mod-amount-changed(src, dst, amount) => { root.mod_amount_changed(src, dst, amount); }
                         mod-inspect(kind, id) => { root.mod_inspect(kind, id); }
@@ -468,6 +475,7 @@ export component AdsrDisplay inherits Rectangle {
                         horizontal-stretch: 1;
                         mod-armed-source: root.armed-source; mod-dest-id: root.dest-base-id < 0 ? -1 : root.dest-base-id + 1;
                         mod-current-amount: root.mod-amount-d;
+                        mod-source-unipolar: root.mod-unipolar-d;
                         mod-source-level: root.mod-source-level; mod-live-delta-norm: root.mod-live-delta-d; mod-has-route: root.mod-has-route-d;
                         mod-amount-changed(src, dst, amount) => { root.mod_amount_changed(src, dst, amount); }
                         mod-inspect(kind, id) => { root.mod_inspect(kind, id); }
@@ -483,6 +491,7 @@ export component AdsrDisplay inherits Rectangle {
                         horizontal-stretch: 1;
                         mod-armed-source: root.armed-source; mod-dest-id: root.dest-base-id < 0 ? -1 : root.dest-base-id + 2;
                         mod-current-amount: root.mod-amount-s;
+                        mod-source-unipolar: root.mod-unipolar-s;
                         mod-source-level: root.mod-source-level; mod-live-delta-norm: root.mod-live-delta-s; mod-has-route: root.mod-has-route-s;
                         mod-amount-changed(src, dst, amount) => { root.mod_amount_changed(src, dst, amount); }
                         mod-inspect(kind, id) => { root.mod_inspect(kind, id); }
@@ -498,6 +507,7 @@ export component AdsrDisplay inherits Rectangle {
                         horizontal-stretch: 1;
                         mod-armed-source: root.armed-source; mod-dest-id: root.dest-base-id < 0 ? -1 : root.dest-base-id + 3;
                         mod-current-amount: root.mod-amount-r;
+                        mod-source-unipolar: root.mod-unipolar-r;
                         mod-source-level: root.mod-source-level; mod-live-delta-norm: root.mod-live-delta-r; mod-has-route: root.mod-has-route-r;
                         mod-amount-changed(src, dst, amount) => { root.mod_amount_changed(src, dst, amount); }
                         mod-inspect(kind, id) => { root.mod_inspect(kind, id); }

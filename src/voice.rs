@@ -689,7 +689,7 @@ pub(crate) fn route_scale(dst: u16) -> f32 {
         60 => 13.0,
         61 => 12.0,
         62..=64 => 1.0,
-        65 => 11.0,
+        65 => 13.0,
         66 => 1.0,
         67 => 31.0,
         68 => 60.0,
@@ -3774,7 +3774,8 @@ impl DspState {
                 let left = buffer.output(0)[i];
                 let right = buffer.output(1)[i];
                 let mid = (left + right) * 0.5;
-                let side = (left - right) * 0.5 * (params.width.value() * 0.01).clamp(0.0, 2.0);
+                // Width is AURA-smoothed (`smooth = exp(10)`); `.read()` advances per sample.
+                let side = (left - right) * 0.5 * (params.width.read() * 0.01).clamp(0.0, 2.0);
                 let (left, right) = self.mono_floor.process(mid + side, mid - side, frequency);
                 let left = left * master_gain;
                 let right = right * master_gain;
@@ -4206,7 +4207,7 @@ pub fn process(
     if params.arp_on.value() >= 0.5 {
         if !state.arp_was_on {
             for voice in &mut state.voices {
-                if voice.assigned && voice.gated && !voice.arp_owned {
+                if voice.assigned && (voice.gated || voice.sustained) && !voice.arp_owned {
                     state.arp.note_on(voice.key, voice.velocity);
                     release_voice(params, voice);
                 }
@@ -4641,6 +4642,62 @@ mod performance_voice_tests {
         off.push(NoteEvent::off(1, 1, 60, 0.0));
         process_test_events(&mut state, &params, off, MidiBuffer::new());
         assert_ne!(state.voices[0].env.state(), EnvelopeState::Release);
+    }
+
+    #[test]
+    fn arp_on_ungates_held_note_with_long_release() {
+        let params = HelmiraParams::default();
+        params.set_plain(2, 0.0);
+        params.set_plain(3, 0.0);
+        params.set_plain(4, 1.0);
+        params.set_plain(5, 2.0);
+        params.set_plain(6, 1.0);
+        params.set_plain(9, 4.0);
+        params.set_plain(10, 0.0);
+        let mut state = DspState::new(48_000.0);
+        let mut on = NoteBuffer::new();
+        on.push(NoteEvent::on(0, 1, 60, 1.0));
+        process_test_events(&mut state, &params, on, MidiBuffer::new());
+        assert!(state.voices[0].gated);
+        params.set_plain(178, 1.0);
+        process_test_events(&mut state, &params, NoteBuffer::new(), MidiBuffer::new());
+        let original = state
+            .voices
+            .iter()
+            .find(|voice| voice.note_id == 1)
+            .expect("original voice still tracked");
+        assert!(!original.gated);
+        assert!(!original.sustained);
+        assert!(!original.arp_owned);
+        assert_eq!(state.arp.held_count(), 1);
+    }
+
+    #[test]
+    fn arp_on_ingests_sustained_held_notes() {
+        let params = HelmiraParams::default();
+        params.set_plain(2, 0.0);
+        params.set_plain(4, 1.0);
+        let mut state = DspState::new(48_000.0);
+        let mut on = NoteBuffer::new();
+        on.push(NoteEvent::on(0, 1, 60, 1.0));
+        let mut pedal_on = MidiBuffer::new();
+        pedal_on.push(0, MidiMessage::control_change(0, 64, 127));
+        process_test_events(&mut state, &params, on, pedal_on);
+        let mut off = NoteBuffer::new();
+        off.push(NoteEvent::off(1, 1, 60, 0.0));
+        process_test_events(&mut state, &params, off, MidiBuffer::new());
+        assert!(state.voices[0].assigned);
+        assert!(state.voices[0].sustained);
+        assert!(!state.voices[0].gated);
+        params.set_plain(178, 1.0);
+        process_test_events(&mut state, &params, NoteBuffer::new(), MidiBuffer::new());
+        assert_eq!(state.arp.held_count(), 1);
+        assert!(
+            !state
+                .voices
+                .iter()
+                .any(|voice| { voice.assigned && voice.sustained && !voice.arp_owned })
+        );
     }
 
     #[test]
@@ -6887,7 +6944,17 @@ mod keyboard_route_tests {
 
     #[test]
     fn poly_route_scales_match_locked_destination_ranges() {
-        for (dst, expected) in [(13, 1.0), (14, 2.0), (15, 32.0), (17, 128.0), (48, 1.0)] {
+        for (dst, expected) in [
+            (13, 1.0),
+            (14, 2.0),
+            (15, 32.0),
+            (17, 128.0),
+            (45, 13.0),
+            (48, 1.0),
+            (57, 13.0),
+            (60, 13.0),
+            (65, 13.0),
+        ] {
             assert_eq!(route_scale(dst), expected, "destination {dst}");
         }
     }

@@ -13,6 +13,8 @@ import { FilterResponse, FilterHBar, FilterVBar } from "filter_response.slint";
 import { FormantXy } from "formant_xy.slint";
 import { OnTitle } from "on_title.slint";
 
+struct ModRoutePreview { source: int, amount: float }
+
 component ModRouteInspectRow inherits Rectangle {
     in property <string> label: "";
     callback disconnect();
@@ -359,8 +361,8 @@ export component AppWindow inherits Window {
         if id == 13 { return root.mod_src_13; }
         return 0;
     }
-    function route_amount_for(source: int, destination: int) -> float {
-        if source < 0 { return root.route_primary_amount(destination); }
+    public pure function route_amount_for(source: int, destination: int) -> float {
+        if source < 0 { return root.route_primary(destination).amount; }
         if abs(root.route_01_amt) >= 0.000001 && round(root.route_01_src) == source * 1.0 && round(root.route_01_dst) == destination * 1.0 { return root.route_01_amt; }
         if abs(root.route_02_amt) >= 0.000001 && round(root.route_02_src) == source * 1.0 && round(root.route_02_dst) == destination * 1.0 { return root.route_02_amt; }
         if abs(root.route_03_amt) >= 0.000001 && round(root.route_03_src) == source * 1.0 && round(root.route_03_dst) == destination * 1.0 { return root.route_03_amt; }
@@ -379,7 +381,7 @@ export component AppWindow inherits Window {
         if abs(root.route_16_amt) >= 0.000001 && round(root.route_16_src) == source * 1.0 && round(root.route_16_dst) == destination * 1.0 { return root.route_16_amt; }
         return 0;
     }
-    function route_primary_amount(destination: int) -> float {
+    pure function route_primary(destination: int) -> ModRoutePreview {
         let largest = max(
             max(
                 max(max(round(root.route_01_dst) == destination * 1.0 ? abs(root.route_01_amt) : 0, round(root.route_02_dst) == destination * 1.0 ? abs(root.route_02_amt) : 0), max(round(root.route_03_dst) == destination * 1.0 ? abs(root.route_03_amt) : 0, round(root.route_04_dst) == destination * 1.0 ? abs(root.route_04_amt) : 0)),
@@ -390,24 +392,31 @@ export component AppWindow inherits Window {
                 max(max(round(root.route_13_dst) == destination * 1.0 ? abs(root.route_13_amt) : 0, round(root.route_14_dst) == destination * 1.0 ? abs(root.route_14_amt) : 0), max(round(root.route_15_dst) == destination * 1.0 ? abs(root.route_15_amt) : 0, round(root.route_16_dst) == destination * 1.0 ? abs(root.route_16_amt) : 0))
             )
         );
-        if largest < 0.000001 { return 0; }
-        if abs(root.route_01_amt) == largest && round(root.route_01_dst) == destination * 1.0 { return root.route_01_amt; }
-        if abs(root.route_02_amt) == largest && round(root.route_02_dst) == destination * 1.0 { return root.route_02_amt; }
-        if abs(root.route_03_amt) == largest && round(root.route_03_dst) == destination * 1.0 { return root.route_03_amt; }
-        if abs(root.route_04_amt) == largest && round(root.route_04_dst) == destination * 1.0 { return root.route_04_amt; }
-        if abs(root.route_05_amt) == largest && round(root.route_05_dst) == destination * 1.0 { return root.route_05_amt; }
-        if abs(root.route_06_amt) == largest && round(root.route_06_dst) == destination * 1.0 { return root.route_06_amt; }
-        if abs(root.route_07_amt) == largest && round(root.route_07_dst) == destination * 1.0 { return root.route_07_amt; }
-        if abs(root.route_08_amt) == largest && round(root.route_08_dst) == destination * 1.0 { return root.route_08_amt; }
-        if abs(root.route_09_amt) == largest && round(root.route_09_dst) == destination * 1.0 { return root.route_09_amt; }
-        if abs(root.route_10_amt) == largest && round(root.route_10_dst) == destination * 1.0 { return root.route_10_amt; }
-        if abs(root.route_11_amt) == largest && round(root.route_11_dst) == destination * 1.0 { return root.route_11_amt; }
-        if abs(root.route_12_amt) == largest && round(root.route_12_dst) == destination * 1.0 { return root.route_12_amt; }
-        if abs(root.route_13_amt) == largest && round(root.route_13_dst) == destination * 1.0 { return root.route_13_amt; }
-        if abs(root.route_14_amt) == largest && round(root.route_14_dst) == destination * 1.0 { return root.route_14_amt; }
-        if abs(root.route_15_amt) == largest && round(root.route_15_dst) == destination * 1.0 { return root.route_15_amt; }
-        if abs(root.route_16_amt) == largest && round(root.route_16_dst) == destination * 1.0 { return root.route_16_amt; }
-        return 0;
+        if largest < 0.000001 { return { source: -1, amount: 0 }; }
+        if abs(root.route_01_amt) == largest && round(root.route_01_dst) == destination * 1.0 { return { source: round(root.route_01_src), amount: root.route_01_amt }; }
+        if abs(root.route_02_amt) == largest && round(root.route_02_dst) == destination * 1.0 { return { source: round(root.route_02_src), amount: root.route_02_amt }; }
+        if abs(root.route_03_amt) == largest && round(root.route_03_dst) == destination * 1.0 { return { source: round(root.route_03_src), amount: root.route_03_amt }; }
+        if abs(root.route_04_amt) == largest && round(root.route_04_dst) == destination * 1.0 { return { source: round(root.route_04_src), amount: root.route_04_amt }; }
+        if abs(root.route_05_amt) == largest && round(root.route_05_dst) == destination * 1.0 { return { source: round(root.route_05_src), amount: root.route_05_amt }; }
+        if abs(root.route_06_amt) == largest && round(root.route_06_dst) == destination * 1.0 { return { source: round(root.route_06_src), amount: root.route_06_amt }; }
+        if abs(root.route_07_amt) == largest && round(root.route_07_dst) == destination * 1.0 { return { source: round(root.route_07_src), amount: root.route_07_amt }; }
+        if abs(root.route_08_amt) == largest && round(root.route_08_dst) == destination * 1.0 { return { source: round(root.route_08_src), amount: root.route_08_amt }; }
+        if abs(root.route_09_amt) == largest && round(root.route_09_dst) == destination * 1.0 { return { source: round(root.route_09_src), amount: root.route_09_amt }; }
+        if abs(root.route_10_amt) == largest && round(root.route_10_dst) == destination * 1.0 { return { source: round(root.route_10_src), amount: root.route_10_amt }; }
+        if abs(root.route_11_amt) == largest && round(root.route_11_dst) == destination * 1.0 { return { source: round(root.route_11_src), amount: root.route_11_amt }; }
+        if abs(root.route_12_amt) == largest && round(root.route_12_dst) == destination * 1.0 { return { source: round(root.route_12_src), amount: root.route_12_amt }; }
+        if abs(root.route_13_amt) == largest && round(root.route_13_dst) == destination * 1.0 { return { source: round(root.route_13_src), amount: root.route_13_amt }; }
+        if abs(root.route_14_amt) == largest && round(root.route_14_dst) == destination * 1.0 { return { source: round(root.route_14_src), amount: root.route_14_amt }; }
+        if abs(root.route_15_amt) == largest && round(root.route_15_dst) == destination * 1.0 { return { source: round(root.route_15_src), amount: root.route_15_amt }; }
+        if abs(root.route_16_amt) == largest && round(root.route_16_dst) == destination * 1.0 { return { source: round(root.route_16_src), amount: root.route_16_amt }; }
+        return { source: -1, amount: 0 };
+    }
+    public pure function route_source_for(source: int, destination: int) -> int {
+        return source >= 0 ? source : root.route_primary(destination).source;
+    }
+    public pure function route_source_is_unipolar(destination: int) -> bool {
+        let source = root.route_source_for(root.armed_mod_src, destination);
+        return (source >= 0 && source <= 2) || (source >= 9 && source <= 12);
     }
     function dest_has_mod_route(destination: int) -> bool {
         return (abs(root.route_01_amt) >= 0.000001 && round(root.route_01_dst) == destination * 1.0)
@@ -780,7 +789,7 @@ export component AppWindow inherits Window {
                     FilterHBar {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 55;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 55); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(55); mod-has-route: root.dest_has_mod_route(55);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 55); mod-source-unipolar: root.route_source_is_unipolar(55); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(55); mod-has-route: root.dest_has_mod_route(55);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                         hover-label: "Master"; indication: root.master_indication; value <=> root.master;
                         minimum: 0; maximum: 1; default-value: 0.8;
@@ -873,7 +882,7 @@ export component AppWindow inherits Window {
                                                 LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 7;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 7); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(7); mod-has-route: root.dest_has_mod_route(7);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 7); mod-source-unipolar: root.route_source_is_unipolar(7); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(7); mod-has-route: root.dest_has_mod_route(7);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Cross Modulation";
                                                     display-multiply: 200; hover-unit: "%";
                                                     horizontal-stretch: 0;
@@ -908,7 +917,7 @@ export component AppWindow inherits Window {
                                                 LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 11;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 11); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(11); mod-has-route: root.dest_has_mod_route(11);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 11); mod-source-unipolar: root.route_source_is_unipolar(11); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(11); mod-has-route: root.dest_has_mod_route(11);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 1 Tune";
                                                     indication: root.osc1_tune_indication;
                                                     label: "TUNE"; value <=> root.osc1_tune; minimum: -1; maximum: 1;
@@ -918,7 +927,7 @@ export component AppWindow inherits Window {
                                                 LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 9;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 9); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(9); mod-has-route: root.dest_has_mod_route(9);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 9); mod-source-unipolar: root.route_source_is_unipolar(9); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(9); mod-has-route: root.dest_has_mod_route(9);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 1 Transpose"; hover-unit: "st";
                                                     indication: root.osc1_transpose_indication;
                                                     label: "TRANS"; value <=> root.osc1_transpose; minimum: -48; maximum: 48;
@@ -935,7 +944,7 @@ export component AppWindow inherits Window {
                                                         if round(root.osc1_wave) != 11: DragValue {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 34;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 34); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(34); mod-has-route: root.dest_has_mod_route(34);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 34); mod-source-unipolar: root.route_source_is_unipolar(34); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(34); mod-has-route: root.dest_has_mod_route(34);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 1 Unison Voices";
                                                             value <=> root.osc1_uni_voices; minimum: 1; maximum: 15; step: 1;
                                                             default-value: 1; decimals: 0; field-width: 22px; field-height: 16px;
@@ -945,7 +954,7 @@ export component AppWindow inherits Window {
                                                         DragValue {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 35;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 35); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(35); mod-has-route: root.dest_has_mod_route(35);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 35); mod-source-unipolar: root.route_source_is_unipolar(35); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(35); mod-has-route: root.dest_has_mod_route(35);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 1 Unison Detune";
                                                             value <=> root.osc1_uni_detune; minimum: 0; maximum: 100;
                                                             default-value: 10; decimals: 2; field-width: 42px; field-height: 16px;
@@ -958,7 +967,7 @@ export component AppWindow inherits Window {
                                                         DragValue {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 38;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 38); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(38); mod-has-route: root.dest_has_mod_route(38);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 38); mod-source-unipolar: root.route_source_is_unipolar(38); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(38); mod-has-route: root.dest_has_mod_route(38);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 1 Spread";
                                                             value <=> root.osc1_spread; minimum: 0; maximum: 1;
                                                             default-value: 0; decimals: 2; field-width: 42px; field-height: 16px;
@@ -967,7 +976,7 @@ export component AppWindow inherits Window {
                                                         if round(root.osc1_wave) == 11: DragValue {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 40;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 40); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(40); mod-has-route: root.dest_has_mod_route(40);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 40); mod-source-unipolar: root.route_source_is_unipolar(40); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(40); mod-has-route: root.dest_has_mod_route(40);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 1 Supersaw Mix";
                                                             value <=> root.osc1_supersaw_mix; minimum: 0; maximum: 1;
                                                             default-value: 0.5; decimals: 2; field-width: 42px; field-height: 16px;
@@ -1002,7 +1011,7 @@ export component AppWindow inherits Window {
                                                         if round(root.osc2_wave) != 11: DragValue {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 36;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 36); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(36); mod-has-route: root.dest_has_mod_route(36);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 36); mod-source-unipolar: root.route_source_is_unipolar(36); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(36); mod-has-route: root.dest_has_mod_route(36);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 2 Unison Voices";
                                                             value <=> root.osc2_uni_voices; minimum: 1; maximum: 15; step: 1;
                                                             default-value: 1; decimals: 0; field-width: 22px; field-height: 16px;
@@ -1012,7 +1021,7 @@ export component AppWindow inherits Window {
                                                         DragValue {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 37;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 37); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(37); mod-has-route: root.dest_has_mod_route(37);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 37); mod-source-unipolar: root.route_source_is_unipolar(37); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(37); mod-has-route: root.dest_has_mod_route(37);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 2 Unison Detune";
                                                             value <=> root.osc2_uni_detune; minimum: 0; maximum: 100;
                                                             default-value: 10; decimals: 2; field-width: 42px; field-height: 16px;
@@ -1025,7 +1034,7 @@ export component AppWindow inherits Window {
                                                         DragValue {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 39;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 39); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(39); mod-has-route: root.dest_has_mod_route(39);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 39); mod-source-unipolar: root.route_source_is_unipolar(39); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(39); mod-has-route: root.dest_has_mod_route(39);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 2 Spread";
                                                             value <=> root.osc2_spread; minimum: 0; maximum: 1;
                                                             default-value: 0; decimals: 2; field-width: 42px; field-height: 16px;
@@ -1034,7 +1043,7 @@ export component AppWindow inherits Window {
                                                         if round(root.osc2_wave) == 11: DragValue {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 41;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 41); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(41); mod-has-route: root.dest_has_mod_route(41);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 41); mod-source-unipolar: root.route_source_is_unipolar(41); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(41); mod-has-route: root.dest_has_mod_route(41);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 2 Supersaw Mix";
                                                             value <=> root.osc2_supersaw_mix; minimum: 0; maximum: 1;
                                                             default-value: 0.5; decimals: 2; field-width: 42px; field-height: 16px;
@@ -1055,7 +1064,7 @@ export component AppWindow inherits Window {
                                                 LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 10;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 10); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(10); mod-has-route: root.dest_has_mod_route(10);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 10); mod-source-unipolar: root.route_source_is_unipolar(10); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(10); mod-has-route: root.dest_has_mod_route(10);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 2 Transpose"; hover-unit: "st";
                                                     indication: root.osc2_transpose_indication;
                                                     label: "TRANS"; value <=> root.osc2_transpose; minimum: -48; maximum: 48;
@@ -1065,7 +1074,7 @@ export component AppWindow inherits Window {
                                                 LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 12;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 12); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(12); mod-has-route: root.dest_has_mod_route(12);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 12); mod-source-unipolar: root.route_source_is_unipolar(12); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(12); mod-has-route: root.dest_has_mod_route(12);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 2 Tune";
                                                     indication: root.osc2_tune_indication;
                                                     label: "TUNE"; value <=> root.osc2_tune; minimum: -1; maximum: 1;
@@ -1158,17 +1167,17 @@ export component AppWindow inherits Window {
                                             LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 8;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 8); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(8); mod-has-route: root.dest_has_mod_route(8);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 8); mod-source-unipolar: root.route_source_is_unipolar(8); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(8); mod-has-route: root.dest_has_mod_route(8);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Feedback Amount"; display-multiply: 100; hover-unit: "%"; label: "AMOUNT"; value <=> root.feedback_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_amt_changed(v); } }
                                                 LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 42;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 42); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(42); mod-has-route: root.dest_has_mod_route(42);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 42); mod-source-unipolar: root.route_source_is_unipolar(42); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(42); mod-has-route: root.dest_has_mod_route(42);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Feedback Transpose"; hover-unit: "st"; label: "TRANS"; value <=> root.feedback_transpose; minimum: -24; maximum: 24; step: 1; default-value: 0; small: true; changed(v) => { root.feedback_transpose_changed(v); } }
                                                 LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 43;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 43); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(43); mod-has-route: root.dest_has_mod_route(43);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 43); mod-source-unipolar: root.route_source_is_unipolar(43); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(43); mod-has-route: root.dest_has_mod_route(43);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Feedback Tune"; label: "TUNE"; value <=> root.feedback_tune; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_tune_changed(v); } }
                                             }
                                         }
@@ -1191,7 +1200,7 @@ export component AppWindow inherits Window {
                                                 FilterHBar {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 3;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 3); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(3); mod-has-route: root.dest_has_mod_route(3);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 3); mod-source-unipolar: root.route_source_is_unipolar(3); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(3); mod-has-route: root.dest_has_mod_route(3);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 1 Volume"; indication: root.osc1_vol_indication; value <=> root.osc1_vol; minimum: 0; maximum: 1; default-value: 0.5477226; changed(v) => { root.osc1_vol_changed(v); } }
                                             }
                                             HorizontalLayout {
@@ -1200,7 +1209,7 @@ export component AppWindow inherits Window {
                                                 FilterHBar {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 4;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 4); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(4); mod-has-route: root.dest_has_mod_route(4);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 4); mod-source-unipolar: root.route_source_is_unipolar(4); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(4); mod-has-route: root.dest_has_mod_route(4);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 2 Volume"; indication: root.osc2_vol_indication; value <=> root.osc2_vol; minimum: 0; maximum: 1; default-value: 0.5477226; changed(v) => { root.osc2_vol_changed(v); } }
                                             }
                                         }
@@ -1212,7 +1221,7 @@ export component AppWindow inherits Window {
                                                 FilterHBar {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 5;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 5); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(5); mod-has-route: root.dest_has_mod_route(5);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 5); mod-source-unipolar: root.route_source_is_unipolar(5); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(5); mod-has-route: root.dest_has_mod_route(5);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Sub Volume"; value <=> root.sub_vol; minimum: 0; maximum: 1; default-value: 0; changed(v) => { root.sub_vol_changed(v); } }
                                             }
                                             HorizontalLayout {
@@ -1221,7 +1230,7 @@ export component AppWindow inherits Window {
                                                 FilterHBar {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 6;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 6); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(6); mod-has-route: root.dest_has_mod_route(6);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 6); mod-source-unipolar: root.route_source_is_unipolar(6); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(6); mod-has-route: root.dest_has_mod_route(6);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Noise Volume"; value <=> root.noise_vol; minimum: 0; maximum: 1; default-value: 0; changed(v) => { root.noise_vol_changed(v); } }
                                                 LxCycleBtn {
                                                     hover-label: "Noise Color";
@@ -1270,7 +1279,7 @@ export component AppWindow inherits Window {
                                             if root.ui_style != 2: FilterHBar {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 14;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 14); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(14); mod-has-route: root.dest_has_mod_route(14);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 14); mod-source-unipolar: root.route_source_is_unipolar(14); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(14); mod-has-route: root.dest_has_mod_route(14);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Blend";
                                                 height: 12px;
                                                 horizontal-stretch: 1;
@@ -1343,7 +1352,7 @@ export component AppWindow inherits Window {
                                                     FilterVBar {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 13;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 13); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(13); mod-has-route: root.dest_has_mod_route(13);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 13); mod-source-unipolar: root.route_source_is_unipolar(13); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(13); mod-has-route: root.dest_has_mod_route(13);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                         indication: root.resonance_indication;
                                                         hover-label: root.ui_style == 2 ? "Shelf Gain (−24…+24 dB)" : "Resonance";
@@ -1358,7 +1367,7 @@ export component AppWindow inherits Window {
                                                 FilterHBar {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 2;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 2); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(2); mod-has-route: root.dest_has_mod_route(2);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 2); mod-source-unipolar: root.route_source_is_unipolar(2); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(2); mod-has-route: root.dest_has_mod_route(2);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Cutoff";
                                                     height: 12px;
                                                     indication: root.cutoff_indication;
@@ -1385,7 +1394,7 @@ export component AppWindow inherits Window {
                                                         indication: root.drive_indication;
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 15;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 15); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(15); mod-has-route: root.dest_has_mod_route(15);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 15); mod-source-unipolar: root.route_source_is_unipolar(15); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(15); mod-has-route: root.dest_has_mod_route(15);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Drive";
                                                             horizontal-stretch: 0;
                                                             value <=> root.drive; minimum: -12; maximum: 20;
@@ -1403,7 +1412,7 @@ export component AppWindow inherits Window {
                                                         indication: root.fil_env_depth_indication;
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 17;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 17); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(17); mod-has-route: root.dest_has_mod_route(17);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 17); mod-source-unipolar: root.route_source_is_unipolar(17); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(17); mod-has-route: root.dest_has_mod_route(17);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Filter Envelope Depth";
                                                             horizontal-stretch: 0;
                                                             value <=> root.fil_env_depth; minimum: -128; maximum: 128;
@@ -1415,7 +1424,7 @@ export component AppWindow inherits Window {
                                                 FilterHBar {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 16;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 16); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(16); mod-has-route: root.dest_has_mod_route(16);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 16); mod-source-unipolar: root.route_source_is_unipolar(16); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(16); mod-has-route: root.dest_has_mod_route(16);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Keytrack";
                                                     display-multiply: 100; hover-unit: "%";
                                                     height: 12px;
@@ -1476,7 +1485,7 @@ export component AppWindow inherits Window {
                                                         if root.ui_stutter_sync == 0: DragValue {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 49;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 49); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(49); mod-has-route: root.dest_has_mod_route(49);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 49); mod-source-unipolar: root.route_source_is_unipolar(49); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(49); mod-has-route: root.dest_has_mod_route(49);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Stutter Frequency";
                                                             display-exp2: true; hover-unit: "Hz"; value <=> root.stutter_freq; minimum: 0; maximum: 7; default-value: 3;
                                                             field-width: 48px; field-height: 20px;
@@ -1505,7 +1514,7 @@ export component AppWindow inherits Window {
                                                         if root.ui_stutter_resamp_sync == 0: DragValue {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 50;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 50); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(50); mod-has-route: root.dest_has_mod_route(50);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 50); mod-source-unipolar: root.route_source_is_unipolar(50); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(50); mod-has-route: root.dest_has_mod_route(50);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Stutter Resample Frequency";
                                                             display-exp2: true; hover-unit: "Hz"; value <=> root.stutter_resamp_freq; minimum: -7; maximum: 4; default-value: 1;
                                                             field-width: 48px; field-height: 20px;
@@ -1530,7 +1539,7 @@ export component AppWindow inherits Window {
                                                 FilterHBar {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 51;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 51); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(51); mod-has-route: root.dest_has_mod_route(51);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 51); mod-source-unipolar: root.route_source_is_unipolar(51); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(51); mod-has-route: root.dest_has_mod_route(51);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Stutter Softness";
                                                     display-multiply: 100; hover-unit: "%";
                                                     height: 12px;
@@ -1564,7 +1573,9 @@ export component AppWindow inherits Window {
                                                 active: root.ui_formant_on;
                                                 mod-armed-source: root.armed_mod_src;
                                                 mod-x-amount: root.route_amount_for(root.armed_mod_src, 47);
+                                                mod-x-unipolar: root.route_source_is_unipolar(47);
                                                 mod-y-amount: root.route_amount_for(root.armed_mod_src, 48);
+                                                mod-y-unipolar: root.route_source_is_unipolar(48);
                                                 mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0;
                                                 mod-live-delta-x: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(47);
                                                 mod-live-delta-y: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(48);
@@ -1613,9 +1624,13 @@ export component AppWindow inherits Window {
                                             has-connection: root.source_has_mod_route(0);
                                             dest-base-id: 18;
                                             mod-amount-a: root.route_amount_for(root.armed_mod_src, 18);
+                                            mod-unipolar-a: root.route_source_is_unipolar(18);
                                             mod-amount-d: root.route_amount_for(root.armed_mod_src, 19);
+                                            mod-unipolar-d: root.route_source_is_unipolar(19);
                                             mod-amount-s: root.route_amount_for(root.armed_mod_src, 20);
+                                            mod-unipolar-s: root.route_source_is_unipolar(20);
                                             mod-amount-r: root.route_amount_for(root.armed_mod_src, 21);
+                                            mod-unipolar-r: root.route_source_is_unipolar(21);
                                             mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0;
                                             mod-live-delta-a: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(18);
                                             mod-live-delta-d: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(19);
@@ -1649,9 +1664,13 @@ export component AppWindow inherits Window {
                                             has-connection: root.source_has_mod_route(2);
                                             dest-base-id: 26;
                                             mod-amount-a: root.route_amount_for(root.armed_mod_src, 26);
+                                            mod-unipolar-a: root.route_source_is_unipolar(26);
                                             mod-amount-d: root.route_amount_for(root.armed_mod_src, 27);
+                                            mod-unipolar-d: root.route_source_is_unipolar(27);
                                             mod-amount-s: root.route_amount_for(root.armed_mod_src, 28);
+                                            mod-unipolar-s: root.route_source_is_unipolar(28);
                                             mod-amount-r: root.route_amount_for(root.armed_mod_src, 29);
+                                            mod-unipolar-r: root.route_source_is_unipolar(29);
                                             mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0;
                                             mod-live-delta-a: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(26);
                                             mod-live-delta-d: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(27);
@@ -1685,9 +1704,13 @@ export component AppWindow inherits Window {
                                             has-connection: root.source_has_mod_route(1);
                                             dest-base-id: 22;
                                             mod-amount-a: root.route_amount_for(root.armed_mod_src, 22);
+                                            mod-unipolar-a: root.route_source_is_unipolar(22);
                                             mod-amount-d: root.route_amount_for(root.armed_mod_src, 23);
+                                            mod-unipolar-d: root.route_source_is_unipolar(23);
                                             mod-amount-s: root.route_amount_for(root.armed_mod_src, 24);
+                                            mod-unipolar-s: root.route_source_is_unipolar(24);
                                             mod-amount-r: root.route_amount_for(root.armed_mod_src, 25);
+                                            mod-unipolar-r: root.route_source_is_unipolar(25);
                                             mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0;
                                             mod-live-delta-a: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(22);
                                             mod-live-delta-d: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(23);
@@ -1738,7 +1761,7 @@ export component AppWindow inherits Window {
                                             FilterVBar {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 44;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 44); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(44); mod-has-route: root.dest_has_mod_route(44);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 44); mod-source-unipolar: root.route_source_is_unipolar(44); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(44); mod-has-route: root.dest_has_mod_route(44);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                 hover-label: "Poly LFO Amp";
                                                 width: 12px; height: 100%;
@@ -1765,7 +1788,7 @@ export component AppWindow inherits Window {
                                                 if root.ui_poly_lfo_sync == 0: DragValue {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 45;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 45); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(45); mod-has-route: root.dest_has_mod_route(45);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 45); mod-source-unipolar: root.route_source_is_unipolar(45); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(45); mod-has-route: root.dest_has_mod_route(45);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                     hover-label: "Poly LFO Frequency"; field-width: 54px; field-height: 20px;
                                                     value <=> root.poly_lfo_freq; minimum: 0.0078125; maximum: 64; default-value: 2; logarithmic: true;
@@ -1806,7 +1829,7 @@ export component AppWindow inherits Window {
                                             FilterVBar {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 56;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 56); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(56); mod-has-route: root.dest_has_mod_route(56);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 56); mod-source-unipolar: root.route_source_is_unipolar(56); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(56); mod-has-route: root.dest_has_mod_route(56);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                 hover-label: "Mono LFO 1 Amp";
                                                 width: 12px; height: 100%;
@@ -1837,7 +1860,7 @@ export component AppWindow inherits Window {
                                                 if root.ui_mono_lfo1_sync == 0: DragValue {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 57;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 57); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(57); mod-has-route: root.dest_has_mod_route(57);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 57); mod-source-unipolar: root.route_source_is_unipolar(57); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(57); mod-has-route: root.dest_has_mod_route(57);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                     hover-label: "Mono LFO 1 Frequency"; field-width: 54px; field-height: 20px;
                                                     value <=> root.mono_lfo1_freq; minimum: 0.0078125; maximum: 64; default-value: 2; logarithmic: true;
@@ -1878,7 +1901,7 @@ export component AppWindow inherits Window {
                                             FilterVBar {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 59;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 59); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(59); mod-has-route: root.dest_has_mod_route(59);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 59); mod-source-unipolar: root.route_source_is_unipolar(59); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(59); mod-has-route: root.dest_has_mod_route(59);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                 hover-label: "Mono LFO 2 Amp";
                                                 width: 12px; height: 100%;
@@ -1909,7 +1932,7 @@ export component AppWindow inherits Window {
                                                 if root.ui_mono_lfo2_sync == 0: DragValue {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 60;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 60); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(60); mod-has-route: root.dest_has_mod_route(60);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 60); mod-source-unipolar: root.route_source_is_unipolar(60); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(60); mod-has-route: root.dest_has_mod_route(60);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                     hover-label: "Mono LFO 2 Frequency"; field-width: 54px; field-height: 20px;
                                                     value <=> root.mono_lfo2_freq; minimum: 0.0078125; maximum: 64; default-value: 2; logarithmic: true;
@@ -1951,7 +1974,7 @@ export component AppWindow inherits Window {
                                             FilterVBar {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 62;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 62); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(62); mod-has-route: root.dest_has_mod_route(62);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 62); mod-source-unipolar: root.route_source_is_unipolar(62); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(62); mod-has-route: root.dest_has_mod_route(62);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                 hover-label: "Smooth Rnd Amp";
                                                 width: 12px; height: 100%;
@@ -1968,7 +1991,7 @@ export component AppWindow inherits Window {
                                                     if root.ui_smooth_rnd_sync == 0: DragValue {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 64;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 64); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(64); mod-has-route: root.dest_has_mod_route(64);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 64); mod-source-unipolar: root.route_source_is_unipolar(64); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(64); mod-has-route: root.dest_has_mod_route(64);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                         hover-label: "Smooth Rnd Rate";
                                                         field-width: 54px; field-height: 20px;
@@ -1993,7 +2016,7 @@ export component AppWindow inherits Window {
                                             LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 63;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 63); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(63); mod-has-route: root.dest_has_mod_route(63);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 63); mod-source-unipolar: root.route_source_is_unipolar(63); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(63); mod-has-route: root.dest_has_mod_route(63);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Smooth Rnd Smooth"; label: "SMTH"; value <=> root.smooth_rnd_smooth; minimum: 0; maximum: 0.999; default-value: 0.9; small: true; changed(v) => { root.smooth_rnd_smooth_changed(v); } }
                                         }
                                     }
@@ -2040,7 +2063,7 @@ export component AppWindow inherits Window {
                                                     DragValue {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 67;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 67); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(67); mod-has-route: root.dest_has_mod_route(67);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 67); mod-source-unipolar: root.route_source_is_unipolar(67); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(67); mod-has-route: root.dest_has_mod_route(67);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Step Num";
                                                         field-width: 48px; field-height: 20px;
                                                         value <=> root.step_num; minimum: 1; maximum: 32; step: 1; default-value: 8;
@@ -2075,7 +2098,7 @@ export component AppWindow inherits Window {
                                                     if root.ui_step_sync == 0: DragValue {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 65;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 65); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(65); mod-has-route: root.dest_has_mod_route(65);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 65); mod-source-unipolar: root.route_source_is_unipolar(65); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(65); mod-has-route: root.dest_has_mod_route(65);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                         hover-label: "Step Rate"; field-width: 54px; field-height: 20px;
                                                         value <=> root.step_rate; minimum: 0.01; maximum: 64; default-value: 4; logarithmic: true;
@@ -2211,7 +2234,7 @@ export component AppWindow inherits Window {
                                             if root.ui_arp_sync == 0: DragValue {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 80;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 80); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(80); mod-has-route: root.dest_has_mod_route(80);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 80); mod-source-unipolar: root.route_source_is_unipolar(80); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(80); mod-has-route: root.dest_has_mod_route(80);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                 hover-label: "Arpeggiator Frequency"; field-width: 54px; field-height: 20px;
                                                 display-exp2: true; hover-unit: "Hz"; value <=> root.arp_freq; minimum: -1; maximum: 4; default-value: 2;
@@ -2233,12 +2256,12 @@ export component AppWindow inherits Window {
                                     LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 81;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 81); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(81); mod-has-route: root.dest_has_mod_route(81);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 81); mod-source-unipolar: root.route_source_is_unipolar(81); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(81); mod-has-route: root.dest_has_mod_route(81);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Arpeggiator Gate"; display-multiply: 100; hover-unit: "%"; label: "GATE"; value <=> root.arp_gate; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.arp_gate_changed(v); } }
                                     LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 82;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 82); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(82); mod-has-route: root.dest_has_mod_route(82);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 82); mod-source-unipolar: root.route_source_is_unipolar(82); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(82); mod-has-route: root.dest_has_mod_route(82);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Arpeggiator Octaves"; label: "OCT"; value <=> root.arp_octaves; minimum: 1; maximum: 4; step: 1; default-value: 1; small: true; changed(v) => { root.arp_octaves_changed(v); } }
                                     LxCycleBtn { hover-label: "Arpeggiator Pattern";
                                         choices: ["UP", "DOWN", "UPDN", "ORD", "RAND"];
@@ -2296,12 +2319,12 @@ export component AppWindow inherits Window {
                                         LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 68;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 68); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(68); mod-has-route: root.dest_has_mod_route(68);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 68); mod-source-unipolar: root.route_source_is_unipolar(68); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(68); mod-has-route: root.dest_has_mod_route(68);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Distortion Drive"; label: "DRIVE"; value <=> root.dist_drive; minimum: -30; maximum: 30; default-value: 0; small: true; changed(v) => { root.dist_drive_changed(v); } }
                                         LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 69;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 69); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(69); mod-has-route: root.dest_has_mod_route(69);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 69); mod-source-unipolar: root.route_source_is_unipolar(69); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(69); mod-has-route: root.dest_has_mod_route(69);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Distortion Mix"; label: "MIX"; value <=> root.dist_mix; minimum: 0; maximum: 1; default-value: 1; small: true; changed(v) => { root.dist_mix_changed(v); } }
                                     }
                                 }
@@ -2324,12 +2347,12 @@ export component AppWindow inherits Window {
                                         LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 70;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 70); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(70); mod-has-route: root.dest_has_mod_route(70);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 70); mod-source-unipolar: root.route_source_is_unipolar(70); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(70); mod-has-route: root.dest_has_mod_route(70);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Delay Feedback"; display-multiply: 100; hover-unit: "%"; label: "FB"; value <=> root.delay_fb; minimum: -1; maximum: 1; default-value: 0.4; small: true; changed(v) => { root.delay_fb_changed(v); } }
                                         LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 71;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 71); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(71); mod-has-route: root.dest_has_mod_route(71);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 71); mod-source-unipolar: root.route_source_is_unipolar(71); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(71); mod-has-route: root.dest_has_mod_route(71);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Delay Mix"; display-multiply: 100; hover-unit: "%"; label: "MIX"; value <=> root.delay_mix; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.delay_mix_changed(v); } }
                                         VerticalLayout {
                                             spacing: 2px;
@@ -2340,7 +2363,7 @@ export component AppWindow inherits Window {
                                                 if root.ui_delay_sync == 0: DragValue {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 72;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 72); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(72); mod-has-route: root.dest_has_mod_route(72);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 72); mod-source-unipolar: root.route_source_is_unipolar(72); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(72); mod-has-route: root.dest_has_mod_route(72);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                     hover-label: "Delay Frequency"; field-width: 54px; field-height: 20px;
                                                     display-exp2: true; hover-unit: "Hz"; value <=> root.delay_freq; minimum: -2; maximum: 5; default-value: 2;
@@ -2362,12 +2385,12 @@ export component AppWindow inherits Window {
                                         LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 73;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 73); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(73); mod-has-route: root.dest_has_mod_route(73);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 73); mod-source-unipolar: root.route_source_is_unipolar(73); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(73); mod-has-route: root.dest_has_mod_route(73);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Delay Spread"; display-multiply: 100; hover-unit: "%"; label: "SPRED"; value <=> root.delay_spread; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.delay_spread_changed(v); } }
                                         LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 74;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 74); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(74); mod-has-route: root.dest_has_mod_route(74);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 74); mod-source-unipolar: root.route_source_is_unipolar(74); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(74); mod-has-route: root.dest_has_mod_route(74);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Delay Damp"; display-multiply: 100; hover-unit: "%"; label: "DAMP"; value <=> root.delay_damp; minimum: 0; maximum: 1; default-value: 0; small: true; changed(v) => { root.delay_damp_changed(v); } }
                                         LxToggleBtn { hover-label: "Delay Ping-Pong";
                                             label: "PP"; small: true;
@@ -2399,27 +2422,27 @@ export component AppWindow inherits Window {
                                         LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 75;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 75); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(75); mod-has-route: root.dest_has_mod_route(75);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 75); mod-source-unipolar: root.route_source_is_unipolar(75); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(75); mod-has-route: root.dest_has_mod_route(75);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Reverb Damp"; label: "DAMP"; value <=> root.reverb_damp; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_damp_changed(v); } }
                                         LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 76;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 76); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(76); mod-has-route: root.dest_has_mod_route(76);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 76); mod-source-unipolar: root.route_source_is_unipolar(76); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(76); mod-has-route: root.dest_has_mod_route(76);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Reverb Mix"; display-multiply: 100; hover-unit: "%"; label: "MIX"; value <=> root.reverb_mix; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_mix_changed(v); } }
                                         LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 77;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 77); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(77); mod-has-route: root.dest_has_mod_route(77);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 77); mod-source-unipolar: root.route_source_is_unipolar(77); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(77); mod-has-route: root.dest_has_mod_route(77);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Reverb Time"; display-multiply: 100; hover-unit: "%"; label: "TIME"; value <=> root.reverb_fb; minimum: 0; maximum: 1; default-value: 0.85; small: true; changed(v) => { root.reverb_fb_changed(v); } }
                                         LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 78;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 78); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(78); mod-has-route: root.dest_has_mod_route(78);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 78); mod-source-unipolar: root.route_source_is_unipolar(78); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(78); mod-has-route: root.dest_has_mod_route(78);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Reverb Pre-Delay"; label: "PRE"; value <=> root.reverb_pre_delay; minimum: 0; maximum: 100; default-value: 0; small: true; changed(v) => { root.reverb_pre_delay_changed(v); } }
                                         LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 79;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 79); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(79); mod-has-route: root.dest_has_mod_route(79);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 79); mod-source-unipolar: root.route_source_is_unipolar(79); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(79); mod-has-route: root.dest_has_mod_route(79);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Reverb Size"; display-multiply: 100; hover-unit: "%"; label: "SIZE"; value <=> root.reverb_size; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_size_changed(v); } }
                                     }
                                 }
@@ -2455,7 +2478,7 @@ export component AppWindow inherits Window {
                                         LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 53;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 53); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(53); mod-has-route: root.dest_has_mod_route(53);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 53); mod-source-unipolar: root.route_source_is_unipolar(53); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(53); mod-has-route: root.dest_has_mod_route(53);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                             hover-label: "Pitch Bend Range";
                                             hover-unit: "st";
@@ -2471,7 +2494,7 @@ export component AppWindow inherits Window {
                                         LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 52;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 52); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(52); mod-has-route: root.dest_has_mod_route(52);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 52); mod-source-unipolar: root.route_source_is_unipolar(52); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(52); mod-has-route: root.dest_has_mod_route(52);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                             hover-label: "Velocity Track";
                                             display-multiply: 100; hover-unit: "%";
@@ -2497,7 +2520,7 @@ export component AppWindow inherits Window {
                                         LxKnob {
                                             mod-armed-source: root.armed_mod_src;
                                             mod-dest-id: 85;
-                                            mod-current-amount: root.route_amount_for(root.armed_mod_src, 85);
+                                            mod-current-amount: root.route_amount_for(root.armed_mod_src, 85); mod-source-unipolar: root.route_source_is_unipolar(85);
                                             mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0;
                                             mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(85);
                                             mod-has-route: root.dest_has_mod_route(85);
@@ -2520,7 +2543,7 @@ export component AppWindow inherits Window {
                                         LxKnob {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 54;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 54); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(54); mod-has-route: root.dest_has_mod_route(54);
+                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 54); mod-source-unipolar: root.route_source_is_unipolar(54); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(54); mod-has-route: root.dest_has_mod_route(54);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                             hover-label: "Portamento";
                                             label: "PORTA";

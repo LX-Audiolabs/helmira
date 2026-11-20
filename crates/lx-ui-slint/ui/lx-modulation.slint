@@ -1,0 +1,9 @@
+// Normalized depth endpoints shared by bars, numeric fields and knob arcs.
+export global LxModulation {
+    public pure function span-low(base: float, amount: float, unipolar: bool) -> float {
+        return clamp(base + (unipolar ? min(0, amount) : -abs(amount)), 0, 1);
+    }
+    public pure function span-high(base: float, amount: float, unipolar: bool) -> float {
+        return clamp(base + (unipolar ? max(0, amount) : abs(amount)), 0, 1);
+    }
+}
