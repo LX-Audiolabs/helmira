@@ -56,7 +56,12 @@ fn valid_payload(params: &HelmiraParams, blob: &[u8]) -> bool {
         };
         if !seen.insert(id)
             || !value.is_finite()
-            || !(info.range.min()..=info.range.max()).contains(&value)
+            || !(match id {
+                // Older Width states remain loadable; restore clamps to the new bound.
+                206 => 0.0..=200.0,
+                _ => info.range.min()..=info.range.max(),
+            })
+            .contains(&value)
         {
             return false;
         }
@@ -123,6 +128,16 @@ mod tests {
         assert!(load(&target, &v1));
         assert_eq!(target.get_plain(2), Some(0.5));
         assert_eq!(target.get_plain(3), Some(1.5));
+    }
+
+    #[test]
+    fn previous_width_above_new_limit_loads_at_new_maximum() {
+        let mut blob = 1_u32.to_le_bytes().to_vec();
+        blob.extend_from_slice(&206_u32.to_le_bytes());
+        blob.extend_from_slice(&200.0_f64.to_le_bytes());
+        let target = HelmiraParams::default();
+        assert!(load(&target, &blob));
+        assert_eq!(target.get_plain(206), Some(150.0));
     }
 
     #[test]

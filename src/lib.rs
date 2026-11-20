@@ -67,7 +67,7 @@ pub struct HelmiraParams {
     #[param(
         id = 206,
         name = "Width",
-        range = "linear(0, 200)",
+        range = "linear(0, 150)",
         default = 100.0,
         unit = "%",
         smooth = "exp(10)"
@@ -2348,7 +2348,7 @@ mod tests {
         notes.push(NoteEvent::on(0, 1, 60, 1.0));
         let _ = render_block(&mut state, &params, notes, 512, 48_000.0);
         // No snap: host-like automation should ramp, not zipper.
-        params.set_plain(206, 200.0);
+        params.set_plain(206, 150.0);
         assert!(params.width.is_smoothing());
         let (left, right, _) = render_block(&mut state, &params, NoteBuffer::new(), 64, 48_000.0);
         let early = stereo_width(&left[..8], &right[..8]);
@@ -2380,12 +2380,12 @@ mod tests {
         };
         let (l0, r0) = render(0.0);
         let (l1, r1) = render(100.0);
-        let (l2, r2) = render(200.0);
+        let (l2, r2) = render(150.0);
         let side1 = stereo_width(&l1, &r1);
         let side2 = stereo_width(&l2, &r2);
         assert!(stereo_width(&l0, &r0) < 1e-5);
         assert!(side1 > 1e-3);
-        assert!((side2 / side1 - 2.0).abs() < 1e-4);
+        assert!((side2 / side1 - 1.5).abs() < 1e-4);
     }
 
     #[test]

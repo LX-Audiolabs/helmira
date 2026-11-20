@@ -218,7 +218,7 @@ export component AppWindow inherits Window {
     in-out property <float> reverb_on: 0;
     in-out property <float> reverb_damp: 0.5;
     in-out property <float> reverb_mix: 0.5;
-    in-out property <float> reverb_fb: 0.9;
+    in-out property <float> reverb_fb: 0.85;
     in-out property <float> reverb_pre_delay: 0;
     in-out property <float> reverb_size: 0.5;
     in-out property <float> arp_on: 0;
@@ -918,7 +918,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 11;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 11); mod-source-unipolar: root.route_source_is_unipolar(11); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(11); mod-has-route: root.dest_has_mod_route(11);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 1 Tune";
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 1 Tune"; hover-unit: "cent"; display-multiply: 100;
                                                     indication: root.osc1_tune_indication;
                                                     label: "TUNE"; value <=> root.osc1_tune; minimum: -1; maximum: 1;
                                                     default-value: 0; small: true;
@@ -1075,7 +1075,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 12;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 12); mod-source-unipolar: root.route_source_is_unipolar(12); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(12); mod-has-route: root.dest_has_mod_route(12);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 2 Tune";
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "OSC 2 Tune"; hover-unit: "cent"; display-multiply: 100;
                                                     indication: root.osc2_tune_indication;
                                                     label: "TUNE"; value <=> root.osc2_tune; minimum: -1; maximum: 1;
                                                     default-value: 0; small: true;
@@ -1178,7 +1178,7 @@ export component AppWindow inherits Window {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 43;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 43); mod-source-unipolar: root.route_source_is_unipolar(43); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(43); mod-has-route: root.dest_has_mod_route(43);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Feedback Tune"; label: "TUNE"; value <=> root.feedback_tune; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_tune_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Feedback Tune"; hover-unit: "cent"; display-multiply: 100; label: "TUNE"; value <=> root.feedback_tune; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_tune_changed(v); } }
                                             }
                                         }
                                     }
@@ -2510,7 +2510,7 @@ export component AppWindow inherits Window {
                                         LxKnob {
                                             hover-label: "Stereo Width"; hover-unit: "%";
                                             label: "WIDTH"; value <=> root.stereo_width;
-                                            minimum: 0; maximum: 200; default-value: 100; small: true;
+                                            minimum: 0; maximum: 150; default-value: 100; small: true;
                                             changed(v) => { root.stereo_width_changed(v); }
                                         }
                                     }
@@ -2601,23 +2601,23 @@ export component AppWindow inherits Window {
                                     spacing: 4px;
                                     vertical-stretch: 0;
                                     HorizontalLayout {
-                                        horizontal-stretch: 1;
+                                        width: (parent.width - 8px) / 3;
                                         spacing: 4px;
-                                        alignment: center;
+                                        alignment: start;
                                         ModSourceBadge { width: 20px; height: 20px; source-id: 10; armed-source: root.armed_mod_src; has-connection: root.source_has_mod_route(10); clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text { text: "AFTR"; color: Lx.text-muted; font-size: 9px; }
                                     }
                                     HorizontalLayout {
-                                        horizontal-stretch: 1;
+                                        width: (parent.width - 8px) / 3;
                                         spacing: 4px;
-                                        alignment: center;
+                                        alignment: start;
                                         ModSourceBadge { width: 20px; height: 20px; source-id: 11; armed-source: root.armed_mod_src; has-connection: root.source_has_mod_route(11); clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text { text: "NOTE"; color: Lx.text-muted; font-size: 9px; }
                                     }
                                     HorizontalLayout {
-                                        horizontal-stretch: 1;
+                                        width: (parent.width - 8px) / 3;
                                         spacing: 4px;
-                                        alignment: center;
+                                        alignment: start;
                                         ModSourceBadge { width: 20px; height: 20px; source-id: 9; armed-source: root.armed_mod_src; has-connection: root.source_has_mod_route(9); clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text { text: "VEL"; color: Lx.text-muted; font-size: 9px; }
                                     }
@@ -2627,23 +2627,23 @@ export component AppWindow inherits Window {
                                     spacing: 4px;
                                     vertical-stretch: 0;
                                     HorizontalLayout {
-                                        horizontal-stretch: 1;
+                                        width: (parent.width - 8px) / 3;
                                         spacing: 4px;
-                                        alignment: center;
+                                        alignment: start;
                                         ModSourceBadge { width: 20px; height: 20px; source-id: 12; armed-source: root.armed_mod_src; has-connection: root.source_has_mod_route(12); clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text { text: "MOD"; color: Lx.text-muted; font-size: 9px; }
                                     }
                                     HorizontalLayout {
-                                        horizontal-stretch: 1;
+                                        width: (parent.width - 8px) / 3;
                                         spacing: 4px;
-                                        alignment: center;
+                                        alignment: start;
                                         ModSourceBadge { width: 20px; height: 20px; source-id: 13; armed-source: root.armed_mod_src; has-connection: root.source_has_mod_route(13); clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text { text: "PITCH"; color: Lx.text-muted; font-size: 9px; }
                                     }
                                     HorizontalLayout {
-                                        horizontal-stretch: 1;
+                                        width: (parent.width - 8px) / 3;
                                         spacing: 4px;
-                                        alignment: center;
+                                        alignment: start;
                                         ModSourceBadge { width: 20px; height: 20px; source-id: 6; armed-source: root.armed_mod_src; has-connection: root.source_has_mod_route(6); clicked(id) => { root.toggle_mod_source(id); } inspect(id) => { root.open_mod_inspect(1, id); } }
                                         Text { text: "RAND"; color: Lx.text-muted; font-size: 9px; }
                                     }
