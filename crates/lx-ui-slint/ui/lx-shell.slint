@@ -173,7 +173,7 @@ export component LxBrandLogo inherits Rectangle {
         width: 100%;
         height: 100%;
         border-radius: 3px;
-        background: #ff731a18;
+        background: #ff7a1818;
     }
 
     logo-ta := TouchArea {
@@ -221,7 +221,7 @@ export component LxBrandLogo inherits Rectangle {
                 vertical-stretch: 0;
                 border-radius: Lx.radius-sm;
                 background: root.ui-zoom-percent == step
-                    ? #ff731a33
+                    ? #ff7a1833
                     : (step-ta.has-hover ? Lx.control-hover : transparent);
 
                 HorizontalLayout {
@@ -309,7 +309,7 @@ export component LxShellHeader inherits Rectangle {
         y: parent.height - 2px;
         width: 100%;
         height: 1px;
-        background: #ff731a33;
+        background: #ff7a1833;
     }
 
     // Full-height row: brand LEFT | optional name CENTER | actions RIGHT.
@@ -364,12 +364,12 @@ export component LxShellHeader inherits Rectangle {
                         text: root.plugin-name;
                         font-size: 13px;
                         font-weight: 700;
-                        color: #ffa64d;
+                        color: Lx.amber-hi;
                     }
                     if root.version != "": Text {
                         text: "v" + root.version;
                         font-size: 10px;
-                        color: #808080;
+                        color: Lx.text-muted;
                     }
                 }
 
@@ -389,12 +389,12 @@ export component LxShellHeader inherits Rectangle {
                 alignment: start;
 
                 if root.status-text != "": Rectangle {
-                    width: 30px;
+                    width: 10px;
                     background: transparent;
                 }
 
                 if root.status-text != "": Rectangle {
-                    width: 220px;
+                    width: 120px;
                     height: 34px;
                     background: Lx.panel;
                     border-radius: Lx.radius-sm;

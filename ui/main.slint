@@ -917,7 +917,8 @@ export component AppWindow inherits Window {
                                             // OSC1 left outer → inner
                                             HorizontalLayout {
                                                 spacing: 6px;
-                                                horizontal-stretch: 1;
+                                                width: 158px;
+                                                horizontal-stretch: 0;
                                                 alignment: center;
                                                 LxKnob {
                                     mod-armed-source: root.armed_mod_src;
@@ -955,7 +956,7 @@ export component AppWindow inherits Window {
                                                             default-value: 1; decimals: 0; field-width: 22px; field-height: 16px;
                                                             changed(v) => { root.osc1_uni_voices_changed(v); }
                                                         }
-                                                        if round(root.osc1_wave) == 11: Text { text: "7"; color: Lx.text; font-size: 11px; }
+                                                        if round(root.osc1_wave) == 11: Text { text: "7"; color: Lx.text; font-size: 11px; width: 22px; height: 16px; horizontal-alignment: center; vertical-alignment: center; }
                                                         DragValue {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 35;
@@ -1000,10 +1001,12 @@ export component AppWindow inherits Window {
                                                     Text { text: round(root.osc1_wave) == 11 ? "SUPERSAW · 7" : "UNISON"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
                                                 }
                                             }
+                                            Rectangle { width: 50px; background: transparent; }
                                             // OSC2 mirror inner → outer
                                             HorizontalLayout {
                                                 spacing: 6px;
-                                                horizontal-stretch: 1;
+                                                width: 158px;
+                                                horizontal-stretch: 0;
                                                 alignment: center;
                                                 VerticalLayout {
                                                     spacing: 1px;
@@ -1020,7 +1023,7 @@ export component AppWindow inherits Window {
                                                             default-value: 1; decimals: 0; field-width: 22px; field-height: 16px;
                                                             changed(v) => { root.osc2_uni_voices_changed(v); }
                                                         }
-                                                        if round(root.osc2_wave) == 11: Text { text: "7"; color: Lx.text; font-size: 11px; }
+                                                        if round(root.osc2_wave) == 11: Text { text: "7"; color: Lx.text; font-size: 11px; width: 22px; height: 16px; horizontal-alignment: center; vertical-alignment: center; }
                                                         DragValue {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 37;
@@ -2204,7 +2207,6 @@ export component AppWindow inherits Window {
                                 spacing: Lx.gap-sm;
                                 OnTitle {
                                     title: "ARP";
-                                    subtitle: "BPM host/120";
                                     on <=> root.ui_arp_on;
                                     toggled(on) => {
                                         root.ui_arp_on = on;

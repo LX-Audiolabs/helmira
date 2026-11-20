@@ -31,7 +31,7 @@ export component ModSourceBadge inherits Rectangle {
         commands: "M 4 19 L 4 12 C 4 7 7 4 12 4 C 17 4 20 7 20 12 L 20 19 L 15 19 L 15 13 L 9 13 L 9 19 Z M 7 19 L 7 14 M 17 19 L 17 14";
         stroke: root.armed-source == root.source-id ? Lx.green-hi : (root.has-connection ? Lx.green : Lx.amber-hot);
         stroke-width: 1.8px;
-        fill: root.armed-source == root.source-id || root.has-connection ? Lx.green-lo : #ff8c1a33;
+        fill: root.armed-source == root.source-id || root.has-connection ? Lx.green-lo : #ff7a1833;
     }
 
     TouchArea {
