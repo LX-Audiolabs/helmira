@@ -4164,6 +4164,14 @@ pub fn process(
         state.arp_active_note_id = -1;
     }
     if params.arp_on.value() >= 0.5 {
+        if !state.arp_was_on {
+            for voice in &mut state.voices {
+                if voice.assigned && voice.gated && !voice.arp_owned {
+                    state.arp.note_on(voice.key, voice.velocity);
+                    release_voice(params, voice);
+                }
+            }
+        }
         state.arp_was_on = true;
         if context.notes.is_empty() {
             state.inbound.clear();

@@ -2346,6 +2346,32 @@ mod tests {
     }
 
     #[test]
+    fn arp_enabled_while_note_held_releases_original_voice() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(6, 1.0);
+        params.set_plain(9, 4.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(14, 0.0);
+        params.set_plain(17, 0.0);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        let _ = render_block(&mut state, &params, notes, 1024, 48_000.0);
+        params.set_plain(178, 1.0);
+        let _ = render_block(&mut state, &params, NoteBuffer::new(), 1024, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::off(0, 1, 60, 0.0));
+        let (left, right, _) = render_block(&mut state, &params, notes, 4096, 48_000.0);
+        assert!(
+            left[2048..]
+                .iter()
+                .chain(&right[2048..])
+                .all(|s| s.abs() < 1e-6)
+        );
+    }
+
+    #[test]
     fn arp_off_edge_silences_arp_voice() {
         let params = HelmiraParams::default();
         instant_amp(&params);
