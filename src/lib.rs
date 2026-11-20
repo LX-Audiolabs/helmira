@@ -1284,14 +1284,6 @@ impl PluginLogic for Helmira {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn load_factory(params: &HelmiraParams, preset: &FactoryPreset) -> bool {
-        match preset.state {
-            FactoryPresetState::Blob(blob) => {
-                Helmira::load_state_with_context(params, StateContext::Preset, blob)
-            }
-            _ => aura::apply_factory_preset(params, preset),
-        }
-    }
     use aura::Tuning;
     use aura::core::tuning::TuningProvider;
 
@@ -1423,7 +1415,8 @@ mod tests {
             .iter()
             .find(|preset| preset.key == "basic-saw")
             .expect("Basic Saw preset");
-        assert!(load_factory(&params, preset));
+        assert!(Helmira::apply_factory_preset(&params, preset));
+        assert!(params.legacy_modulation.load(Ordering::Relaxed));
         assert_eq!(params.get_plain(9), Some(4.0));
         assert_eq!(params.get_plain(6), Some(0.7));
         assert_eq!(params.get_plain(142), Some(1.0));
@@ -1451,7 +1444,7 @@ mod tests {
                 .iter()
                 .find(|preset| preset.key == key)
                 .expect("factory preset");
-            assert!(load_factory(&params, preset));
+            assert!(Helmira::apply_factory_preset(&params, preset));
             let mut state = Helmira::init(&params, 48_000.0);
             let mut notes = NoteBuffer::new();
             notes.push(NoteEvent::on(0, 1, 60, 1.0));
@@ -1512,7 +1505,7 @@ mod tests {
             .iter()
             .find(|preset| preset.key == "init")
             .expect("Init preset");
-        assert!(load_factory(&params, preset));
+        assert!(Helmira::apply_factory_preset(&params, preset));
         assert_eq!(params.get_plain(1), Some(0.8));
         assert!(!params.legacy_modulation.load(Ordering::Relaxed));
         assert_eq!(params.get_plain(2), Some(0.011999957025));
