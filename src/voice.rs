@@ -15,6 +15,7 @@ use aura::dsp::mod_route_table::{ModRoute, ModRouteTable};
 use aura::dsp::modulation::{Lfo, LfoShape};
 use aura::dsp::oscillator::{Oscillator, Waveform};
 use aura::dsp::panning::{PanLaw, unison_voice_pan_gains};
+use aura::dsp::smoothing::ParamSmoother;
 use aura::dsp::synth::formant::Vowel;
 use aura::dsp::tempo::{hz_from_tempo, phase_from_beats};
 use aura::midi::MidiStatus;
@@ -966,10 +967,10 @@ struct Voice {
     env: Adsr,
     mod_env: Adsr,
     fil_env: Adsr,
-    filter: StateVariableFilter,
-    filter2: StateVariableFilter,
-    ladder: MoogLadder,
-    shelves: [BiquadFilter; 3],
+    filter: [StateVariableFilter; 2],
+    filter2: [StateVariableFilter; 2],
+    ladder: [MoogLadder; 2],
+    shelves: [[BiquadFilter; 3]; 2],
     filter_cache: FilterCoeffCache,
     stutter: StutterState,
     formant_filters: [BiquadFilter; 3],
@@ -1029,14 +1030,16 @@ impl Voice {
             env: make_env(sample_rate),
             mod_env: make_env(sample_rate),
             fil_env: make_env(sample_rate),
-            filter: make_filter(sample_rate),
-            filter2: make_filter(sample_rate),
-            ladder: make_ladder(sample_rate),
-            shelves: [
-                make_shelf_type(FilterType::LowShelf, sample_rate),
-                make_shelf_type(FilterType::Peak, sample_rate),
-                make_shelf_type(FilterType::HighShelf, sample_rate),
-            ],
+            filter: std::array::from_fn(|_| make_filter(sample_rate)),
+            filter2: std::array::from_fn(|_| make_filter(sample_rate)),
+            ladder: std::array::from_fn(|_| make_ladder(sample_rate)),
+            shelves: std::array::from_fn(|_| {
+                [
+                    make_shelf_type(FilterType::LowShelf, sample_rate),
+                    make_shelf_type(FilterType::Peak, sample_rate),
+                    make_shelf_type(FilterType::HighShelf, sample_rate),
+                ]
+            }),
             filter_cache: FilterCoeffCache::default(),
             stutter: StutterState::new(),
             formant_filters,
@@ -1580,6 +1583,48 @@ impl BlockControls {
             smooth_random_smoothing: params.smooth_random_smoothing.value(),
             smooth_random_amplitude: params.smooth_random_amplitude.value(),
         }
+    }
+}
+
+/// Smooth base automation once per output frame, before applying musical modulation.
+struct ControlSmoothing {
+    values: [ParamSmoother; 6],
+    initialized: bool,
+}
+
+impl ControlSmoothing {
+    fn new(sample_rate: f32) -> Self {
+        Self {
+            values: std::array::from_fn(|_| ParamSmoother::new(0.005, sample_rate, 0.0)),
+            initialized: false,
+        }
+    }
+
+    fn next(&mut self, mut controls: BlockControls) -> BlockControls {
+        let fields = [
+            &mut controls.cutoff,
+            &mut controls.resonance,
+            &mut controls.filter_drive,
+            &mut controls.filter_blend,
+            &mut controls.spread1,
+            &mut controls.spread2,
+        ];
+        for (smoother, field) in self.values.iter_mut().zip(fields) {
+            smoother.set_target(*field);
+            if !self.initialized || smoother.is_settled() {
+                smoother.snap();
+            }
+            let previous = smoother.current();
+            let next = smoother.next_value();
+            // shortcut: AURA EMA can stall outside is_settled() at f32 precision;
+            // remove when ParamSmoother guarantees exact convergence at numeric rest.
+            if next == previous {
+                smoother.snap();
+            }
+            *field = smoother.current();
+        }
+        self.initialized = true;
+        controls
     }
 }
 
@@ -2286,6 +2331,41 @@ fn supersaw_pan_index(side_voice: usize) -> usize {
     }
 }
 
+/// Cache shared base spread tables across voices; only changed spread/count needs trig.
+struct UnisonPanCache {
+    spread: f32,
+    ready: [bool; MAX_UNISON],
+    tables: [[(f32, f32); MAX_UNISON]; MAX_UNISON],
+}
+
+impl UnisonPanCache {
+    fn new() -> Self {
+        Self {
+            spread: 0.0,
+            ready: [false; MAX_UNISON],
+            tables: [[(0.0, 0.0); MAX_UNISON]; MAX_UNISON],
+        }
+    }
+
+    fn get(&mut self, count: usize, spread: f32) -> [(f32, f32); MAX_UNISON] {
+        let spread = if spread.is_finite() {
+            spread.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        if self.spread != spread {
+            self.spread = spread;
+            self.ready.fill(false);
+        }
+        let slot = count.clamp(1, MAX_UNISON) - 1;
+        if !self.ready[slot] {
+            self.tables[slot] = unison_pan_table(slot + 1, spread);
+            self.ready[slot] = true;
+        }
+        self.tables[slot]
+    }
+}
+
 fn unison_pan_table(voices: usize, spread: f32) -> [(f32, f32); MAX_UNISON] {
     let mut table = [(0.0, 0.0); MAX_UNISON];
     for (index, gains) in table.iter_mut().enumerate().take(voices.min(MAX_UNISON)) {
@@ -2295,15 +2375,27 @@ fn unison_pan_table(voices: usize, spread: f32) -> [(f32, f32); MAX_UNISON] {
     table
 }
 
-/// Apply equal-power pan without overshooting `|sample|` on either channel.
+/// Map Helm's center, negative, positive lane order onto a symmetric stereo lattice.
+fn unison_pan_index(lane: usize, voices: usize) -> usize {
+    let center = voices.saturating_sub(1) / 2;
+    if lane == 0 {
+        return center;
+    }
+    if voices.is_multiple_of(2) && lane == voices - 1 {
+        return center + 1;
+    }
+    if lane % 2 == 1 {
+        center - lane.div_ceil(2)
+    } else {
+        center + lane / 2 + usize::from(voices.is_multiple_of(2))
+    }
+}
+
+/// Constant-power pan, referenced to the historical unity-per-channel mono center.
 #[inline]
 fn apply_unison_pan(sample: f32, gain_l: f32, gain_r: f32) -> (f32, f32) {
-    let max_g = gain_l.abs().max(gain_r.abs());
-    if max_g.is_nan() || max_g <= 1e-12 {
-        return (0.0, 0.0);
-    }
-    let boost = 1.0 / max_g;
-    (sample * gain_l * boost, sample * gain_r * boost)
+    let scale = std::f32::consts::SQRT_2;
+    (sample * gain_l * scale, sample * gain_r * scale)
 }
 
 fn supersaw_start_phase(note_random: f32, voice: usize) -> f32 {
@@ -2429,16 +2521,22 @@ fn start_note(
     voice.xmod1 = 0.0;
     voice.xmod2 = 0.0;
     voice.feedback.clear();
-    voice.filter.reset();
-    voice.filter2.reset();
-    voice.ladder.reset();
+    for filter in &mut voice.filter {
+        filter.reset();
+    }
+    for filter in &mut voice.filter2 {
+        filter.reset();
+    }
+    for filter in &mut voice.ladder {
+        filter.reset();
+    }
     voice.filter_cache.invalidate();
     voice.formant_cache.invalidate();
     voice.stutter.clear();
     for filter in &mut voice.formant_filters {
         filter.reset();
     }
-    for shelf in &mut voice.shelves {
+    for shelf in voice.shelves.iter_mut().flatten() {
         shelf.reset();
     }
     voice.sub.reset_phase();
@@ -2537,16 +2635,22 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                     voice.env = make_env(state.sr);
                     voice.mod_env = make_env(state.sr);
                     voice.fil_env = make_env(state.sr);
-                    voice.filter.reset();
-                    voice.filter2.reset();
-                    voice.ladder.reset();
+                    for filter in &mut voice.filter {
+                        filter.reset();
+                    }
+                    for filter in &mut voice.filter2 {
+                        filter.reset();
+                    }
+                    for filter in &mut voice.ladder {
+                        filter.reset();
+                    }
                     voice.filter_cache.invalidate();
                     voice.formant_cache.invalidate();
                     voice.stutter.clear();
                     for filter in &mut voice.formant_filters {
                         filter.reset();
                     }
-                    for shelf in &mut voice.shelves {
+                    for shelf in voice.shelves.iter_mut().flatten() {
                         shelf.reset();
                     }
                     voice.poly_lfo = make_poly_lfo(state.sr);
@@ -2693,6 +2797,8 @@ impl MonoFloor {
 }
 
 pub struct DspState {
+    control_smoothing: ControlSmoothing,
+    pan_cache: [UnisonPanCache; 2],
     voices: [Voice; MAX_VOICES],
     mono_lfo_1: Lfo,
     mono_lfo_2: Lfo,
@@ -2767,6 +2873,8 @@ impl DspState {
         inbound.reserve(64);
         let voices = std::array::from_fn(|slot| Voice::new(sr, slot));
         Self {
+            control_smoothing: ControlSmoothing::new(sr),
+            pan_cache: std::array::from_fn(|_| UnisonPanCache::new()),
             voices,
             mono_lfo_1: make_poly_lfo(sr),
             mono_lfo_2: make_poly_lfo(sr),
@@ -2838,6 +2946,7 @@ impl DspState {
         self.mod_source_display = [0.0; 14];
         self.mono_lfo_1 = make_poly_lfo(sr);
         self.mono_lfo_2 = make_poly_lfo(sr);
+        self.control_smoothing = ControlSmoothing::new(sr);
         self.mono_lfo_1_cache = LfoCache::default();
         self.mono_lfo_2_cache = LfoCache::default();
         self.smooth_random = SmoothRandomClock::new(0x6d2b_79f5);
@@ -2884,16 +2993,18 @@ impl DspState {
             voice.env = make_env(sr);
             voice.mod_env = make_env(sr);
             voice.fil_env = make_env(sr);
-            voice.filter = make_filter(sr);
-            voice.filter2 = make_filter(sr);
-            voice.ladder = make_ladder(sr);
+            voice.filter = std::array::from_fn(|_| make_filter(sr));
+            voice.filter2 = std::array::from_fn(|_| make_filter(sr));
+            voice.ladder = std::array::from_fn(|_| make_ladder(sr));
             voice.filter_cache.invalidate();
             voice.formant_cache.invalidate();
-            voice.shelves = [
-                make_shelf_type(FilterType::LowShelf, sr),
-                make_shelf_type(FilterType::Peak, sr),
-                make_shelf_type(FilterType::HighShelf, sr),
-            ];
+            voice.shelves = std::array::from_fn(|_| {
+                [
+                    make_shelf_type(FilterType::LowShelf, sr),
+                    make_shelf_type(FilterType::Peak, sr),
+                    make_shelf_type(FilterType::HighShelf, sr),
+                ]
+            });
             voice.stutter.clear();
             (voice.formant_filters, voice.formant_amps) = make_formant_filters(sr);
             voice.poly_lfo = make_poly_lfo(sr);
@@ -3041,8 +3152,8 @@ impl DspState {
                 raw_noise,
                 unison_voices1,
                 unison_voices2,
-                pan1: unison_pan_table(unison_voices1, controls.spread1),
-                pan2: unison_pan_table(unison_voices2, controls.spread2),
+                pan1: [(0.0, 0.0); MAX_UNISON],
+                pan2: [(0.0, 0.0); MAX_UNISON],
                 base_hz1,
                 base_hz2,
                 base_hz_sub: voice.sub.frequency(),
@@ -3084,6 +3195,7 @@ impl DspState {
 
         let mut display_sources = [0.0_f32; 14];
         for sample_index in from..to {
+            let controls = self.control_smoothing.next(controls);
             let mono_lfo_1_amp = self.mono_routes.amount(56);
             let mono_lfo_1_freq = self.mono_routes.amount(57);
             let mono_lfo_1_wave = self.mono_routes.amount(58);
@@ -3308,19 +3420,15 @@ impl DspState {
                     } else {
                         unison_scale(config.unison_voices2)
                     };
-                    config.pan1 = unison_pan_table(
-                        config.unison_voices1,
-                        (controls.spread1 + dst.amount(38)).clamp(0.0, 1.0),
-                    );
-                    config.pan2 = unison_pan_table(
-                        config.unison_voices2,
-                        (controls.spread2 + dst.amount(39)).clamp(0.0, 1.0),
-                    );
                     config.supersaw_mix1 =
                         (params.osc_1_supersaw_mix.value() + dst.amount(40)).clamp(0.0, 1.0);
                     config.supersaw_mix2 =
                         (params.osc_2_supersaw_mix.value() + dst.amount(41)).clamp(0.0, 1.0);
                 }
+                config.pan1 =
+                    self.pan_cache[0].get(config.unison_voices1, controls.spread1 + dst.amount(38));
+                config.pan2 =
+                    self.pan_cache[1].get(config.unison_voices2, controls.spread2 + dst.amount(39));
                 let pitch_bend = self.pitch_wheel
                     * (params.pitch_bend_range.value() + dst.amount(53)).clamp(0.0, 48.0);
                 let porta_run_seconds = portamento_run_seconds(
@@ -3420,8 +3528,16 @@ impl DspState {
                     };
                     (s1, s2)
                 };
-                let center_index1 = if config.supersaw1 { 3 } else { 0 };
-                let center_index2 = if config.supersaw2 { 3 } else { 0 };
+                let center_index1 = if config.supersaw1 {
+                    3
+                } else {
+                    unison_pan_index(0, config.unison_voices1)
+                };
+                let center_index2 = if config.supersaw2 {
+                    3
+                } else {
+                    unison_pan_index(0, config.unison_voices2)
+                };
                 let (gain1_l, gain1_r) = config.pan1[center_index1];
                 let (gain2_l, gain2_r) = config.pan2[center_index2];
                 let (mut l1, mut r1) = apply_unison_pan(s1, gain1_l, gain1_r);
@@ -3447,7 +3563,7 @@ impl DspState {
                         let pan_index = if config.supersaw1 {
                             supersaw_pan_index(index)
                         } else {
-                            index + 1
+                            unison_pan_index(index + 1, config.unison_voices1)
                         };
                         let (gain_l, gain_r) = config.pan1[pan_index];
                         let (pl, pr) = apply_unison_pan(sample, gain_l, gain_r);
@@ -3474,7 +3590,7 @@ impl DspState {
                         let pan_index = if config.supersaw2 {
                             supersaw_pan_index(index)
                         } else {
-                            index + 1
+                            unison_pan_index(index + 1, config.unison_voices2)
                         };
                         let (gain_l, gain_r) = config.pan2[pan_index];
                         let (pl, pr) = apply_unison_pan(sample, gain_l, gain_r);
@@ -3526,7 +3642,7 @@ impl DspState {
                 let noise_color = noise_color_raw as i64;
                 let noise = next_noise_sample(&mut voice.noise, noise_color_index(noise_color))
                     * gain_noise;
-                // Stereo after unison pan. Voice FX on mid; side dry.
+                // Stereo after unison pan. Filter processes L/R; later voice FX process mid.
                 let mut left = l1 * gain1 + l2 * gain2 + sub + noise;
                 let mut right = r1 * gain1 + r2 * gain2 + sub + noise;
                 let feedback_amount = (config.feedback_amount
@@ -3549,6 +3665,7 @@ impl DspState {
                     feedback_period * 2.0_f32.powf(glide_delta / 12.0),
                     feedback_amount,
                 );
+                let mut filtered = [mid + side, mid - side];
                 if controls.filter_on {
                     let keytrack = (controls.keytrack + dst.amount(16)).clamp(-1.0, 1.0);
                     let fil_env_depth = (controls.fil_env_depth
@@ -3592,65 +3709,75 @@ impl DspState {
                         tanh_on: controls.filter_tanh,
                         blend,
                     });
-                    let input = if mid.is_finite() { mid } else { 0.0 };
-                    let pre_filter_input = if controls.filter_tanh {
-                        soft_clip_tanh(input, drive)
-                    } else {
-                        input * drive
-                    };
-                    match style {
-                        3 => {
-                            // Independent ladder Q: monotonic 0..0.95, including high resonance.
-                            let q =
-                                (resonance + finite_mod(voice.pn_res_mod)).clamp(0.0, 1.0) * 0.95;
-                            if voice.ladder.cutoff() != cutoff || voice.ladder.q() != q {
-                                voice.ladder.set_cutoff_q(cutoff, q);
+                    for (channel, sample) in filtered.iter_mut().enumerate() {
+                        let input = if sample.is_finite() { *sample } else { 0.0 };
+                        let pre_filter_input = if controls.filter_tanh {
+                            soft_clip_tanh(input, drive)
+                        } else {
+                            input * drive
+                        };
+                        match style {
+                            3 => {
+                                // Independent ladder Q: monotonic 0..0.95, including high resonance.
+                                let q = (resonance + finite_mod(voice.pn_res_mod)).clamp(0.0, 1.0)
+                                    * 0.95;
+                                if voice.ladder[channel].cutoff() != cutoff
+                                    || voice.ladder[channel].q() != q
+                                {
+                                    voice.ladder[channel].set_cutoff_q(cutoff, q);
+                                }
+                                *sample = voice.ladder[channel].process_sample(pre_filter_input);
                             }
-                            mid = voice.ladder.process_sample(pre_filter_input);
-                        }
-                        0 => {
-                            if filter_dirty {
-                                let _ = voice.filter.set_params(cutoff, q);
+                            0 => {
+                                if filter_dirty {
+                                    let _ = voice.filter[channel].set_params(cutoff, q);
+                                }
+                                let output = voice.filter[channel].process_sample(pre_filter_input);
+                                *sample = mix_svf_helm(&output, pre_filter_input, blend);
                             }
-                            let output = voice.filter.process_sample(pre_filter_input);
-                            mid = mix_svf_helm(&output, pre_filter_input, blend);
-                        }
-                        1 => {
-                            let q = cascade_q(q);
-                            if filter_dirty {
-                                let _ = voice.filter.set_params(cutoff, q);
-                                let _ = voice.filter2.set_params(cutoff, q);
+                            1 => {
+                                let q = cascade_q(q);
+                                if filter_dirty {
+                                    let _ = voice.filter[channel].set_params(cutoff, q);
+                                    let _ = voice.filter2[channel].set_params(cutoff, q);
+                                }
+                                let first = voice.filter[channel].process_sample(pre_filter_input);
+                                let middle = soft_clip_tanh(
+                                    mix_svf_helm(&first, pre_filter_input, blend),
+                                    1.0,
+                                );
+                                let second = voice.filter2[channel].process_sample(middle);
+                                *sample = mix_svf_helm(&second, middle, blend);
                             }
-                            let first = voice.filter.process_sample(pre_filter_input);
-                            let middle =
-                                soft_clip_tanh(mix_svf_helm(&first, pre_filter_input, blend), 1.0);
-                            let second = voice.filter2.process_sample(middle);
-                            mid = mix_svf_helm(&second, middle, blend);
-                        }
-                        _ => {
-                            let shelf = &mut voice.shelves[shelf_index];
-                            let shelf_gain_db = shelf_gain_db_from_resonance(
-                                resonance + finite_mod(voice.pn_res_mod),
-                            );
-                            if filter_dirty {
-                                let _ = shelf.set_params(cutoff, 1.0, shelf_gain_db);
+                            _ => {
+                                let shelf = &mut voice.shelves[channel][shelf_index];
+                                let shelf_gain_db = shelf_gain_db_from_resonance(
+                                    resonance + finite_mod(voice.pn_res_mod),
+                                );
+                                if filter_dirty {
+                                    let _ = shelf.set_params(cutoff, 1.0, shelf_gain_db);
+                                }
+                                *sample = shelf.process_sample(pre_filter_input);
                             }
-                            mid = shelf.process_sample(pre_filter_input);
                         }
                     }
                 } else if voice.brightness.abs() > 1e-6 {
                     // Filter off: map brightness onto high shelf so MPE still changes timbre.
-                    let input = if mid.is_finite() { mid } else { 0.0 };
-                    let brightness_n = (finite_mod(voice.brightness) / 48.0).clamp(0.0, 1.0);
-                    let shelf = &mut voice.shelves[2];
-                    let _ = shelf.set_params(
-                        2_000.0_f32.min(sr * 0.45).max(200.0),
-                        std::f32::consts::FRAC_1_SQRT_2,
-                        brightness_n * 12.0,
-                    );
-                    let out = shelf.process_sample(input);
-                    mid = if out.is_finite() { out } else { 0.0 };
+                    for (channel, sample) in filtered.iter_mut().enumerate() {
+                        let input = if sample.is_finite() { *sample } else { 0.0 };
+                        let brightness_n = (finite_mod(voice.brightness) / 48.0).clamp(0.0, 1.0);
+                        let shelf = &mut voice.shelves[channel][2];
+                        let _ = shelf.set_params(
+                            2_000.0_f32.min(sr * 0.45).max(200.0),
+                            std::f32::consts::FRAC_1_SQRT_2,
+                            brightness_n * 12.0,
+                        );
+                        let out = shelf.process_sample(input);
+                        *sample = if out.is_finite() { out } else { 0.0 };
+                    }
                 }
+                mid = 0.5 * (filtered[0] + filtered[1]);
+                let side = 0.5 * (filtered[0] - filtered[1]);
                 if controls.stutter_on {
                     mid = voice.stutter.process_sample(
                         mid,
@@ -3736,16 +3863,22 @@ impl DspState {
                     voice.assigned = false;
                     voice.gated = false;
                     voice.arp_owned = false;
-                    voice.filter.reset();
-                    voice.filter2.reset();
-                    voice.ladder.reset();
+                    for filter in &mut voice.filter {
+                        filter.reset();
+                    }
+                    for filter in &mut voice.filter2 {
+                        filter.reset();
+                    }
+                    for filter in &mut voice.ladder {
+                        filter.reset();
+                    }
                     voice.filter_cache.invalidate();
                     voice.formant_cache.invalidate();
                     voice.stutter.clear();
                     for filter in &mut voice.formant_filters {
                         filter.reset();
                     }
-                    for shelf in &mut voice.shelves {
+                    for shelf in voice.shelves.iter_mut().flatten() {
                         shelf.reset();
                     }
                 }
@@ -3940,16 +4073,22 @@ fn choke_arp_voices(state: &mut DspState, sample_offset: u32) {
         voice.env = make_env(state.sr);
         voice.mod_env = make_env(state.sr);
         voice.fil_env = make_env(state.sr);
-        voice.filter.reset();
-        voice.filter2.reset();
-        voice.ladder.reset();
+        for filter in &mut voice.filter {
+            filter.reset();
+        }
+        for filter in &mut voice.filter2 {
+            filter.reset();
+        }
+        for filter in &mut voice.ladder {
+            filter.reset();
+        }
         voice.filter_cache.invalidate();
         voice.formant_cache.invalidate();
         voice.stutter.clear();
         for filter in &mut voice.formant_filters {
             filter.reset();
         }
-        for shelf in &mut voice.shelves {
+        for shelf in voice.shelves.iter_mut().flatten() {
             shelf.reset();
         }
         voice.poly_lfo = make_poly_lfo(state.sr);
@@ -6189,18 +6328,17 @@ mod unison_formula_tests {
     }
 
     #[test]
-    fn apply_unison_pan_hard_left_stays_unit() {
+    fn apply_unison_pan_hard_left_keeps_center_power() {
         let (l, r) = apply_unison_pan(1.0, 1.0, 0.0);
-        assert!((l - 1.0).abs() < 1e-6);
+        assert!((l - std::f32::consts::SQRT_2).abs() < 1e-6);
         assert!(r.abs() < 1e-6);
-        assert!(l <= 1.0 + 1e-6);
     }
 
     #[test]
-    fn apply_unison_pan_hard_right_stays_unit() {
+    fn apply_unison_pan_hard_right_keeps_center_power() {
         let (l, r) = apply_unison_pan(0.5, 0.0, 1.0);
         assert!(l.abs() < 1e-6);
-        assert!((r - 0.5).abs() < 1e-6);
+        assert!((r - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-6);
     }
 
     #[test]
@@ -6780,8 +6918,171 @@ mod filter_cache_tests {
 }
 
 #[cfg(test)]
+mod control_smoothing_tests {
+    use super::*;
+
+    #[test]
+    fn base_controls_snap_initially_then_ramp_at_equal_time_across_sample_rates() {
+        for sr in [8000.0, 48000.0, 192000.0] {
+            let params = HelmiraParams::default();
+            let mut controls = BlockControls::capture(&params);
+            let mut smooth = ControlSmoothing::new(sr);
+            let initial = smooth.next(controls);
+            assert_eq!(initial.cutoff, controls.cutoff);
+            assert_eq!(initial.spread1, controls.spread1);
+            controls.cutoff += 12.0;
+            controls.resonance += 0.4;
+            controls.filter_drive += 12.0;
+            controls.filter_blend += 1.0;
+            controls.spread1 = 1.0;
+            controls.spread2 = 1.0;
+            let first = smooth.next(controls);
+            assert!(first.spread1 > 0.0 && first.spread1 < 0.03);
+            assert!(first.cutoff > initial.cutoff && first.cutoff < controls.cutoff);
+            assert!(first.resonance > initial.resonance && first.resonance < controls.resonance);
+            assert!(
+                first.filter_drive > initial.filter_drive
+                    && first.filter_drive < controls.filter_drive
+            );
+            assert!(
+                first.filter_blend > initial.filter_blend
+                    && first.filter_blend < controls.filter_blend
+            );
+            let mut value = first;
+            for _ in 1..(sr * 0.005) as usize {
+                value = smooth.next(controls);
+            }
+            assert!((value.spread1 - (1.0 - (-1.0_f32).exp())).abs() < 0.001);
+            assert_eq!(value.spread1, value.spread2);
+        }
+    }
+
+    #[test]
+    fn smoother_reaches_exact_target_so_pan_cache_can_stop_rebuilding() {
+        let params = HelmiraParams::default();
+        let mut controls = BlockControls::capture(&params);
+        let mut smooth = ControlSmoothing::new(48000.0);
+        let _ = smooth.next(controls);
+        controls.spread1 = 1.0;
+        controls.cutoff = 127.0;
+        let mut value = controls;
+        for _ in 0..48000 {
+            value = smooth.next(controls);
+        }
+        assert_eq!(value.spread1, 1.0);
+        assert_eq!(value.cutoff, 127.0);
+    }
+
+    #[test]
+    fn render_smoothing_is_partition_and_polyphony_independent_and_reset_snaps() {
+        fn render(state: &mut DspState, params: &HelmiraParams, frames: usize) {
+            let mut l = vec![0.0; frames];
+            let mut r = vec![0.0; frames];
+            let mut outputs = [&mut l[..], &mut r[..]];
+            let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, frames);
+            state.render_range(
+                params,
+                &mut buffer,
+                0,
+                frames,
+                TempoContext {
+                    bpm: 120.0,
+                    position_beats: None,
+                },
+            );
+        }
+        let params = HelmiraParams::default();
+        let mut single = DspState::new(48000.0);
+        let mut poly = DspState::new(48000.0);
+        start_note(&mut single, &params, 0, 1, 60, 1.0);
+        for key in 60..64 {
+            start_note(&mut poly, &params, 0, i32::from(key), key, 1.0);
+        }
+        render(&mut single, &params, 1);
+        render(&mut poly, &params, 1);
+        params.set_plain(175, 1.0);
+        params.set_plain(143, 127.0);
+        render(&mut single, &params, 240);
+        for _ in 0..15 {
+            render(&mut poly, &params, 16);
+        }
+        assert_eq!(
+            single.control_smoothing.values[4].current(),
+            poly.control_smoothing.values[4].current()
+        );
+        assert_eq!(
+            single.control_smoothing.values[0].current(),
+            poly.control_smoothing.values[0].current()
+        );
+        assert!(single.control_smoothing.values[4].current() < 1.0);
+        single.reset(96000.0);
+        render(&mut single, &params, 1);
+        assert_eq!(single.control_smoothing.values[4].current(), 1.0);
+        assert_eq!(single.control_smoothing.values[0].current(), 127.0);
+        for voice in &single.voices {
+            for filter in &voice.filter {
+                assert_eq!(filter.sample_rate(), 96000.0);
+            }
+        }
+    }
+
+    #[test]
+    fn invalid_targets_leave_smoothing_finite_and_reinitialize_snaps() {
+        let params = HelmiraParams::default();
+        let mut controls = BlockControls::capture(&params);
+        controls.spread1 = f32::NAN;
+        let mut smooth = ControlSmoothing::new(48000.0);
+        assert_eq!(smooth.next(controls).spread1, 0.0);
+        controls.spread1 = 1.0;
+        let mut reset = ControlSmoothing::new(96000.0);
+        assert_eq!(reset.next(controls).spread1, 1.0);
+    }
+}
+
+#[cfg(test)]
 mod pan_table_tests {
     use super::*;
+
+    #[test]
+    fn unison_fundamental_center_and_detune_pairs_mirror() {
+        for count in (1..=MAX_UNISON).step_by(2) {
+            let spatial = unison_pan_table(count, 1.0);
+            let table: [(f32, f32); MAX_UNISON] =
+                std::array::from_fn(|i| spatial[unison_pan_index(i.min(count - 1), count)]);
+            assert!((table[0].0 - table[0].1).abs() < 1e-6, "count {count}");
+            for i in (1..count.saturating_sub(1)).step_by(2) {
+                assert!((table[i].0 - table[i + 1].1).abs() < 1e-6);
+                assert!((table[i].1 - table[i + 1].0).abs() < 1e-6);
+            }
+        }
+    }
+
+    #[test]
+    fn spread_pan_keeps_power_and_mono_center_level() {
+        for spread in [0.0, 0.25, 0.5, 1.0] {
+            for (l, r) in unison_pan_table(7, spread).iter().take(7) {
+                let (l, r) = apply_unison_pan(1.0, *l, *r);
+                assert!((l * l + r * r - 2.0).abs() < 1e-5);
+            }
+        }
+    }
+
+    #[test]
+    fn even_unison_positions_form_permutation_with_mirrored_inner_lanes() {
+        for count in (2..=MAX_UNISON).step_by(2) {
+            let mut seen = [false; MAX_UNISON];
+            for lane in 0..count {
+                let position = unison_pan_index(lane, count);
+                assert!(position < count && !seen[position]);
+                seen[position] = true;
+            }
+            let table = unison_pan_table(count, 1.0);
+            let root = table[unison_pan_index(0, count)];
+            let last = table[unison_pan_index(count - 1, count)];
+            assert!((root.0 - last.1).abs() < 1e-6);
+            assert!((root.1 - last.0).abs() < 1e-6);
+        }
+    }
 
     #[test]
     fn pan_table_matches_aura_gains_for_active_lanes() {

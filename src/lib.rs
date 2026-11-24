@@ -2674,6 +2674,54 @@ mod tests {
     }
 
     #[test]
+    fn wide_unison_side_is_filtered_by_all_styles_and_engines() {
+        for (engine, style) in [(0.0, 0.0), (0.0, 1.0), (0.0, 2.0), (1.0, 0.0)] {
+            let render = |cutoff| {
+                let params = HelmiraParams::default();
+                instant_amp(&params);
+                for (id, value) in [
+                    (6, 1.0),
+                    (9, 4.0),
+                    (10, 0.0),
+                    (14, 0.0),
+                    (17, 0.0),
+                    (22, 5.0),
+                    (23, 20.0),
+                    (175, 1.0),
+                    (142, 1.0),
+                    (143, cutoff),
+                    (144, 0.0),
+                    (207, engine),
+                    (148, style),
+                ] {
+                    params.set_plain(id, value);
+                }
+                let mut state = Helmira::init(&params, 48_000.0);
+                let mut notes = NoteBuffer::new();
+                notes.push(NoteEvent::on(0, 1, 69, 1.0));
+                let (l, r, _) = render_block(&mut state, &params, notes, 4096, 48_000.0);
+                l.iter()
+                    .zip(r)
+                    .skip(1024)
+                    .map(|(l, r)| (l - r).powi(2))
+                    .sum::<f32>()
+            };
+            // Low shelf at resonance zero cuts -24 dB: high cutoff attenuates
+            // the whole oscillator band, low cutoff leaves it largely untouched.
+            let (open, closed) = if style == 2.0 {
+                (render(28.0), render(127.0))
+            } else {
+                (render(127.0), render(28.0))
+            };
+            assert!(open > 1e-6);
+            assert!(
+                closed < open * 0.05,
+                "engine {engine}, style {style}: closed={closed}, open={open}"
+            );
+        }
+    }
+
+    #[test]
     fn filter_on_lowpass_reduces_high_harmonic_energy() {
         let low = HelmiraParams::default();
         low.set_plain(142, 1.0);
