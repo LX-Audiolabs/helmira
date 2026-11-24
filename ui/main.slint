@@ -2281,11 +2281,11 @@ export component AppWindow inherits Window {
                                     mod-dest-id: 81;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 81); mod-source-unipolar: root.route_source_is_unipolar(81); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(81); mod-has-route: root.dest_has_mod_route(81);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Arpeggiator Gate"; display-multiply: 100; hover-unit: "%"; label: "GATE"; value <=> root.arp_gate; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.arp_gate_changed(v); } }
-                                    LxKnob {
+                                    DragValue {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 82;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 82); mod-source-unipolar: root.route_source_is_unipolar(82); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(82); mod-has-route: root.dest_has_mod_route(82);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Arpeggiator Octaves"; label: "OCT"; value <=> root.arp_octaves; minimum: 1; maximum: 4; step: 1; default-value: 1; small: true; changed(v) => { root.arp_octaves_changed(v); } }
+                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Arpeggiator Octaves"; label: "OCT"; value <=> root.arp_octaves; minimum: 1; maximum: 4; step: 1; default-value: 1; decimals: 0; field-width: 32px; field-height: 20px; changed(v) => { root.arp_octaves_changed(v); } }
                                     LxCycleBtn { hover-label: "Arpeggiator Pattern";
                                         choices: ["UP", "DOWN", "UPDN", "ORD", "RAND"];
                                         index <=> root.ui_arp_pattern;
