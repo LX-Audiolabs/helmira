@@ -9,7 +9,7 @@ use aura::dsp::delay::DelayLine;
 use aura::dsp::dsp_util::{db_to_amplitude, soft_clip_tanh};
 use aura::dsp::effects::{Distortion, DistortionType};
 use aura::dsp::envelope::Adsr;
-use aura::dsp::filter::{BiquadFilter, FilterType, StateVariableFilter, SvfOutput};
+use aura::dsp::filter::{BiquadFilter, FilterType, MoogLadder, StateVariableFilter, SvfOutput};
 use aura::dsp::flush_denormal;
 use aura::dsp::mod_route_table::{ModRoute, ModRouteTable};
 use aura::dsp::modulation::{Lfo, LfoShape};
@@ -89,6 +89,11 @@ fn make_filter(sample_rate: f32) -> StateVariableFilter {
     let frequency = (sample_rate * 0.1).min(1000.0);
     StateVariableFilter::new(frequency, 0.707, sample_rate)
         .unwrap_or_else(|_| unreachable!("sanitized sample rate permits valid SVF parameters"))
+}
+
+fn make_ladder(sample_rate: f32) -> MoogLadder {
+    MoogLadder::new(sample_rate, (sample_rate * 0.1).min(1000.0), 0.0)
+        .unwrap_or_else(|_| unreachable!("sanitized sample rate permits valid ladder parameters"))
 }
 
 fn make_shelf_type(filter_type: FilterType, sample_rate: f32) -> BiquadFilter {
@@ -963,6 +968,7 @@ struct Voice {
     fil_env: Adsr,
     filter: StateVariableFilter,
     filter2: StateVariableFilter,
+    ladder: MoogLadder,
     shelves: [BiquadFilter; 3],
     filter_cache: FilterCoeffCache,
     stutter: StutterState,
@@ -1025,6 +1031,7 @@ impl Voice {
             fil_env: make_env(sample_rate),
             filter: make_filter(sample_rate),
             filter2: make_filter(sample_rate),
+            ladder: make_ladder(sample_rate),
             shelves: [
                 make_shelf_type(FilterType::LowShelf, sample_rate),
                 make_shelf_type(FilterType::Peak, sample_rate),
@@ -1511,6 +1518,7 @@ impl FormantCache {
 struct BlockControls {
     filter_on: bool,
     filter_style: f32,
+    filter_engine: bool,
     filter_shelf: f32,
     cutoff: f32,
     resonance: f32,
@@ -1540,6 +1548,7 @@ impl BlockControls {
         Self {
             filter_on: params.filter_on.value() >= 0.5,
             filter_style: params.filter_style.value(),
+            filter_engine: params.filter_engine.value() >= 0.5,
             filter_shelf: params.filter_shelf.value(),
             cutoff: params.cutoff.value(),
             resonance: params.resonance.value(),
@@ -2422,6 +2431,7 @@ fn start_note(
     voice.feedback.clear();
     voice.filter.reset();
     voice.filter2.reset();
+    voice.ladder.reset();
     voice.filter_cache.invalidate();
     voice.formant_cache.invalidate();
     voice.stutter.clear();
@@ -2529,6 +2539,7 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                     voice.fil_env = make_env(state.sr);
                     voice.filter.reset();
                     voice.filter2.reset();
+                    voice.ladder.reset();
                     voice.filter_cache.invalidate();
                     voice.formant_cache.invalidate();
                     voice.stutter.clear();
@@ -2875,6 +2886,7 @@ impl DspState {
             voice.fil_env = make_env(sr);
             voice.filter = make_filter(sr);
             voice.filter2 = make_filter(sr);
+            voice.ladder = make_ladder(sr);
             voice.filter_cache.invalidate();
             voice.formant_cache.invalidate();
             voice.shelves = [
@@ -3565,7 +3577,11 @@ impl DspState {
                         0.0
                     };
                     let drive = filter_drive_lin(drive_db);
-                    let style = usize::from(style_index(controls.filter_style));
+                    let style = if controls.filter_engine {
+                        3
+                    } else {
+                        usize::from(style_index(controls.filter_style))
+                    };
                     let shelf_index = usize::from(shelf_index(controls.filter_shelf));
                     let filter_dirty = voice.filter_cache.update(FilterCoeffInput {
                         cutoff,
@@ -3583,6 +3599,15 @@ impl DspState {
                         input * drive
                     };
                     match style {
+                        3 => {
+                            // Independent ladder Q: monotonic 0..0.95, including high resonance.
+                            let q =
+                                (resonance + finite_mod(voice.pn_res_mod)).clamp(0.0, 1.0) * 0.95;
+                            if voice.ladder.cutoff() != cutoff || voice.ladder.q() != q {
+                                voice.ladder.set_cutoff_q(cutoff, q);
+                            }
+                            mid = voice.ladder.process_sample(pre_filter_input);
+                        }
                         0 => {
                             if filter_dirty {
                                 let _ = voice.filter.set_params(cutoff, q);
@@ -3713,6 +3738,7 @@ impl DspState {
                     voice.arp_owned = false;
                     voice.filter.reset();
                     voice.filter2.reset();
+                    voice.ladder.reset();
                     voice.filter_cache.invalidate();
                     voice.formant_cache.invalidate();
                     voice.stutter.clear();
@@ -3916,6 +3942,7 @@ fn choke_arp_voices(state: &mut DspState, sample_offset: u32) {
         voice.fil_env = make_env(state.sr);
         voice.filter.reset();
         voice.filter2.reset();
+        voice.ladder.reset();
         voice.filter_cache.invalidate();
         voice.formant_cache.invalidate();
         voice.stutter.clear();

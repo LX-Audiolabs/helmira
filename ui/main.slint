@@ -108,6 +108,9 @@ export component AppWindow inherits Window {
     in-out property <bool> ui_osc1_harm: false;
     in-out property <bool> ui_osc2_harm: false;
     in-out property <int> ui_style: 0;
+    in-out property <int> ui_filter_engine: 0;
+    in-out property <float> filter_engine: 0;
+    callback filter_engine_changed(float);
     in-out property <int> ui_shelf: 0;
     in-out property <int> ui_dist_type: 0;
     in-out property <int> ui_sub_octave: 0;
@@ -1258,22 +1261,45 @@ export component AppWindow inherits Window {
                                     VerticalLayout {
                                         padding: Lx.pad-sm;
                                         spacing: 4px;
-                                        OnTitle {
-                                            title: "FILTER";
-                                            subtitle: root.ui_style == 2 ? "SH" : "SVF";
-                                            on <=> root.ui_filter_on;
-                                            toggled(on) => {
-                                                root.ui_filter_on = on;
-                                                root.filter_on = on ? 1.0 : 0.0;
-                                                root.filter_on_changed(root.filter_on);
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            OnTitle {
+                                                title: "FILTER";
+                                                horizontal-stretch: 0;
+                                                on <=> root.ui_filter_on;
+                                                toggled(on) => {
+                                                    root.ui_filter_on = on;
+                                                    root.filter_on = on ? 1.0 : 0.0;
+                                                    root.filter_on_changed(root.filter_on);
+                                                }
                                             }
+                                            LxCycleBtn {
+                                                hover-label: "Filter Engine";
+                                                choices: ["SVF", "MG"];
+                                                btn-width: 44px;
+                                                index <=> root.ui_filter_engine;
+                                                changed(i) => {
+                                                    root.filter_engine = i;
+                                                    root.filter_engine_changed(i);
+                                                }
+                                            }
+                                            Rectangle { horizontal-stretch: 1; }
                                         }
 
                                         // blend bar + 12/24/SH style (Helm filter_style short)
                                         HorizontalLayout {
                                             spacing: 4px;
-                                            if root.ui_style != 2: Text { text: "LP"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
-                                            if root.ui_style != 2: FilterHBar {
+                                            if root.ui_filter_engine == 1: Text { text: "LP"; color: Lx.text-muted; opacity: 0.4; font-size: 9px; }
+                                            if root.ui_filter_engine == 1: Rectangle {
+                                                height: 12px;
+                                                horizontal-stretch: 1;
+                                                background: Lx.stage;
+                                                opacity: 0.35;
+                                                border-width: 1px;
+                                                border-color: Lx.stage-rim;
+                                            }
+                                            if root.ui_filter_engine == 0 && root.ui_style != 2: Text { text: "LP"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
+                                            if root.ui_filter_engine == 0 && root.ui_style != 2: FilterHBar {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 14;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 14); mod-source-unipolar: root.route_source_is_unipolar(14); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(14); mod-has-route: root.dest_has_mod_route(14);
@@ -1283,10 +1309,10 @@ export component AppWindow inherits Window {
                                                 value <=> root.blend; minimum: 0; maximum: 2; default-value: 0; bipolar: true;
                                                 changed(v) => { root.blend_changed(v); }
                                             }
-                                            if root.ui_style != 2: Text { text: "HP"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
+                                            if root.ui_filter_engine == 0 && root.ui_style != 2: Text { text: "HP"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
                                             // Helm filter_shelf: same bar chrome as blend, 3 rasts LOW|BAND|HIGH
-                                            if root.ui_style == 2: Text { text: "LOW"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
-                                            if root.ui_style == 2: FilterHBar { hover-label: "Shelf";
+                                            if root.ui_filter_engine == 0 && root.ui_style == 2: Text { text: "LOW"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
+                                            if root.ui_filter_engine == 0 && root.ui_style == 2: FilterHBar { hover-label: "Shelf";
                                                 height: 12px;
                                                 horizontal-stretch: 1;
                                                 value: root.shelf; minimum: 0; maximum: 2; default-value: 0;
@@ -1298,8 +1324,8 @@ export component AppWindow inherits Window {
                                                     root.shelf_changed(s);
                                                 }
                                             }
-                                            if root.ui_style == 2: Text { text: "HIGH"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
-                                            LxCycleBtn { hover-label: "Style";
+                                            if root.ui_filter_engine == 0 && root.ui_style == 2: Text { text: "HIGH"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
+                                            if root.ui_filter_engine == 0: LxCycleBtn { hover-label: "Style";
                                                 choices: ["12", "24", "SH"];
                                                 index <=> root.ui_style;
                                                 btn-width: 44px;
@@ -1326,9 +1352,9 @@ export component AppWindow inherits Window {
                                                         // one-way from host props — write via callbacks only (no <=> loop)
                                                         cutoff: root.cutoff;
                                                         resonance: root.resonance;
-                                                        blend: root.blend;
+                                                        blend: root.ui_filter_engine == 1 ? 0 : root.blend;
                                                         drive: root.drive;
-                                                        style: root.style;
+                                                        style: root.ui_filter_engine == 1 ? 1 : root.style;
                                                         shelf: root.shelf;
                                                         mod-armed: root.armed_mod_src >= 0;
                                                         soft-clip: root.ui_filter_tanh;
@@ -1352,7 +1378,7 @@ export component AppWindow inherits Window {
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 13); mod-source-unipolar: root.route_source_is_unipolar(13); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(13); mod-has-route: root.dest_has_mod_route(13);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                         indication: root.resonance_indication;
-                                                        hover-label: root.ui_style == 2 ? "Shelf Gain (−24…+24 dB)" : "Resonance";
+                                                        hover-label: root.ui_filter_engine == 0 && root.ui_style == 2 ? "Shelf Gain (−24…+24 dB)" : "Resonance";
                                                         display-multiply: 100; hover-unit: "%";
                                                         value: root.resonance; minimum: 0; maximum: 1; default-value: 0.5;
                                                         changed(v) => {

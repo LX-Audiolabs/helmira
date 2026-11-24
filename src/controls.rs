@@ -56,6 +56,7 @@ macro_rules! helmira_controls {
         (osc1_supersaw_mix, 187, none);
         (osc2_supersaw_mix, 188, none);
         (style, 148, int);
+        (filter_engine, 207, int);
         (shelf, 149, int);
         (osc1_spread, 175, none);
         (osc2_spread, 176, none);
@@ -340,6 +341,7 @@ mod tests {
             "osc2_harm",
         ];
         const INT_ALIASES: &[&str] = &[
+            "filter_engine",
             "style",
             "shelf",
             "dist_type",

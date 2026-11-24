@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-24** (host: B6/B8/B9/B11 OK; preset save; Width/Floor; ADSR; next free ID **207**)
+Last update: **2026-11-24** (host: B6/B8/B9/B11 OK; preset save; Width/Floor; ADSR; next free ID **208**)
 
 ## Mission (short)
 
@@ -120,6 +120,14 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 - Task 5 UI: SH graph Y-drag + curve + Res label = shelf gain; subtitle SH.
 - Reverb `make_reverb` takes size from params on init/reset.
 
+## Moog Ladder engine (local branch)
+
+- ID **207** Filter Engine: 0=SVF (default), 1=MG. Next free ID **208**.
+- Per-voice AURA MoogLadder LPF; existing cutoff, resonance, Drive and DSC.
+- MG ignores Blend/Style/Shelf; UI shows disabled LP bar and hides Style/Shelf.
+- State round-trip and distinct rendered output covered. Host listening and visual UI confirmation pending.
+- Branch `feat/moog-ladder-engine`; no commit or push requested.
+
 ## Next
 
 | Slice | What | IDs | Notes |
@@ -153,7 +161,7 @@ M4.5 uses existing `unison_voice_pan_gains` and tempo helpers. No AURA change re
 
 ## Later (flag, not scheduled)
 
-- **Filter types:** Moog Ladder (must) + MS-20, Steiner-Parker, Oberheim SEM, Polivoks — **in `aura-dsp` first**, Helmira wires. Note: `docs/superpowers/specs/future-filter-types-note.md`. New IDs ≥ 207; keep 142–149.
+- **Filter types:** Moog Ladder wired locally (ID 207; host A/B pending). Later: MS-20, Steiner-Parker, Oberheim SEM, Polivoks — **in `aura-dsp` first**, Helmira wires. Note: `docs/superpowers/specs/future-filter-types-note.md`. New IDs ≥ 207; keep 142–149.
 - **ADSR curve shapes:** Surge XT–style convex/concave A/D/R (linear ships). Note: `docs/planning/future-adsr-curve-shapes.md`. IDs ≥ 207.
 
 ## Local-only risk
