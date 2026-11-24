@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-24** (Width→Floor→Master lock; Width 0…150%; Floor 0…300 Hz; ADSR graph closed; next free ID **207**)
+Last update: **2026-11-24** (host: B6/B8/B9/B11 OK; preset save; Width/Floor; ADSR; next free ID **207**)
 
 ## Mission (short)
 
@@ -126,7 +126,7 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | ---: | --- | ---: | --- |
 | *(open)* | pick next product slice | ≥207 | FX pimp backlog parked |
 
-**Closed 2026-11-24:** ADSR graph visual (A-width / A=0 edge) — `9af5678` + user host confirm. Convex/concave stage shapes (Surge XT–style) deferred — local note `docs/planning/future-adsr-curve-shapes.md`.
+**Closed 2026-11-24 (host):** ADSR graph; Width→Floor; preset save overlay+overwrite; Porta OFF/AUTO/ON (AUTO=overlap); Arp no hang; palette OK; Supersaw row align OK; mod uni/bi better. Soft still open: B5 dest-depth, B10 reverb mosquito, B12 soft-clip+graph, B13 cross-mod/unison A/B. Convex/concave ADSR later — `docs/planning/future-adsr-curve-shapes.md`.
 
 **Path (live):** per-osc spread → voice filter→stutter→formant→velocity/amp; bus dist→delay→DC→reverb→**Width → Mono Floor → Master → out**. Mono arp feeds voice notes.
 IDs 185–200: Sub Shuffle / Filter Soft Clip / Supersaw Mix ×2 / Mono Floor (**0…300 Hz**) / Noise Color / Step Play Mode / Arp Latch / Smooth Random clock / Delay spread-damp-style / Reverb pre-delay-size. IDs 201–205: Polyphony / Pitch Bend Range / Portamento / Portamento Type / Legato. ID **206** Width **0…150 %** (def 100; 0=mono). House: Equilibrium band widths 0…150; Meridian global 0…200 — Helmira takes 150. Next free **207**.

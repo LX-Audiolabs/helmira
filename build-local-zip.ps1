@@ -1,5 +1,5 @@
 # build-local-zip.ps1
-# Builds release CLAPs via cargo-aura, packages Helmira-WGPU-vX.Y.Z-{win|linux}.zip
+# Builds release CLAPs via cargo-aura, packages Helmira-vX.Y.Z-{win|linux}.zip
 #
 # Default: helmira, both platforms.
 #
@@ -18,8 +18,8 @@
 # stays clean.
 #
 # Output:
-#   dist/Helmira-WGPU-vX.Y.Z-win.zip
-#   dist/Helmira-WGPU-vX.Y.Z-linux.zip
+#   dist/Helmira-vX.Y.Z-win.zip
+#   dist/Helmira-vX.Y.Z-linux.zip
 
 param(
     [string[]]$Plugins = @("helmira"),
@@ -163,7 +163,7 @@ function Build-And-Package {
         $clapName = $Names[$plugin]
         $clapPath = Join-Path $bundlesDir ($clapName + ".clap")
         $zipBase = ($clapName -replace '[()\s]+', '-').Trim('-')
-        $zipName = "$zipBase-WGPU-v$ver-$suffix.zip"
+        $zipName = "$zipBase-v$ver-$suffix.zip"
         $zipPath = Join-Path $OutDir $zipName
 
         if (-not (Test-Path $clapPath)) {
