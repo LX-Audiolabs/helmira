@@ -57,7 +57,7 @@ fn valid_payload(params: &HelmiraParams, blob: &[u8]) -> bool {
         if !seen.insert(id)
             || !value.is_finite()
             || !(match id {
-                // Older Width states remain loadable; restore clamps to the new bound.
+                // Older Width sessions saved up to 200%; accept then clamp on restore.
                 206 => 0.0..=200.0,
                 _ => info.range.min()..=info.range.max(),
             })

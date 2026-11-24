@@ -290,6 +290,8 @@ mod tests {
     fn load_bearing_stem_id_pairs() {
         // Swapped table IDs still pass set-equality; lock pairs the editor cannot afford wrong.
         assert_eq!(table_id("master"), Some(1));
+        assert_eq!(table_id("stereo_width"), Some(206));
+        assert_eq!(table_id("mono_floor"), Some(189));
         assert_eq!(table_id("osc1_vol"), Some(6));
         assert_eq!(table_id("filter_on"), Some(142));
         assert_eq!(table_id("cutoff"), Some(143));

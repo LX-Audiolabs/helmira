@@ -3765,7 +3765,10 @@ impl DspState {
             &mut self.reverb_pre_delay_r,
         );
         let master_gain = params.master.value() * (1.0 + routes.amount(55)).max(0.0);
-        // Mono floor needs stereo sides. Bus is always stereo; guard anyway.
+        // Output bus lock (post voice + FX sum):
+        //   Width mid/side → Mono Floor (side HP) → Master → peaks/out
+        // Width scales the whole stereo image first so Floor can still fold bass mono
+        // under a widened highs/side. Bus is always stereo; guard anyway.
         if buffer.num_outputs() >= 2 {
             let frequency = (params.mono_floor.value() + routes.amount(85)).clamp(0.0, 300.0);
             let mut peak_l = 0.0f32;
@@ -3773,10 +3776,15 @@ impl DspState {
             for i in from..to {
                 let left = buffer.output(0)[i];
                 let right = buffer.output(1)[i];
+                // 1) Width — AURA-smoothed (`smooth = exp(10)`); `.read()` advances per sample.
+                //    0% = mono, 100% = unchanged image, 150% = +50% side (Equilibrium band max).
                 let mid = (left + right) * 0.5;
-                // Width is AURA-smoothed (`smooth = exp(10)`); `.read()` advances per sample.
-                let side = (left - right) * 0.5 * (params.width.read() * 0.01).clamp(0.0, 2.0);
-                let (left, right) = self.mono_floor.process(mid + side, mid - side, frequency);
+                let side = (left - right) * 0.5 * (params.width.read() * 0.01).clamp(0.0, 1.5);
+                let left = mid + side;
+                let right = mid - side;
+                // 2) Mono Floor — high-pass the side only; mid (incl. bass) stays mono-compatible.
+                let (left, right) = self.mono_floor.process(left, right, frequency);
+                // 3) Master
                 let left = left * master_gain;
                 let right = right * master_gain;
                 buffer.output(0)[i] = left;

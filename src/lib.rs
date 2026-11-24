@@ -64,6 +64,8 @@ pub struct HelmiraParams {
     )]
     pub mono_floor: FloatParam,
 
+    // House: Equilibrium band widths 0…150%; Meridian global width 0…200%.
+    // Helmira ship range = 0…150% (0=mono, 100=passthrough, 150=+50% side).
     #[param(
         id = 206,
         name = "Width",
@@ -2386,6 +2388,47 @@ mod tests {
         assert!(stereo_width(&l0, &r0) < 1e-5);
         assert!(side1 > 1e-3);
         assert!((side2 / side1 - 1.5).abs() < 1e-4);
+    }
+
+    #[test]
+    fn output_width_then_floor_keeps_bass_mono_while_highs_stay_wide() {
+        // Bus order lock: voices/FX sum → Width (mid/side) → Mono Floor → Master → out.
+        // Width 150% + floor 180 Hz: bass side energy collapses; highs keep width boost.
+        let render = |floor_hz: f64| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(6, 1.0);
+            params.set_plain(10, 0.0);
+            params.set_plain(14, 0.0);
+            params.set_plain(17, 0.0);
+            params.set_plain(22, 5.0);
+            params.set_plain(23, 30.0);
+            params.set_plain(175, 1.0);
+            params.set_plain(206, 150.0);
+            params.set_plain(189, floor_hz);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 36, 1.0)); // low fundamental
+            let bass = render_block(&mut state, &params, notes, 8192, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 2, 96, 1.0)); // high fundamental
+            let mut state = Helmira::init(&params, 48_000.0);
+            let high = render_block(&mut state, &params, notes, 8192, 48_000.0);
+            (
+                stereo_width(&bass.0, &bass.1),
+                stereo_width(&high.0, &high.1),
+            )
+        };
+        let (bass_open, high_open) = render(0.0);
+        let (bass_floor, high_floor) = render(180.0);
+        assert!(bass_open > 1e-3 && high_open > 1e-3);
+        // Floor after width: bass side collapses more than highs (same width gain on both).
+        let bass_ratio = bass_floor / bass_open;
+        let high_ratio = high_floor / high_open;
+        assert!(
+            bass_ratio < 0.9 && high_ratio > 0.95 && bass_ratio < high_ratio,
+            "floor after width: bass_ratio={bass_ratio} high_ratio={high_ratio}"
+        );
     }
 
     #[test]

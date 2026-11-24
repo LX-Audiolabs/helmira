@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-20** (0.1.2 review hardening + width; ADSR graph visual bug open; next free ID **207**)
+Last update: **2026-11-24** (Width→Floor→Master lock; Width 0…150%; Floor 0…300 Hz; ADSR graph closed; next free ID **207**)
 
 ## Mission (short)
 
@@ -124,11 +124,12 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 
 | Slice | What | IDs | Notes |
 | ---: | --- | ---: | --- |
-| **ADSR graph visual** | Amp/Fil/Mod ENV mini-curves wrong after 0.1.2 layout/scale pass | — | **Open bug (2026-11-20).** A stage looks much too wide; A=0 still shows a non-vertical attack ramp (not a straight left edge). Smoke: `ui/adsr_display.slint` floors times with `aa/dd/rr = max(stage, 0.04)` so zero attack never collapses to a vertical edge; also total `tot = aa+dd+rr+0.5` + quadratic handle coords may over-weight A vs S/R after B4 seconds/sqrt display. Bars may be fine; graph path is the fail. Screens: A huge triangle; A=0 still ramp. Fix path paint + zero-stage handling; check all three ENV cards. |
 | *(open)* | pick next product slice | ≥207 | FX pimp backlog parked |
 
-**Path (live):** per-osc spread → voice filter→stutter→formant→velocity/amp; bus dist→delay→DC→reverb→MonoFloor→Width→out. Mono arp feeds voice notes.
-IDs 185–200: Sub Shuffle / Filter Soft Clip / Supersaw Mix ×2 / Mono Floor / Noise Color / Step Play Mode / Arp Latch / Smooth Random clock / Delay spread-damp-style / Reverb pre-delay-size. IDs 201–205: Polyphony / Pitch Bend Range / Portamento / Portamento Type / Legato. ID **206** Width. Next free **207**.
+**Closed 2026-11-24:** ADSR graph visual (A-width / A=0 edge) — `9af5678` + user host confirm. Convex/concave stage shapes (Surge XT–style) deferred — local note `docs/planning/future-adsr-curve-shapes.md`.
+
+**Path (live):** per-osc spread → voice filter→stutter→formant→velocity/amp; bus dist→delay→DC→reverb→**Width → Mono Floor → Master → out**. Mono arp feeds voice notes.
+IDs 185–200: Sub Shuffle / Filter Soft Clip / Supersaw Mix ×2 / Mono Floor (**0…300 Hz**) / Noise Color / Step Play Mode / Arp Latch / Smooth Random clock / Delay spread-damp-style / Reverb pre-delay-size. IDs 201–205: Polyphony / Pitch Bend Range / Portamento / Portamento Type / Legato. ID **206** Width **0…150 %** (def 100; 0=mono). House: Equilibrium band widths 0…150; Meridian global 0…200 — Helmira takes 150. Next free **207**.
 
 **FX routing lock:** fixed Helm order only. Distortion stays **post voice-sum bus** (before delay). No Dist pre/post-filter switch — filter character is SC+Drive on the voice path; Dist is separate bus FX.
 
@@ -152,7 +153,8 @@ M4.5 uses existing `unison_voice_pan_gains` and tempo helpers. No AURA change re
 
 ## Later (flag, not scheduled)
 
-- **Filter types:** Moog Ladder (must) + MS-20, Steiner-Parker, Oberheim SEM, Polivoks — **in `aura-dsp` first**, Helmira wires. Note: `docs/superpowers/specs/future-filter-types-note.md`. New IDs ≥ 206; keep 142–149.
+- **Filter types:** Moog Ladder (must) + MS-20, Steiner-Parker, Oberheim SEM, Polivoks — **in `aura-dsp` first**, Helmira wires. Note: `docs/superpowers/specs/future-filter-types-note.md`. New IDs ≥ 207; keep 142–149.
+- **ADSR curve shapes:** Surge XT–style convex/concave A/D/R (linear ships). Note: `docs/planning/future-adsr-curve-shapes.md`. IDs ≥ 207.
 
 ## Local-only risk
 
