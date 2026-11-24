@@ -1,5 +1,5 @@
 import { Lx, LxShellHeader, LxPanel, LxKnob, LxTabs, LxToggleBtn, LxCycleBtn } from "../crates/lx-ui-slint/ui/lx.slint";
-import { PresetBrowser } from "preset_browser.slint";
+import { PresetBrowser, PresetBrowserPanel } from "preset_browser.slint";
 import { OutputScope } from "output_scope.slint";
 import { ScrollView } from "std-widgets.slint";
 import { AdsrDisplay, AdsrStageBar } from "adsr_display.slint";
@@ -61,6 +61,8 @@ export component AppWindow inherits Window {
     in-out property <string> preset_report: "";
     in-out property <string> preset_status: "";
     in-out property <bool> preset_import_pending: false;
+    // Window-level preset panel (header trigger only is 38px — dropdown hit-test fails otherwise).
+    in-out property <bool> preset_menu_open: false;
     in-out property <string> output_trace: "M 0 20 L 100 20";
     in-out property <float> output_peak_l: 0;
     in-out property <float> output_peak_r: 0;
@@ -769,18 +771,12 @@ export component AppWindow inherits Window {
                 alignment: center;
                 PresetBrowser {
                     current-name: root.preset_name;
-                    items: root.preset_items;
-                    save-name <=> root.preset_save_name;
-                    report: root.preset_report;
-                    import-pending: root.preset_import_pending;
-                    refresh => { root.preset_refresh(); }
-                    select(i) => { root.preset_select(i); }
-                    open-file => { root.preset_open_file(); }
-                    import-helm => { root.preset_import_helm(); }
-                    confirm-import => { root.preset_confirm_import(); }
-                    cancel-import => { root.preset_cancel_import(); }
-                    save(name) => { root.preset_save(name); }
-                    export-file => { root.preset_export(); }
+                    open <=> root.preset_menu_open;
+                    toggle => {
+                        if root.preset_menu_open {
+                            root.preset_refresh();
+                        }
+                    }
                 }
                 VerticalLayout {
                     width: 116px;
@@ -2659,6 +2655,35 @@ export component AppWindow inherits Window {
             }
         }
 
+    }
+
+    // Preset dropdown must be Window-level: header slot is only 38px tall and the
+    // body ScrollView steals hits under a floating panel anchored in the header.
+    if root.preset_menu_open: Rectangle {
+        width: root.width;
+        height: root.height;
+        z: 350;
+        background: transparent;
+        TouchArea { clicked => { root.preset_menu_open = false; } }
+
+        // Right header area: leave room for volume + scope on the far right.
+        PresetBrowserPanel {
+            x: min(root.width - self.width - 260px, root.width - self.width - 8px);
+            y: 54px;
+            items: root.preset_items;
+            save-name <=> root.preset_save_name;
+            report: root.preset_report;
+            import-pending: root.preset_import_pending;
+            refresh => { root.preset_refresh(); }
+            select(i) => { root.preset_select(i); }
+            open-file => { root.preset_open_file(); }
+            import-helm => { root.preset_import_helm(); }
+            confirm-import => { root.preset_confirm_import(); }
+            cancel-import => { root.preset_cancel_import(); }
+            save(name) => { root.preset_save(name); }
+            export-file => { root.preset_export(); }
+            dismiss => { root.preset_menu_open = false; }
+        }
     }
 
     if root.lfo_menu != 0: Rectangle {

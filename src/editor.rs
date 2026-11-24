@@ -610,20 +610,18 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
                         show_preset_error(&ui, "Speichern", "Ungültiger Presetname");
                         return;
                     }
-                    let result = user_preset_dir().and_then(|dir| {
-                        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-                        let preset = current_preset(&ctx, &current.borrow(), name.clone());
+                    let preset = current_preset(&ctx, &current.borrow(), name.clone());
+                    match user_preset_dir().and_then(|dir| {
                         let bytes = preset::serialize_native(&preset)?;
-                        let path = dir.join(format!("{name}.helmira"));
-                        if path.exists() && active_path.borrow().as_ref() != Some(&path) {
-                            return Err("Presetname bereits vergeben; anderes Ziel wählen".into());
-                        }
-                        std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
-                        Ok((preset, path))
-                    });
-                    match result {
-                        Ok((preset, path)) => {
+                        write_user_preset(&dir, &name, &bytes)
+                    }) {
+                        Ok(path) => {
                             show_preset(&ui, &preset);
+                            ui.set_preset_status(format!("Gespeichert · {name}").into());
+                            ui.set_preset_report(
+                                format!("User-Preset geschrieben:\n{}", path.display()).into(),
+                            );
+                            ui.set_preset_menu_open(false);
                             *current.borrow_mut() = preset;
                             *active_path.borrow_mut() = Some(path);
                             refresh_browser_ui(&ui, &ctx.params, &entries);
@@ -981,6 +979,7 @@ fn install_preset(
     apply_preset(ctx, &preset);
     show_preset(ui, &preset);
     ui.set_preset_import_pending(false);
+    ui.set_preset_menu_open(false);
     *current.borrow_mut() = preset;
     *active_path.borrow_mut() = path;
 }
@@ -1116,6 +1115,42 @@ fn valid_preset_name(name: &str) -> bool {
         && !name
             .chars()
             .any(|c| "\\/:*?\"<>|".contains(c) || c.is_control())
+}
+
+/// Always overwrite same-named user files. Duplicate guard blocked legitimate resaves
+/// after factory load (active_path = None) and hid the error inside the dropdown panel.
+fn write_user_preset(dir: &std::path::Path, name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let path = dir.join(format!("{name}.helmira"));
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
+#[cfg(test)]
+mod preset_save_tests {
+    use super::{valid_preset_name, write_user_preset};
+
+    #[test]
+    fn write_user_preset_overwrites_existing_file() {
+        let dir = std::env::temp_dir().join(format!("helmira-preset-save-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let first = write_user_preset(&dir, "Test Pad", b"{v:1}").unwrap();
+        assert_eq!(std::fs::read(&first).unwrap(), b"{v:1}");
+        let second = write_user_preset(&dir, "Test Pad", b"{v:2}").unwrap();
+        assert_eq!(first, second);
+        assert_eq!(std::fs::read(&second).unwrap(), b"{v:2}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn valid_preset_name_rejects_path_separators() {
+        assert!(valid_preset_name("My Pad"));
+        assert!(!valid_preset_name(""));
+        assert!(!valid_preset_name("a/b"));
+        assert!(!valid_preset_name("a\\b"));
+        assert!(!valid_preset_name("a:b"));
+    }
 }
 
 fn scope_path(samples: &[f32]) -> String {
