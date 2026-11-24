@@ -823,6 +823,13 @@ pub struct HelmiraParams {
     pub filter_drive: FloatParam,
     #[param(id = 148, name = "Filter Style", range = "linear(0, 2)", default = 0.0)]
     pub filter_style: FloatParam,
+    #[param(
+        id = 207,
+        name = "Filter Engine",
+        range = "linear(0, 1)",
+        default = 0.0
+    )]
+    pub filter_engine: FloatParam,
     #[param(id = 149, name = "Filter Shelf", range = "linear(0, 2)", default = 0.0)]
     pub filter_shelf: FloatParam,
     #[param(id = 150, name = "Stutter On", range = "linear(0, 1)", default = 0.0)]
@@ -2682,6 +2689,87 @@ mod tests {
         let high = render_filter_case(&high);
         assert!(low.iter().all(|sample| sample.is_finite()));
         assert!(differentiated_energy(&low) < differentiated_energy(&high));
+    }
+
+    #[test]
+    fn filter_engine_state_roundtrip() {
+        let source = HelmiraParams::default();
+        assert_eq!(source.get_plain(207), Some(0.0));
+        let info = source
+            .param_infos()
+            .into_iter()
+            .find(|i| i.id == 207)
+            .unwrap();
+        assert_eq!(info.name, "Filter Engine");
+        assert_eq!(info.range.min(), 0.0);
+        assert_eq!(info.range.max(), 1.0);
+        source.set_plain(207, 1.0);
+        let restored = HelmiraParams::default();
+        assert!(decode_state(&restored, &encode_state(&source)));
+        assert_eq!(restored.get_plain(207), Some(1.0));
+    }
+
+    fn render_filter_engine(engine: f64, blend: f64, resonance: f64) -> Vec<f32> {
+        let params = HelmiraParams::default();
+        params.set_plain(142, 1.0);
+        params.set_plain(143, 64.0);
+        params.set_plain(144, resonance);
+        params.set_plain(146, blend);
+        params.set_plain(207, engine);
+        render_filter_case(&params)
+    }
+
+    #[test]
+    fn filter_engine_moog_differs_and_ignores_blend() {
+        let svf = render_filter_engine(0.0, 0.0, 0.5);
+        let moog = render_filter_engine(1.0, 0.0, 0.5);
+        assert!(svf.iter().zip(&moog).any(|(a, b)| (a - b).abs() > 1e-4));
+        assert_eq!(moog, render_filter_engine(1.0, 2.0, 0.5));
+        let high = render_filter_engine(1.0, 0.0, 1.0);
+        let zero = render_filter_engine(1.0, 0.0, 0.0);
+        assert!(high.iter().all(|x| x.is_finite() && x.abs() < 100.0));
+        assert!(high.iter().zip(zero).any(|(a, b)| (a - b).abs() > 1e-4));
+    }
+
+    #[test]
+    fn filter_engine_moog_ignores_style_and_shelf_but_keeps_drive_and_dsc() {
+        let params = HelmiraParams::default();
+        params.set_plain(142, 1.0);
+        params.set_plain(143, 64.0);
+        params.set_plain(207, 1.0);
+        let base = render_filter_case(&params);
+        params.set_plain(148, 2.0);
+        params.set_plain(149, 2.0);
+        assert_eq!(base, render_filter_case(&params));
+        params.set_plain(147, 12.0);
+        params.set_plain(186, 1.0);
+        let driven = render_filter_case(&params);
+        assert!(base.iter().zip(&driven).any(|(a, b)| (a - b).abs() > 1e-4));
+        params.set_plain(186, 0.0);
+        let linear = render_filter_case(&params);
+        assert!(driven.iter().zip(linear).any(|(a, b)| (a - b).abs() > 1e-4));
+        params.set_plain(142, 0.0);
+        let bypass = render_filter_case(&params);
+        params.set_plain(207, 0.0);
+        assert_eq!(bypass, render_filter_case(&params));
+    }
+
+    #[test]
+    fn filter_engine_moog_high_resonance_cutoff_extremes_stay_finite() {
+        for cutoff in [28.0, 64.0, 100.0, 127.0] {
+            let params = HelmiraParams::default();
+            params.set_plain(142, 1.0);
+            params.set_plain(143, cutoff);
+            params.set_plain(144, 1.0);
+            params.set_plain(147, 20.0);
+            params.set_plain(207, 1.0);
+            assert!(
+                render_filter_case(&params)
+                    .iter()
+                    .all(|x| x.is_finite() && x.abs() < 100.0),
+                "cutoff {cutoff}"
+            );
+        }
     }
 
     fn render_filter_style(style: f64, drive: f64, shelf: f64) -> Vec<f32> {
