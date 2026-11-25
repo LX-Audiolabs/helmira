@@ -152,31 +152,49 @@ mod mod_route_editor_tests {
         assert_eq!(ui.get_value(), 8.0);
     }
 
-    /// Mirrors ui/adsr_display.slint proportional A/D/S/R geometry (min sustain share 0.5).
-    fn adsr_stage_xs(a: f32, d: f32, r: f32) -> (f32, f32, f32) {
-        let aa = a.max(0.04);
-        let dd = d.max(0.04);
-        let rr = r.max(0.04);
-        let ss = 0.5_f32;
-        let tot = aa + dd + ss + rr;
-        let peak_x = 100.0 * aa / tot;
-        let decay_x = peak_x + 100.0 * dd / tot;
-        let sus_x = decay_x + 100.0 * ss / tot;
-        (peak_x, decay_x, sus_x)
+    slint::slint! {
+        #[edition = "1.19"]
+        import { AdsrDisplay } from "ui/adsr_display.slint";
+        export component EnvelopeProbe inherits Window {
+            width: 320px;
+            height: 120px;
+            in-out property <float> a: 0;
+            in-out property <float> d: 0;
+            in-out property <float> r: 0;
+            out property <float> peak: env.peak-x;
+            out property <float> decay: env.decay-x;
+            out property <float> release: env.release-x;
+            env := AdsrDisplay { a <=> root.a; d <=> root.d; r <=> root.r; }
+        }
     }
 
     #[test]
-    fn adsr_geometry_keeps_stages_left_to_right_even_with_long_decay() {
-        // Old layout: fixed +16 / cap 86 put sus-x left of decay-x when D is long.
-        for (a, d, r) in [(0.2, 12.0, 0.2), (14.0, 14.0, 14.0), (0.0, 16.0, 0.0)] {
-            let (peak_x, decay_x, sus_x) = adsr_stage_xs(a, d, r);
-            assert!(peak_x < decay_x, "A peak must precede decay ({a},{d},{r})");
-            assert!(
-                decay_x < sus_x,
-                "sustain must start after decay ({a},{d},{r})"
-            );
-            assert!(sus_x < 100.0, "release needs remaining width ({a},{d},{r})");
+    fn adsr_geometry_uses_fixed_helm_stage_ranges() {
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = EnvelopeProbe::new().unwrap();
+        ui.set_a(4.0);
+        ui.set_d(4.0);
+        ui.set_r(4.0);
+        let peak = ui.get_peak();
+        let decay = ui.get_decay();
+        let end = ui.get_release();
+        assert!(
+            (end - 50.5).abs() < 0.001,
+            "half of each time control uses half the graph"
+        );
+        ui.set_r(16.0);
+        assert_eq!(ui.get_peak(), peak, "release must not move attack");
+        assert_eq!(ui.get_decay(), decay, "release must not move decay");
+        assert!((ui.get_release() - end - 16.83).abs() < 0.001);
+        for (a, d, r) in [(0.0, 0.0, 0.0), (0.2, 12.0, 0.2), (16.0, 16.0, 16.0)] {
+            ui.set_a(a);
+            ui.set_d(d);
+            ui.set_r(r);
+            assert!(ui.get_peak() <= ui.get_decay());
+            assert!(ui.get_decay() <= ui.get_release());
+            assert!(ui.get_release() <= 100.001);
         }
+        assert!((ui.get_release() - 100.0).abs() < 0.001);
     }
 
     #[test]

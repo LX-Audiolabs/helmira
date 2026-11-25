@@ -149,6 +149,7 @@ component AdsrGraphHandle inherits Rectangle {
     in property <string> hover-label: "Stage";
     // shortcut: stacked A/D at A≈0+D≈0 + high S share one center; bias hit so both stay grabable. Visual stay on path.
     in property <length> hit-offset-x: -3px;
+    in property <float> x-span: 1.0;
     in-out property <float> x-value: 0.0;
     in-out property <float> y-value: 0.0;
     out property <bool> hovered: hit.has-hover;
@@ -187,7 +188,7 @@ component AdsrGraphHandle inherits Rectangle {
             let dx = (pointer-x - self.start-mouse-x) / max(root.graph-width / 1px, 1.0);
             let dy = (self.start-mouse-y - pointer-y) / max(root.graph-height / 1px, 1.0);
             if root.has-x {
-                root.x-value = pow(clamp(sqrt(max(self.start-x-value, 0) / root.x-maximum) + dx, 0, 1), 2) * root.x-maximum;
+                root.x-value = pow(clamp(sqrt(max(self.start-x-value, 0) / root.x-maximum) + dx / root.x-span, 0, 1), 2) * root.x-maximum;
                 root.x-changed(root.x-value);
             }
             if root.has-y {
@@ -273,20 +274,16 @@ export component AdsrDisplay inherits Rectangle {
     clip: true;
 
     // Envelope geometry → SVG path (viewBox 0..100 × 0..60). Same style as filter_response.
-    // Proportional A/D/S/R shares; sustain has a fixed min width so stages stay left→right.
-    property <float> aa: max(root.a, 0.04);
-    property <float> dd: max(root.d, 0.04);
-    property <float> rr: max(root.r, 0.04);
+    // Helm's fixed 33/33/34% stage ranges use the same quadratic taper as the bars.
+    // Sustain is a level, not an extra time stage. Short envelopes leave empty space.
     property <float> sus: clamp(root.s, 0.0, 1.0);
-    property <float> ss: 0.5;
-    property <float> tot: root.aa + root.dd + root.ss + root.rr;
-    property <float> peak-x: 100.0 * root.aa / root.tot;
-    property <float> decay-x: root.peak-x + 100.0 * root.dd / root.tot;
-    property <float> sus-x: root.decay-x + 100.0 * root.ss / root.tot;
+    out property <float> peak-x: 1.0 + 32.67 * sqrt(clamp(root.a / root.a-max, 0, 1));
+    out property <float> decay-x: root.peak-x + 32.67 * sqrt(clamp(root.d / root.d-max, 0, 1));
+    out property <float> release-x: root.decay-x + 33.66 * sqrt(clamp(root.r / root.r-max, 0, 1));
     property <float> sus-y: 56.0 - 48.0 * root.sus;
     property <string> line-cmds:
-        "M 0 56 L \{root.peak-x} 8 L \{root.decay-x} \{root.sus-y} L \{root.sus-x} \{root.sus-y} L 100 56";
-    property <string> fill-cmds: root.line-cmds + " L 100 60 L 0 60 Z";
+        "M 1 56 L \{root.peak-x} 8 L \{root.decay-x} \{root.sus-y} L \{root.release-x} 56";
+    property <string> fill-cmds: root.line-cmds + " L 1 56 Z";
 
     VerticalLayout {
         width: 100%;
@@ -390,12 +387,13 @@ export component AdsrDisplay inherits Rectangle {
                 }
 
                 r-handle := AdsrGraphHandle {
-                    view-x: (root.sus-x + 100.0) / 2.0;
-                    view-y: (root.sus-y + 56.0) / 2.0;
+                    view-x: root.release-x;
+                    view-y: 56.0;
                     graph-width: graph.width;
                     graph-height: graph.height;
                     graph-hot: graph.graph-hot;
                     has-x: true; has-y: false;
+                    x-span: 0.3366;
                     x-maximum: root.r-max; x-default: root.r-default;
                     x-value <=> root.r;
                     hover-label: root.title + " Release";
@@ -403,12 +401,13 @@ export component AdsrDisplay inherits Rectangle {
                     x-changed(v) => { root.r_changed(v); }
                 }
                 s-handle := AdsrGraphHandle {
-                    view-x: root.sus-x;
+                    view-x: root.decay-x;
                     view-y: root.sus-y;
                     graph-width: graph.width;
                     graph-height: graph.height;
                     graph-hot: graph.graph-hot;
                     has-x: false; has-y: true;
+                    hit-offset-x: -9px;
                     y-default: root.s-default;
                     y-value <=> root.s;
                     hover-label: root.title + " Sustain";
@@ -422,6 +421,7 @@ export component AdsrDisplay inherits Rectangle {
                     graph-height: graph.height;
                     graph-hot: graph.graph-hot;
                     has-x: true; has-y: true;
+                    x-span: 0.3267;
                     // Prefer right lip so D stays hit when stacked under A.
                     hit-offset-x: -1px;
                     x-maximum: root.d-max; x-default: root.d-default; y-default: root.s-default;
@@ -438,6 +438,7 @@ export component AdsrDisplay inherits Rectangle {
                     graph-height: graph.height;
                     graph-hot: graph.graph-hot;
                     has-x: true; has-y: false;
+                    x-span: 0.3267;
                     // Prefer left lip so A stays hit when stacked on D.
                     hit-offset-x: -5px;
                     x-maximum: root.a-max; x-default: root.a-default;

@@ -11,6 +11,7 @@ under that version.
 ### Fixed
 
 - Center the filter header's ON button, FILTER title, and engine selector as a group, matching the other sections.
+- Use Helm-style fixed attack, decay, and release display ranges for envelope graphs. Short envelopes now end before the right edge; graph handles follow the same scale.
 
 ## 0.1.2
 
