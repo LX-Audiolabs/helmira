@@ -4,7 +4,13 @@ User-visible changes are recorded here, newest version first.
 Entries for 0.1.1 and 0.1.2 were reconstructed from Git history and corrected
 against the versions distributed by the maintainer. Release dates are omitted.
 
-## 0.1.3 — Unreleased
+## 0.1.4 — Unreleased
+
+### Changed
+
+- Process Stutter and Formant independently on both channels so Unison Spread passes through both effects. Existing stereo patches now receive wet side processing; mono timing and the Formant gain law are preserved.
+
+## 0.1.3
 
 ### Added
 

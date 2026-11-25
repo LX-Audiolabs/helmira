@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-25** (0.1.3: MG level accepted; Formant labels, B5 displays and B12 graph corrected; B13 stereo analysis; next free ID **208**)
+Last update: **2026-11-25** (0.1.4: stereo Formant/Stutter; DSC heard especially in SVF SH; next free ID **208**)
 
 ## Mission (short)
 
@@ -133,11 +133,15 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 
 - **Formant corrected:** y-up pad labels now O/I above A/E, matching the locked DSP corner mapping. Saved coordinates and modulation retain their sound. Six existing Formant tests pass; rendered label placement inspected.
 - **B5 corrected:** route depth spans/live markers use DSP destination scales and nonlinear envelope/rate domains, including legacy seconds/Hz behavior. Master uses multiplicative gain; continuous pitch modulation stays fractional despite integer editing steps. Discrete DSP destinations remain rounded. Armed spans describe the selected route; the disarmed live marker sums routes.
-- **B12 corrected / measured:** remove the artificial DSC EQ lift and include Drive in shelf graph gain. The tooltip identifies DSC saturation. Audio checks cover both channels of SVF 12/24 dB, shelf and MG at 0/+18 dB Drive; DSC already changes all paths, so no extra DSP gain/threshold change was introduced.
+- **B12 graph corrected; effect confirmed in host:** remove the artificial DSC EQ lift and include Drive in shelf graph gain. The tooltip identifies DSC saturation. Audio checks show waveform changes on both channels of SVF 12/24 dB, shelf and MG at 0/+18 dB Drive. **Latest host feedback (2026-11-25): DSC is audible, particularly in the SVF engine's SH (shelf) mode.** Its perceived strength depends on the filter mode. No extra DSP gain/threshold change introduced.
 - **B13 analyzed:** triangle, saw and Supersaw cross-mod changes the stereo side after SVF 12/24 dB and MG. Existing cross-mod reaches extra oscillators; no additional DSP fix demonstrated. This confirms routing behavior, not subjective Helm sound equivalence.
-- **Stereo scope:** filter engines have independent L/R states; bus delay/reverb preserve stereo. Existing stutter/formant still process mid with a dry side path.
+
+## 0.1.4 follow-up (2026-11-25)
+
+- **Stereo Formant/Stutter:** independent preallocated capture buffers and Formant banks now process L/R after the stereo filter. Stutter timing remains linked through identical controls; mono timing and Formant gain are preserved. Old stereo patches intentionally gain wet side processing. Stutter resets invalidate captures without clearing 48k samples per channel on note events. Upstream oscillator feedback remains unchanged; bus delay/reverb already preserve stereo.
+- **ENV appearance:** confirmed by user as matching the desired Helm-style display; no further visual correction requested.
 - **Deferred:** B10 reverb character, future oscillator Width/Pulse Mix and ADSR curve shapes. MG level, ARP arrangement and VEL TRACK centering accepted by user and included in the 0.1.3 follow-up.
-- **Verification:** 372 unit + 2 integration tests pass after the review corrections; workspace build, Clippy with warnings denied, formatting and diff checks pass. Two Important review findings fixed with regression coverage.
+- **Verification:** 380 unit + 2 integration tests pass after the stereo migration, including side processing through SVF/MG, channel isolation, mono references, shared Stutter timing and sample-rate reset. Workspace build, Clippy with warnings denied, formatting and diff checks pass. Independent stereo DSP review found no Critical/Important issues; earlier B5 review findings remain covered.
 
 ## Next
 
