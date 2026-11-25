@@ -1,0 +1,56 @@
+# Changelog
+
+User-visible changes are recorded here, newest version first.
+Entries for 0.1.1 and 0.1.2 were reconstructed from Git history using the
+version changes in `Cargo.toml`. No release tags exist; release dates are
+therefore omitted. Changes made while a version was current are grouped
+under that version.
+
+## 0.1.3 — Unreleased
+
+### Fixed
+
+- Center the filter header's ON button, FILTER title, and engine selector as a group, matching the other sections.
+
+## 0.1.2
+
+### Added
+
+- Selectable Moog ladder filter engine (MG) alongside SVF, using the existing cutoff, resonance, drive, and soft-clip controls. Engine selection is saved in plugin state.
+
+### Changed
+
+- Limit Stereo Width to 0–150%, with smoothing for live adjustments. Previously saved values above 150% remain loadable and are clamped.
+- Apply Width before Mono Floor, so bass can remain mono after widening.
+- Update bundled factory presets to the corrected envelope and modulation scaling introduced in 0.1.1.
+- Show tuning values in cents, align modulation source badges, and display the editor version from Cargo metadata.
+- Use a numeric button for arpeggiator octaves; discrete drag controls support left-click increment and right-click decrement.
+- Remove the WGPU suffix from local package names.
+
+### Fixed
+
+- Include sustain-held notes when enabling the arpeggiator.
+- Correct step-frequency modulation scaling and display unipolar modulation spans.
+- Repair ADSR graph geometry so long decay stages keep handles and segments in order.
+- Restore preset-save clicks by placing the browser in a window overlay; saving a same-named user preset overwrites it with status feedback.
+- Preserve stereo voices through the filter and correct unison pan distribution.
+- Smooth filter and unison controls during live adjustments.
+
+## 0.1.1
+
+### Added
+
+- Stereo Width control after reverb, initially covering 0–200% with 100% as the default.
+- Versioned plugin state and native preset v2, preserving legacy modulation behavior when loading and resaving older state or presets.
+
+### Changed
+
+- Extend envelope times to 0–16 seconds with Helm-style quadratic control taper and modulation in the square-root domain.
+- Extend LFO rates to 1/128–64 Hz and step rates to 0.01–64 steps per second, with logarithmic taper and octave-domain modulation.
+- Convert Helm envelope times and modulation amounts into the corrected control domains during import.
+- Show rate and time readouts in Hz or milliseconds and filter cutoff in Hz; group velocity tracking, Width, and Mono Floor in the performance row.
+
+### Compatibility
+
+- Existing plain automation values retain their meaning. Host-owned normalized automation may need remapping after the range and taper changes.
+- Older Helmira builds cannot load the new state and preset formats.

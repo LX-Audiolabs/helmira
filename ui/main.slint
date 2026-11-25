@@ -1263,6 +1263,7 @@ export component AppWindow inherits Window {
                                         spacing: 4px;
                                         HorizontalLayout {
                                             spacing: 6px;
+                                            alignment: center;
                                             OnTitle {
                                                 title: "FILTER";
                                                 horizontal-stretch: 0;
@@ -1283,7 +1284,6 @@ export component AppWindow inherits Window {
                                                     root.filter_engine_changed(i);
                                                 }
                                             }
-                                            Rectangle { horizontal-stretch: 1; }
                                         }
 
                                         // blend bar + 12/24/SH style (Helm filter_style short)

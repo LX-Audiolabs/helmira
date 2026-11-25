@@ -1,5 +1,7 @@
 # Helmira
 
+[Changelog](CHANGELOG.md)
+
 Helmira is an independent **homage** to [Helm](https://github.com/mtytel/helm) by [Matt Tytel](https://github.com/mtytel) ([tytel.org/helm](http://tytel.org/helm)). It is a new Rust/CLAP instrument built with [AURA](https://github.com/LX-Audiolabs/aura) and LX Audiolabs' Slint components. It is **not** Helm, not a fork, and not a wrap of Helm's C++/JUCE plugin binary. The goal is Helm's voice model and recognizable section layout, with LX colors and widgets.
 
 **Current state: up to 32 voices with two main oscillators, sub oscillator, selectable white/pink/brown noise, and a per-voice SVF filter.** Voice performance strip adds adjustable polyphony, MIDI pitch bend range, Helm-style portamento, legato, and sustain pedal support. Main oscillators use Helm quadratic volume, transpose, tune, Helm waveform indices 0–10 through AURA, plus Supersaw (11) and Pulse (12). Each main oscillator has independent unison with 1–15 voices (default 1), detune 0–100 cents (default 10), optional harmonize, and stereo spread. Osc1↔Osc2 cross-modulation ranges from 0 to 0.5 (default 0). Oscillator feedback ranges from −1 to 1 (default 0) and sets delay period from note pitch plus CLAP Tuning, feedback transpose, and tune. Per-voice Mod and Fil ADSRs use Helm defaults and advance alongside the amp envelope. Filter on/cutoff/resonance/keytrack/blend, `fil_env_depth`, and modulation route destination 2 are live. Sub runs two octaves below the key; `sub_octave` adds a third. Sub and noise volume use quadratic scaling and default to 0. `sub_shuffle` (ID 185) maps 0…1 → pulse-width on Square/Pulse (Square switches to Pulse when shuffle > 0); sine/tri/saw ignore it until a phase-distortion sub path exists.
@@ -53,7 +55,7 @@ Needs `cargo-aura` on PATH. Linux zip from Windows also needs Zig + `cargo-zigbu
 ```powershell
 .\build-local-zip.ps1 -Platform win
 .\build-local-zip.ps1                 # win + linux
-# → dist/Helmira-v0.1.2-win.zip
+# → dist/Helmira-v0.1.3-win.zip
 ```
 
 Optional host validation (`-j 1` always):
