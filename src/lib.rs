@@ -2908,7 +2908,7 @@ mod tests {
     }
 
     #[test]
-    fn soft_clip_processes_both_stereo_filter_inputs_and_is_audible_with_drive() {
+    fn soft_clip_changes_both_stereo_filter_inputs_with_drive() {
         let render = |engine, style, drive, clip| {
             let params = HelmiraParams::default();
             instant_amp(&params);
@@ -3331,6 +3331,86 @@ mod tests {
         let mut notes = NoteBuffer::new();
         notes.push(NoteEvent::on(0, 1, 69, 1.0));
         render_block(&mut state, &params, notes, 4096, 48_000.0).0
+    }
+
+    fn assert_voice_effects_process_stereo_side(formant: bool, stutter: bool) {
+        for sr in [44_100.0, 48_000.0, 96_000.0] {
+            for (filter_on, engine) in [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)] {
+                let render = |wet: bool| {
+                    let params = HelmiraParams::default();
+                    instant_amp(&params);
+                    for (id, value) in [
+                        (6, 0.7),
+                        (9, 4.0),
+                        (10, 0.0),
+                        (14, 0.0),
+                        (17, 0.0),
+                        (22, 3.0),
+                        (23, 60.0),
+                        (175, 1.0),
+                        (142, filter_on),
+                        (143, 96.0),
+                        (144, 0.2),
+                        (207, engine),
+                        (150, if wet && stutter { 1.0 } else { 0.0 }),
+                        (151, 7.0),
+                        (152, 0.0),
+                        (154, 0.0),
+                        (155, 0.0),
+                        (157, 0.25),
+                        (158, if wet && formant { 1.0 } else { 0.0 }),
+                        (159, 0.2),
+                        (160, 0.8),
+                        (161, 0.0),
+                        (165, 0.0),
+                        (171, 0.0),
+                        (189, 0.0),
+                        (206, 100.0),
+                    ] {
+                        params.set_plain(id, value);
+                    }
+                    let mut state = Helmira::init(&params, sr);
+                    let mut notes = NoteBuffer::new();
+                    notes.push(NoteEvent::on(0, 1, 60, 1.0));
+                    let (left, right, _) = render_block(&mut state, &params, notes, 4096, sr);
+                    (left, right)
+                };
+                let dry = render(false);
+                let wet = render(true);
+                let mut dry_side = 0.0;
+                let mut wet_side = 0.0;
+                let mut difference = 0.0;
+                for frame in 1024..4096 {
+                    let a = (dry.0[frame] - dry.1[frame]) * 0.5;
+                    let b = (wet.0[frame] - wet.1[frame]) * 0.5;
+                    assert!(a.is_finite() && b.is_finite());
+                    dry_side += a * a;
+                    wet_side += b * b;
+                    difference += (a - b).powi(2);
+                }
+                assert!(dry_side > 1e-6 && wet_side > 1e-6, "stereo side was lost");
+                assert!(
+                    difference / dry_side > 0.001,
+                    "effect left the side dry: formant={formant}, stutter={stutter}, sr={sr}, filter={filter_on}, engine={engine}, relative difference={}",
+                    (difference / dry_side).sqrt()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn stereo_formant_processes_unison_side() {
+        assert_voice_effects_process_stereo_side(true, false);
+    }
+
+    #[test]
+    fn stereo_stutter_processes_unison_side() {
+        assert_voice_effects_process_stereo_side(false, true);
+    }
+
+    #[test]
+    fn stereo_stutter_and_formant_process_unison_side_in_series() {
+        assert_voice_effects_process_stereo_side(true, true);
     }
 
     #[test]

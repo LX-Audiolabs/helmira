@@ -543,13 +543,15 @@ fn apply_reverb(
     }
 }
 
-fn make_formant_filters(sample_rate: f32) -> ([BiquadFilter; 3], [f32; 3]) {
+fn make_formant_filters(sample_rate: f32) -> ([[BiquadFilter; 3]; 2], [f32; 3]) {
     let params = formant_corner_params(0.5, 0.5);
-    let filters = std::array::from_fn(|index| {
-        let frequency = params[index].0.min(sample_rate * 0.49).max(0.1);
-        let q = (frequency / params[index].1).clamp(0.1, 64.0);
-        BiquadFilter::new(FilterType::BandPass, sample_rate, frequency, q).unwrap_or_else(|_| {
-            unreachable!("sanitized sample rate permits valid formant parameters")
+    let filters = std::array::from_fn(|_| {
+        std::array::from_fn(|index| {
+            let frequency = params[index].0.min(sample_rate * 0.49).max(0.1);
+            let q = (frequency / params[index].1).clamp(0.1, 64.0);
+            BiquadFilter::new(FilterType::BandPass, sample_rate, frequency, q).unwrap_or_else(
+                |_| unreachable!("sanitized sample rate permits valid formant parameters"),
+            )
         })
     });
     (filters, std::array::from_fn(|index| params[index].2))
@@ -873,7 +875,8 @@ impl StutterState {
     }
 
     fn clear(&mut self) {
-        self.buf.fill(0.0);
+        // Only the current capture below memory_len can be read. Invalidate it
+        // without clearing 48k samples on every note event.
         self.offset = 0;
         self.memory_len = 0;
         self.resample_countdown = 0;
@@ -972,8 +975,8 @@ struct Voice {
     ladder: [MoogLadder; 2],
     shelves: [[BiquadFilter; 3]; 2],
     filter_cache: FilterCoeffCache,
-    stutter: StutterState,
-    formant_filters: [BiquadFilter; 3],
+    stutter: [StutterState; 2],
+    formant_filters: [[BiquadFilter; 3]; 2],
     formant_amps: [f32; 3],
     formant_cache: FormantCache,
     poly_lfo: Lfo,
@@ -1041,7 +1044,7 @@ impl Voice {
                 ]
             }),
             filter_cache: FilterCoeffCache::default(),
-            stutter: StutterState::new(),
+            stutter: std::array::from_fn(|_| StutterState::new()),
             formant_filters,
             formant_amps,
             formant_cache: FormantCache::default(),
@@ -1081,6 +1084,63 @@ impl Voice {
             pn_res_mod: 0.0,
             pn_drive_mod: 0.0,
         }
+    }
+
+    fn reset_stutter_and_formant(&mut self) {
+        for stutter in &mut self.stutter {
+            stutter.clear();
+        }
+        self.formant_cache.invalidate();
+        for filter in self.formant_filters.iter_mut().flatten() {
+            filter.reset();
+        }
+    }
+
+    fn process_stutter(
+        &mut self,
+        input: [f32; 2],
+        stutter_hz: f32,
+        resample_hz: f32,
+        softness: f32,
+        sample_rate: f32,
+    ) -> [f32; 2] {
+        std::array::from_fn(|channel| {
+            self.stutter[channel].process_sample(
+                input[channel],
+                stutter_hz,
+                resample_hz,
+                softness,
+                sample_rate,
+            )
+        })
+    }
+
+    fn process_formant(&mut self, input: [f32; 2], x: f32, y: f32, sample_rate: f32) -> [f32; 2] {
+        if self.formant_cache.update(x, y) {
+            for (index, params) in formant_corner_params(x, y).into_iter().enumerate() {
+                let frequency = params.0.min(sample_rate * 0.49).max(0.1);
+                let q = (frequency / params.1).clamp(0.1, 64.0);
+                for bank in &mut self.formant_filters {
+                    let _ = bank[index].set_params(frequency, q, 0.0);
+                }
+                // shortcut: AURA RBJ BandPass peak ≪ 1 at high Q; Helm uses
+                // kGainedBandPass with ~4–24 dB per band + bank gain. √Q * makeup
+                // keeps corners playable until true Helm table / gained-BP ports.
+                // Measured: √Q-only left A/I corners ~0.15–0.20 dry energy.
+                const FORMANT_BP_MAKEUP: f32 = 2.25;
+                self.formant_amps[index] = params.2 * q.sqrt() * FORMANT_BP_MAKEUP;
+            }
+        }
+        std::array::from_fn(|channel| {
+            let mut output = 0.0;
+            for (filter, amplitude) in self.formant_filters[channel]
+                .iter_mut()
+                .zip(self.formant_amps)
+            {
+                output += filter.process_sample(input[channel]) * amplitude;
+            }
+            if output.is_finite() { output } else { 0.0 }
+        })
     }
 
     fn reset_expressions(&mut self) {
@@ -2531,11 +2591,7 @@ fn start_note(
         filter.reset();
     }
     voice.filter_cache.invalidate();
-    voice.formant_cache.invalidate();
-    voice.stutter.clear();
-    for filter in &mut voice.formant_filters {
-        filter.reset();
-    }
+    voice.reset_stutter_and_formant();
     for shelf in voice.shelves.iter_mut().flatten() {
         shelf.reset();
     }
@@ -2645,11 +2701,7 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                         filter.reset();
                     }
                     voice.filter_cache.invalidate();
-                    voice.formant_cache.invalidate();
-                    voice.stutter.clear();
-                    for filter in &mut voice.formant_filters {
-                        filter.reset();
-                    }
+                    voice.reset_stutter_and_formant();
                     for shelf in voice.shelves.iter_mut().flatten() {
                         shelf.reset();
                     }
@@ -3005,7 +3057,7 @@ impl DspState {
                     make_shelf_type(FilterType::HighShelf, sr),
                 ]
             });
-            voice.stutter.clear();
+            voice.reset_stutter_and_formant();
             (voice.formant_filters, voice.formant_amps) = make_formant_filters(sr);
             voice.poly_lfo = make_poly_lfo(sr);
             voice.poly_lfo_cache = LfoCache::default();
@@ -3642,7 +3694,7 @@ impl DspState {
                 let noise_color = noise_color_raw as i64;
                 let noise = next_noise_sample(&mut voice.noise, noise_color_index(noise_color))
                     * gain_noise;
-                // Stereo after unison pan. Filter processes L/R; later voice FX process mid.
+                // Stereo after unison pan. Filter, stutter and formant process L/R.
                 let mut left = l1 * gain1 + l2 * gain2 + sub + noise;
                 let mut right = r1 * gain1 + r2 * gain2 + sub + noise;
                 let feedback_amount = (config.feedback_amount
@@ -3660,7 +3712,7 @@ impl DspState {
                 );
                 let mid_in = 0.5 * (left + right);
                 let side = 0.5 * (left - right);
-                let mut mid = voice.feedback.tick(
+                let mid = voice.feedback.tick(
                     if mid_in.is_finite() { mid_in } else { 0.0 },
                     feedback_period * 2.0_f32.powf(glide_delta / 12.0),
                     feedback_amount,
@@ -3781,11 +3833,9 @@ impl DspState {
                         *sample = if out.is_finite() { out } else { 0.0 };
                     }
                 }
-                mid = 0.5 * (filtered[0] + filtered[1]);
-                let side = 0.5 * (filtered[0] - filtered[1]);
                 if controls.stutter_on {
-                    mid = voice.stutter.process_sample(
-                        mid,
+                    filtered = voice.process_stutter(
+                        filtered,
                         stutter_hz(
                             params.stutter_frequency.value() + dst.amount(49),
                             params.stutter_sync.value(),
@@ -3805,29 +3855,7 @@ impl DspState {
                 if controls.formant_on {
                     let formant_x = (controls.formant_x + dst.amount(47)).clamp(0.0, 1.0);
                     let formant_y = (controls.formant_y + dst.amount(48)).clamp(0.0, 1.0);
-                    let formants = formant_corner_params(formant_x, formant_y);
-                    let formant_dirty = voice.formant_cache.update(formant_x, formant_y);
-                    let mut output = 0.0;
-                    for ((filter, params), amplitude) in voice
-                        .formant_filters
-                        .iter_mut()
-                        .zip(formants)
-                        .zip(&mut voice.formant_amps)
-                    {
-                        let frequency = params.0.min(sr * 0.49).max(0.1);
-                        let q = (frequency / params.1).clamp(0.1, 64.0);
-                        if formant_dirty {
-                            let _ = filter.set_params(frequency, q, 0.0);
-                        }
-                        // shortcut: AURA RBJ BandPass peak ≪ 1 at high Q; Helm uses
-                        // kGainedBandPass with ~4–24 dB per band + bank gain. √Q * makeup
-                        // keeps corners playable until true Helm table / gained-BP ports.
-                        // Measured: √Q-only left A/I corners ~0.15–0.20 dry energy.
-                        const FORMANT_BP_MAKEUP: f32 = 2.25;
-                        *amplitude = params.2 * q.sqrt() * FORMANT_BP_MAKEUP;
-                        output += filter.process_sample(mid) * *amplitude;
-                    }
-                    mid = if output.is_finite() { output } else { 0.0 };
+                    filtered = voice.process_formant(filtered, formant_x, formant_y, sr);
                 }
                 let amp = src[usize::from(SRC_AMP_ENV)]
                     * voice.volume.clamp(0.0, 4.0)
@@ -3839,9 +3867,9 @@ impl DspState {
                     )
                     * (1.0 + finite_mod(voice.pn_amp_mod)).max(0.0)
                     * (1.0 + finite_mod(dst.amount(DST_AMP))).max(0.0);
-                left = (mid + side) * amp;
-                right = (mid - side) * amp;
-                let mono = mid * amp;
+                left = filtered[0] * amp;
+                right = filtered[1] * amp;
+                let mono = 0.5 * (filtered[0] + filtered[1]) * amp;
                 let left_g = if voice.pan <= 0.0 {
                     1.0
                 } else {
@@ -3878,11 +3906,7 @@ impl DspState {
                         filter.reset();
                     }
                     voice.filter_cache.invalidate();
-                    voice.formant_cache.invalidate();
-                    voice.stutter.clear();
-                    for filter in &mut voice.formant_filters {
-                        filter.reset();
-                    }
+                    voice.reset_stutter_and_formant();
                     for shelf in voice.shelves.iter_mut().flatten() {
                         shelf.reset();
                     }
@@ -4088,11 +4112,7 @@ fn choke_arp_voices(state: &mut DspState, sample_offset: u32) {
             filter.reset();
         }
         voice.filter_cache.invalidate();
-        voice.formant_cache.invalidate();
-        voice.stutter.clear();
-        for filter in &mut voice.formant_filters {
-            filter.reset();
-        }
+        voice.reset_stutter_and_formant();
         for shelf in voice.shelves.iter_mut().flatten() {
             shelf.reset();
         }
@@ -6457,6 +6477,174 @@ mod stutter_tests {
         assert_eq!(stutter.memory_len, 48_000);
         assert_eq!(stutter.resample_countdown, 0);
         assert!(!stutter.resampling);
+    }
+}
+
+#[cfg(test)]
+mod stereo_voice_fx_tests {
+    use super::*;
+
+    #[test]
+    fn stereo_formant_never_crossfeeds_channels() {
+        for sr in [44_100.0, 48_000.0, 96_000.0] {
+            for (x, y) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0), (0.5, 0.5)] {
+                for active in 0..2 {
+                    let mut voice = Voice::new(sr, 0);
+                    let mut energy = 0.0;
+                    for frame in 0..512 {
+                        let mut input = [0.0; 2];
+                        input[active] = if frame == 0 { 1.0 } else { 0.0 };
+                        let output = voice.process_formant(input, x, y, sr);
+                        assert_eq!(output[1 - active], 0.0, "channel state leaked");
+                        assert!(output[active].is_finite());
+                        energy += output[active] * output[active];
+                    }
+                    assert!(energy > 1e-6);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn stereo_formant_matches_the_previous_mono_bank() {
+        for sr in [44_100.0, 48_000.0, 96_000.0] {
+            for (x, y) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0), (0.5, 0.5)] {
+                let mut voice = Voice::new(sr, 0);
+                // Reference: the former single three-band bank and its gain law.
+                let params = formant_corner_params(x, y);
+                let mut mono: [BiquadFilter; 3] = std::array::from_fn(|band| {
+                    let frequency = params[band].0.min(sr * 0.49).max(0.1);
+                    let q = (frequency / params[band].1).clamp(0.1, 64.0);
+                    BiquadFilter::new(FilterType::BandPass, sr, frequency, q).unwrap()
+                });
+                let gains: [f32; 3] = std::array::from_fn(|band| {
+                    let frequency = params[band].0.min(sr * 0.49).max(0.1);
+                    params[band].2 * (frequency / params[band].1).clamp(0.1, 64.0).sqrt() * 2.25
+                });
+                for frame in 0..512 {
+                    let input = (frame as f32 * 0.071).sin() * 0.4;
+                    let expected: f32 = mono
+                        .iter_mut()
+                        .zip(gains)
+                        .map(|(filter, gain)| filter.process_sample(input) * gain)
+                        .sum();
+                    let actual = voice.process_formant([input; 2], x, y, sr);
+                    for value in actual {
+                        assert!((value - expected).abs() <= 1e-6 * expected.abs().max(1.0));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn stereo_stutter_has_independent_capture_with_shared_timing_and_mono_behavior() {
+        for sr in [44_100.0, 48_000.0, 96_000.0] {
+            for softness in [0.0, 0.25, 1.0] {
+                let mut voice = Voice::new(sr, 0);
+                let mut mono = StutterState::new();
+                let mut energy = 0.0;
+                for frame in 0..2048 {
+                    let input = (frame as f32 * 0.071).sin() * 0.4;
+                    let expected = mono.process_sample(input, 128.0, 8.0, softness, sr);
+                    let output = voice.process_stutter([input, 0.0], 128.0, 8.0, softness, sr);
+                    assert_eq!(output, [expected, 0.0]);
+                    assert_eq!(voice.stutter[0].offset, voice.stutter[1].offset);
+                    assert_eq!(voice.stutter[0].memory_len, voice.stutter[1].memory_len);
+                    assert_eq!(
+                        voice.stutter[0].resample_countdown,
+                        voice.stutter[1].resample_countdown
+                    );
+                    energy += output[0] * output[0];
+                }
+                assert!(energy > 1e-6);
+                voice.reset_stutter_and_formant();
+                mono.clear();
+                for frame in 0..2048 {
+                    let input = (frame as f32 * 0.053).cos() * 0.4;
+                    let expected = mono.process_sample(input, 128.0, 8.0, softness, sr);
+                    let output = voice.process_stutter([0.0, input], 128.0, 8.0, softness, sr);
+                    assert_eq!(output, [0.0, expected]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn stereo_voice_fx_reset_discards_both_captures_and_filter_tails() {
+        let mut voice = Voice::new(48_000.0, 0);
+        for _ in 0..2048 {
+            let stutter = voice.process_stutter([1.0, -0.5], 128.0, 8.0, 0.25, 48_000.0);
+            voice.process_formant(stutter, 0.2, 0.8, 48_000.0);
+        }
+        voice.reset_stutter_and_formant();
+        for _ in 0..2048 {
+            let stutter = voice.process_stutter([0.0; 2], 128.0, 8.0, 0.25, 48_000.0);
+            assert_eq!(stutter, [0.0; 2], "stale capture survived reset");
+            assert_eq!(voice.process_formant(stutter, 0.2, 0.8, 48_000.0), [0.0; 2]);
+        }
+    }
+
+    #[test]
+    fn stereo_voice_fx_sample_rate_reset_matches_fresh_state() {
+        fn render(state: &mut DspState, params: &HelmiraParams) -> [Vec<f32>; 2] {
+            let mut left = vec![0.0; 2048];
+            let mut right = vec![0.0; 2048];
+            let mut outputs = [&mut left[..], &mut right[..]];
+            let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 2048);
+            state.render_range(
+                params,
+                &mut buffer,
+                0,
+                2048,
+                TempoContext {
+                    bpm: 120.0,
+                    position_beats: None,
+                },
+            );
+            [left, right]
+        }
+        let params = HelmiraParams::default();
+        for (id, value) in [
+            (2, 0.0),
+            (3, 0.0),
+            (4, 1.0),
+            (6, 0.7),
+            (9, 4.0),
+            (10, 0.0),
+            (22, 3.0),
+            (23, 60.0),
+            (175, 1.0),
+            (150, 1.0),
+            (151, 7.0),
+            (154, 0.0),
+            (157, 0.25),
+            (158, 1.0),
+            (159, 0.2),
+            (160, 0.8),
+        ] {
+            params.set_plain(id, value);
+        }
+        for sr in [44_100.0, 48_000.0, 96_000.0] {
+            let mut reused = DspState::new(48_000.0);
+            start_note(&mut reused, &params, 0, 1, 60, 1.0);
+            let _ = render(&mut reused, &params);
+            reused.reset_with_params(sr, &params);
+            start_note(&mut reused, &params, 0, 2, 60, 1.0);
+            let actual = render(&mut reused, &params);
+            let mut fresh = DspState::new(sr);
+            start_note(&mut fresh, &params, 0, 2, 60, 1.0);
+            let expected = render(&mut fresh, &params);
+            for channel in 0..2 {
+                assert!(expected[channel].iter().any(|v| v.abs() > 1e-5));
+                for (a, b) in actual[channel].iter().zip(&expected[channel]) {
+                    assert!(
+                        a.is_finite() && (a - b).abs() < 1e-6,
+                        "reset mismatch at {sr} Hz"
+                    );
+                }
+            }
+        }
     }
 }
 
