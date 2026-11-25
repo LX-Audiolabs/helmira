@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-24** (host: B6/B8/B9/B11 OK; preset save; Width/Floor; ADSR; next free ID **208**)
+Last update: **2026-11-25** (0.1.3: MG level accepted; Formant labels, B5 displays and B12 graph corrected; B13 stereo analysis; next free ID **208**)
 
 ## Mission (short)
 
@@ -125,8 +125,19 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 - ID **207** Filter Engine: 0=SVF (default), 1=MG. Next free ID **208**.
 - Per-voice AURA MoogLadder LPF; existing cutoff, resonance, Drive and DSC.
 - MG ignores Blend/Style/Shelf; UI shows disabled LP bar and hides Style/Shelf.
-- State round-trip and distinct rendered output covered. Host listening and visual UI confirmation pending.
+- State round-trip and distinct rendered output covered.
 - Branch `feat/moog-ladder-engine`; no commit or push requested.
+- **Host A/B (2026-11-24):** difference clear at low–mid cutoff + high reso. Main complaint: **MG quieter than SVF** (ladder feedback volume-suck + 24 dB + stage-3 tanh; no makeup). **Do:** raise MG path level (fixed makeup and/or res-aware compensation) so A/B is fair — product path only, not silent AURA API change.
+
+## 0.1.3 follow-up (2026-11-25)
+
+- **Formant corrected:** y-up pad labels now O/I above A/E, matching the locked DSP corner mapping. Saved coordinates and modulation retain their sound. Six existing Formant tests pass; rendered label placement inspected.
+- **B5 corrected:** route depth spans/live markers use DSP destination scales and nonlinear envelope/rate domains, including legacy seconds/Hz behavior. Master uses multiplicative gain; continuous pitch modulation stays fractional despite integer editing steps. Discrete DSP destinations remain rounded. Armed spans describe the selected route; the disarmed live marker sums routes.
+- **B12 corrected / measured:** remove the artificial DSC EQ lift and include Drive in shelf graph gain. The tooltip identifies DSC saturation. Audio checks cover both channels of SVF 12/24 dB, shelf and MG at 0/+18 dB Drive; DSC already changes all paths, so no extra DSP gain/threshold change was introduced.
+- **B13 analyzed:** triangle, saw and Supersaw cross-mod changes the stereo side after SVF 12/24 dB and MG. Existing cross-mod reaches extra oscillators; no additional DSP fix demonstrated. This confirms routing behavior, not subjective Helm sound equivalence.
+- **Stereo scope:** filter engines have independent L/R states; bus delay/reverb preserve stereo. Existing stutter/formant still process mid with a dry side path.
+- **Deferred:** B10 reverb character, future oscillator Width/Pulse Mix and ADSR curve shapes. MG level, ARP arrangement and VEL TRACK centering accepted by user and included in the 0.1.3 follow-up.
+- **Verification:** 372 unit + 2 integration tests pass after the review corrections; workspace build, Clippy with warnings denied, formatting and diff checks pass. Two Important review findings fixed with regression coverage.
 
 ## Next
 
@@ -186,7 +197,7 @@ cargo aura install --clap --release
 - Implementer: Codex. Reviewer: session agent → push → `tea pr create`.
 - Commits English imperative. German chat. No commit `docs/` / `AGENTS.md` / `.superpowers/`.
 - Forgejo `pre-receive` rejects those paths; local: `git config core.hooksPath .githooks`. If they were force-added: `scripts/ensure-docs-untracked.sh`.
-- No CHANGELOG until tagged release. Work on feature branch in-place.
+- Maintain `CHANGELOG.md` from 0.1.3 onward; keep untagged versions marked Unreleased. Work on feature branch in-place.
 
 ## Slice 3f (merged)
 

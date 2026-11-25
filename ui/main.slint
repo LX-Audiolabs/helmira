@@ -12,6 +12,7 @@ import { WaveBar } from "wave_bar.slint";
 import { FilterResponse, FilterHBar, FilterVBar } from "filter_response.slint";
 import { FormantXy } from "formant_xy.slint";
 import { OnTitle } from "on_title.slint";
+import { LxModulation } from "../crates/lx-ui-slint/ui/lx-modulation.slint";
 
 struct ModRoutePreview { source: int, amount: float }
 
@@ -37,6 +38,9 @@ component ModRouteInspectRow inherits Rectangle {
 }
 export component AppWindow inherits Window {
     in-out property <int> armed_mod_src: -1;
+    in-out property <[float]> mod_destination_scales <=> LxModulation.destination-scales;
+    in-out property <[int]> mod_destination_domains <=> LxModulation.destination-domains;
+    in-out property <bool> mod_legacy_display: false;
     in-out property <bool> mod_inspect_open: false;
     in-out property <int> mod_inspect_kind: 0;
     in-out property <int> mod_inspect_id: -1;
@@ -2246,11 +2250,18 @@ export component AppWindow inherits Window {
                                         root.arp_on_changed(root.arp_on);
                                     }
                                 }
-                                HorizontalLayout {
-                                    spacing: 4px;
-                                    VerticalLayout {
-                                        spacing: 2px;
-                                        alignment: center;
+                                GridLayout {
+                                    height: 46px;
+                                    vertical-stretch: 0;
+                                    spacing: Lx.gap-sm;
+                                    Row {
+                                        Text { text: "FREQUENCY"; font-size: Lx.font-xs; color: Lx.text-label; horizontal-alignment: center; }
+                                        Text { text: "GATE"; font-size: Lx.font-xs; color: Lx.text-label; horizontal-alignment: center; }
+                                        Text { text: "OCT"; font-size: Lx.font-xs; color: Lx.text-label; horizontal-alignment: center; }
+                                        Text { text: "PATTERN"; font-size: Lx.font-xs; color: Lx.text-label; horizontal-alignment: center; }
+                                        Rectangle { height: 12px; background: transparent; }
+                                    }
+                                    Row {
                                         HorizontalLayout {
                                             spacing: 2px;
                                             alignment: center;
@@ -2274,35 +2285,42 @@ export component AppWindow inherits Window {
                                                 opened(x, y) => { root.lfo_menu = 9; root.lfo_menu_x = x; root.lfo_menu_y = y; }
                                             }
                                         }
-                                        Text { text: "FREQUENCY"; font-size: 9px; color: Lx.text-label; horizontal-alignment: center; }
-                                    }
-                                    LxKnob {
-                                    mod-armed-source: root.armed_mod_src;
-                                    mod-dest-id: 81;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 81); mod-source-unipolar: root.route_source_is_unipolar(81); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(81); mod-has-route: root.dest_has_mod_route(81);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Arpeggiator Gate"; display-multiply: 100; hover-unit: "%"; label: "GATE"; value <=> root.arp_gate; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.arp_gate_changed(v); } }
-                                    DragValue {
-                                    mod-armed-source: root.armed_mod_src;
-                                    mod-dest-id: 82;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 82); mod-source-unipolar: root.route_source_is_unipolar(82); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(82); mod-has-route: root.dest_has_mod_route(82);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Arpeggiator Octaves"; label: "OCT"; value <=> root.arp_octaves; minimum: 1; maximum: 4; step: 1; default-value: 1; decimals: 0; field-width: 32px; field-height: 20px; changed(v) => { root.arp_octaves_changed(v); } }
-                                    LxCycleBtn { hover-label: "Arpeggiator Pattern";
-                                        choices: ["UP", "DOWN", "UPDN", "ORD", "RAND"];
-                                        index <=> root.ui_arp_pattern;
-                                        btn-width: 52px;
-                                        changed(i) => {
-                                            root.ui_arp_pattern = i;
-                                            root.arp_pattern = i;
-                                            root.arp_pattern_changed(root.arp_pattern);
+                                        LxKnob {
+                                        mod-armed-source: root.armed_mod_src;
+                                        mod-dest-id: 81;
+                                        mod-current-amount: root.route_amount_for(root.armed_mod_src, 81); mod-source-unipolar: root.route_source_is_unipolar(81); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(81); mod-has-route: root.dest_has_mod_route(81);
+                                        mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Arpeggiator Gate"; display-multiply: 100; hover-unit: "%"; value <=> root.arp_gate; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.arp_gate_changed(v); } }
+                                        DragValue {
+                                        mod-armed-source: root.armed_mod_src;
+                                        mod-dest-id: 82;
+                                        mod-current-amount: root.route_amount_for(root.armed_mod_src, 82); mod-source-unipolar: root.route_source_is_unipolar(82); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(82); mod-has-route: root.dest_has_mod_route(82);
+                                        mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Arpeggiator Octaves"; value <=> root.arp_octaves; minimum: 1; maximum: 4; step: 1; default-value: 1; decimals: 0; field-width: 32px; field-height: 20px; changed(v) => { root.arp_octaves_changed(v); } }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            LxCycleBtn { hover-label: "Arpeggiator Pattern";
+                                                choices: ["UP", "DOWN", "UPDN", "ORD", "RAND"];
+                                                index <=> root.ui_arp_pattern;
+                                                btn-width: 52px;
+                                                btn-height: 20px;
+                                                changed(i) => {
+                                                    root.ui_arp_pattern = i;
+                                                    root.arp_pattern = i;
+                                                    root.arp_pattern_changed(root.arp_pattern);
+                                                }
+                                            }
                                         }
-                                    }
-                                    LxToggleBtn { hover-label: "Arp Latch";
-                                        label: "LATCH"; small: true;
-                                        active <=> root.ui_arp_latch;
-                                        toggled(on) => {
-                                            root.ui_arp_latch = on;
-                                            root.arp_latch = on ? 1.0 : 0.0;
-                                            root.arp_latch_changed(root.arp_latch);
+                                        VerticalLayout {
+                                            alignment: center;
+                                            LxToggleBtn { hover-label: "Arp Latch";
+                                                label: "LATCH"; small: true;
+                                                height: 20px;
+                                                active <=> root.ui_arp_latch;
+                                                toggled(on) => {
+                                                    root.ui_arp_latch = on;
+                                                    root.arp_latch = on ? 1.0 : 0.0;
+                                                    root.arp_latch_changed(root.arp_latch);
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -2512,19 +2530,24 @@ export component AppWindow inherits Window {
                                         }
                                     }
                                     VerticalLayout {
-                                        horizontal-stretch: 1;
+                                        horizontal-stretch: 0;
+                                        max-width: 52px;
                                         alignment: center;
-                                        LxKnob {
-                                    mod-armed-source: root.armed_mod_src;
-                                    mod-dest-id: 52;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 52); mod-source-unipolar: root.route_source_is_unipolar(52); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(52); mod-has-route: root.dest_has_mod_route(52);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
-                                            hover-label: "Velocity Track";
-                                            display-multiply: 100; hover-unit: "%";
-                                            label: "VEL TRACK";
-                                            value <=> root.velocity_track;
-                                            minimum: -1; maximum: 1; default-value: 0; small: true;
-                                            changed(v) => { root.velocity_track_changed(v); }
+                                        spacing: Lx.knob-gap;
+                                        Text { text: "VEL TRACK"; font-size: Lx.font-xs; color: Lx.text-label; horizontal-alignment: center; }
+                                        HorizontalLayout {
+                                            alignment: center;
+                                            LxKnob {
+                                                mod-armed-source: root.armed_mod_src;
+                                                mod-dest-id: 52;
+                                                mod-current-amount: root.route_amount_for(root.armed_mod_src, 52); mod-source-unipolar: root.route_source_is_unipolar(52); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(52); mod-has-route: root.dest_has_mod_route(52);
+                                                mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
+                                                hover-label: "Velocity Track";
+                                                display-multiply: 100; hover-unit: "%";
+                                                value <=> root.velocity_track;
+                                                minimum: -1; maximum: 1; default-value: 0; small: true;
+                                                changed(v) => { root.velocity_track_changed(v); }
+                                            }
                                         }
                                     }
                                     VerticalLayout {

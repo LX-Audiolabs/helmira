@@ -3726,7 +3726,12 @@ impl DspState {
                                 {
                                     voice.ladder[channel].set_cutoff_q(cutoff, q);
                                 }
-                                *sample = voice.ladder[channel].process_sample(pre_filter_input);
+                                // Product makeup for ladder feedback's passband loss. Apply after
+                                // saturation so Drive and the ladder's internal response stay intact.
+                                // No boost at zero resonance; +6 dB at midpoint, bounded to 3x.
+                                let makeup = 1.0 + 2.0 * (q / 0.95);
+                                *sample =
+                                    voice.ladder[channel].process_sample(pre_filter_input) * makeup;
                             }
                             0 => {
                                 if filter_dirty {

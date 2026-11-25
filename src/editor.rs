@@ -21,25 +21,33 @@ mod mod_route_editor_tests {
     slint::slint! {
         #[edition = "1.19"]
         import { FilterHBar, FilterVBar } from "ui/filter_response.slint";
+        import { LxModulation } from "crates/lx-ui-slint/ui/lx-modulation.slint";
         export component SpanProbe inherits Window {
             in property <int> source: 0;
             in property <float> amount: 0.25;
             in property <float> base: 0.5;
             in property <bool> unipolar: true;
+            in property <float> minimum: 0;
+            in property <float> maximum: 1;
+            in property <int> destination: 2;
+            in-out property <[float]> scales <=> LxModulation.destination-scales;
+            in-out property <[int]> domains <=> LxModulation.destination-domains;
             out property <float> low: bar.depth-lo;
             out property <float> high: bar.depth-hi;
             out property <float> vertical-low: vertical.depth-lo;
             out property <float> vertical-high: vertical.depth-hi;
             bar := FilterHBar {
                 value: root.base;
-                mod-dest-id: 2;
+                minimum: root.minimum; maximum: root.maximum;
+                mod-dest-id: root.destination;
                 mod-armed-source: root.source;
                 mod-current-amount: root.amount;
                 mod-source-unipolar: root.unipolar;
             }
             vertical := FilterVBar {
                 value: root.base;
-                mod-dest-id: 2;
+                minimum: root.minimum; maximum: root.maximum;
+                mod-dest-id: root.destination;
                 mod-armed-source: root.source;
                 mod-current-amount: root.amount;
                 mod-source-unipolar: root.unipolar;
@@ -197,12 +205,90 @@ mod mod_route_editor_tests {
         assert!((ui.get_release() - 100.0).abs() < 0.001);
     }
 
+    slint::slint! {
+        #[edition = "1.19"]
+        import { FilterResponse } from "ui/filter_response.slint";
+        export component FilterCurveProbe inherits Window {
+            in property <bool> clip-enabled: false;
+            in property <float> style: 0;
+            in property <float> drive: 0;
+            out property <string> curve: graph.curve-path;
+            graph := FilterResponse {
+                soft-clip: root.clip-enabled; style: root.style; drive: root.drive;
+                resonance: 0.5; cutoff: 80;
+            }
+        }
+    }
+
+    #[test]
+    fn filter_graph_does_not_invent_a_linear_soft_clip_response_shift() {
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = FilterCurveProbe::new().unwrap();
+        for style in [0.0, 1.0, 2.0] {
+            ui.set_style(style);
+            ui.set_clip_enabled(false);
+            let linear = ui.get_curve();
+            ui.set_clip_enabled(true);
+            assert_eq!(
+                ui.get_curve(),
+                linear,
+                "style {style}: DSC is nonlinear, not an EQ lift"
+            );
+        }
+    }
+
+    #[test]
+    fn shelf_graph_includes_input_drive_gain() {
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = FilterCurveProbe::new().unwrap();
+        ui.set_style(2.0);
+        let first_y = |path: slint::SharedString| -> f32 {
+            path.split_whitespace().nth(2).unwrap().parse().unwrap()
+        };
+        let zero_db = first_y(ui.get_curve());
+        ui.set_drive(6.0);
+        let six_db = first_y(ui.get_curve());
+        assert!((zero_db - six_db - 100.0 * 6.0 / 54.0).abs() < 1e-4);
+    }
+
     #[test]
     fn editor_accepts_the_build_version() {
         i_slint_backend_testing::init_no_event_loop();
         let ui = AppWindow::new().unwrap();
         ui.set_version(env!("CARGO_PKG_VERSION").into());
         assert_eq!(ui.get_version().as_str(), env!("CARGO_PKG_VERSION"));
+    }
+
+    #[test]
+    fn modulation_span_uses_destination_units_instead_of_the_full_control_range() {
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = SpanProbe::new().unwrap();
+        let scales = (0..=85).map(crate::voice::route_scale).collect::<Vec<_>>();
+        ui.set_scales(slint::ModelRc::new(slint::VecModel::from(scales)));
+        for (destination, minimum, maximum, base, amount, target) in [
+            (2, 28.0, 127.0, 80.0, 0.25, 96.0),
+            (11, -1.0, 1.0, 0.0, 0.5, 0.5),
+            (52, -1.0, 1.0, 0.0, -0.5, -0.5),
+            (16, -1.0, 1.0, 0.0, 0.5, 0.5),
+        ] {
+            ui.set_destination(destination);
+            ui.set_minimum(minimum);
+            ui.set_maximum(maximum);
+            ui.set_base(base);
+            ui.set_amount(amount);
+            let a = (base - minimum) / (maximum - minimum);
+            let b = (target - minimum) / (maximum - minimum);
+            let expected = (a.min(b), a.max(b));
+            for actual in [
+                (ui.get_low(), ui.get_high()),
+                (ui.get_vertical_low(), ui.get_vertical_high()),
+            ] {
+                assert!(
+                    (actual.0 - expected.0).abs() < 1e-5 && (actual.1 - expected.1).abs() < 1e-5,
+                    "destination {destination}: {actual:?}, expected {expected:?}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -235,6 +321,144 @@ mod mod_route_editor_tests {
             ui.set_unipolar(unipolar);
             ui.set_amount(amount);
             assert_eq!((ui.get_low(), ui.get_high()), (low, high));
+        }
+    }
+
+    slint::slint! {
+        #[edition = "1.19"]
+        import { LxModulation } from "crates/lx-ui-slint/ui/lx-modulation.slint";
+        export component ModulationMappingProbe inherits Window {
+            in-out property <[float]> scales <=> LxModulation.destination-scales;
+            in-out property <[int]> domains <=> LxModulation.destination-domains;
+            in property <float> base;
+            in property <float> delta;
+            in property <int> destination;
+            in property <float> minimum;
+            in property <float> maximum: 1;
+            in property <bool> logarithmic: false;
+            in property <bool> quadratic: false;
+            in property <float> step: 0;
+            out property <float> mapped: LxModulation.position(root.base, root.delta,
+                root.destination, root.minimum, root.maximum, root.logarithmic, root.quadratic, root.step);
+        }
+    }
+
+    #[test]
+    fn modulation_display_tracks_modern_and_legacy_parameter_domains() {
+        i_slint_backend_testing::init_no_event_loop();
+        let editor = AppWindow::new().unwrap();
+        let params = HelmiraParams::default();
+        let ui = ModulationMappingProbe::new().unwrap();
+        for (legacy, destination, base, delta, minimum, maximum, log, quadratic, step, expected) in [
+            (false, 18, 1.0, 0.25, 0.0, 16.0, false, true, 0.0, 0.5),
+            (
+                true,
+                18,
+                1.0,
+                0.25,
+                0.0,
+                16.0,
+                false,
+                true,
+                0.0,
+                (2.0_f32 / 16.0).sqrt(),
+            ),
+            (
+                false,
+                45,
+                2.0,
+                1.0 / 13.0,
+                0.0078125,
+                64.0,
+                true,
+                false,
+                0.0,
+                9.0 / 13.0,
+            ),
+            (
+                true,
+                45,
+                2.0,
+                0.05,
+                0.0078125,
+                64.0,
+                true,
+                false,
+                0.0,
+                (3.0_f32 * 128.0).log2() / 13.0,
+            ),
+            (
+                true,
+                45,
+                18.0,
+                0.5,
+                0.0078125,
+                64.0,
+                true,
+                false,
+                0.0,
+                (20.0_f32 * 128.0).log2() / 13.0,
+            ),
+            (
+                false,
+                65,
+                1.0,
+                1.0 / 13.0,
+                0.01,
+                64.0,
+                true,
+                false,
+                0.0,
+                200.0_f32.ln() / 6400.0_f32.ln(),
+            ),
+            (false, 8, 0.2, 0.5, -1.0, 1.0, false, false, 0.0, 0.85),
+            (false, 9, 0.0, 0.01, -48.0, 48.0, false, false, 1.0, 0.505),
+            (false, 42, 0.0, 0.01, -24.0, 24.0, false, false, 1.0, 0.505),
+            (
+                false,
+                53,
+                2.0,
+                0.01,
+                0.0,
+                48.0,
+                false,
+                false,
+                1.0,
+                2.48 / 48.0,
+            ),
+            (false, 55, 0.2, 0.5, 0.0, 1.0, false, false, 0.0, 0.3),
+            (false, 55, 0.0, 0.5, 0.0, 1.0, false, false, 0.0, 0.0),
+            (false, 18, 0.01, -0.5, 0.0, 16.0, false, true, 0.0, 0.0),
+            (
+                false,
+                34,
+                3.0,
+                0.1,
+                1.0,
+                15.0,
+                false,
+                false,
+                1.0,
+                3.0 / 14.0,
+            ),
+        ] {
+            params.legacy_modulation.store(legacy, Ordering::Relaxed);
+            sync_modulation_display(&editor, &params);
+            ui.set_scales(editor.get_mod_destination_scales());
+            ui.set_domains(editor.get_mod_destination_domains());
+            ui.set_destination(destination);
+            ui.set_base(base);
+            ui.set_delta(delta);
+            ui.set_minimum(minimum);
+            ui.set_maximum(maximum);
+            ui.set_logarithmic(log);
+            ui.set_quadratic(quadratic);
+            ui.set_step(step);
+            assert!(
+                (ui.get_mapped() - expected).abs() < 1e-5,
+                "legacy={legacy}, destination={destination}: {} != {expected}",
+                ui.get_mapped()
+            );
         }
     }
 
@@ -451,6 +675,7 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
         move |ctx| {
             let ui = AppWindow::new().expect("create Helmira window");
             ui.set_version(env!("CARGO_PKG_VERSION").into());
+            sync_modulation_display(&ui, &ctx.params);
             ui.set_ui_zoom_percent(zoom_build.percent() as i32);
             {
                 use crate::controls::helmira_controls;
@@ -707,6 +932,7 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             ui
         },
         move |ui, ctx| {
+            sync_modulation_display(ui, &ctx.params);
             {
                 use crate::controls::helmira_controls;
                 macro_rules! sync_plain_control {
@@ -959,6 +1185,41 @@ fn sync_plain(
         set(value);
     }
     Some(value)
+}
+
+fn sync_modulation_display(ui: &AppWindow, params: &HelmiraParams) {
+    use slint::Model;
+    let legacy = params.legacy_modulation.load(Ordering::Relaxed);
+    if ui.get_mod_destination_scales().row_count() == 86 && ui.get_mod_legacy_display() == legacy {
+        return;
+    }
+    let scales = (0..=85)
+        .map(|destination| {
+            if legacy && matches!(destination, 45 | 57 | 60 | 65) {
+                20.0
+            } else {
+                crate::voice::route_scale(destination)
+            }
+        })
+        .collect::<Vec<_>>();
+    let domains = (0..=85)
+        .map(|destination| match destination {
+            18 | 19 | 21..=23 | 25..=27 | 29 if !legacy => 1,
+            45 | 57 | 60 | 65 => {
+                if legacy {
+                    3
+                } else {
+                    2
+                }
+            }
+            55 => 4,
+            30..=32 | 34 | 36 | 46 | 58 | 61 | 67 | 82..=84 => 5,
+            _ => 0,
+        })
+        .collect::<Vec<_>>();
+    ui.set_mod_destination_scales(slint::ModelRc::new(slint::VecModel::from(scales)));
+    ui.set_mod_destination_domains(slint::ModelRc::new(slint::VecModel::from(domains)));
+    ui.set_mod_legacy_display(legacy);
 }
 
 fn plain_sync_required(current: f32, value: f32, id: u32) -> bool {

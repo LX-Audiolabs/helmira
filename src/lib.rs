@@ -2780,6 +2780,38 @@ mod tests {
     }
 
     #[test]
+    fn filter_engine_moog_passband_level_is_comparable_to_svf() {
+        fn rms(samples: &[f32]) -> f64 {
+            let settled = &samples[samples.len() / 2..];
+            (settled.iter().map(|&x| f64::from(x).powi(2)).sum::<f64>() / settled.len() as f64)
+                .sqrt()
+        }
+        let mut ratios = Vec::new();
+        for cutoff in [88.0, 100.0, 112.0] {
+            // At extreme resonance the two topologies emphasize different harmonics;
+            // compare ordinary passband levels here, with extremes covered separately.
+            for resonance in [0.0, 0.25, 0.5] {
+                let params = HelmiraParams::default();
+                params.set_plain(142, 1.0);
+                params.set_plain(143, cutoff);
+                params.set_plain(144, resonance);
+                params.set_plain(146, 0.0);
+                params.set_plain(148, 1.0); // Compare both engines as 24 dB lowpasses.
+                let svf = rms(&render_filter_case(&params));
+                params.set_plain(207, 1.0);
+                let moog = rms(&render_filter_case(&params));
+                let ratio = moog / svf;
+                eprintln!("cutoff={cutoff} resonance={resonance}: MG/SVF RMS={ratio:.3}");
+                ratios.push(ratio);
+            }
+        }
+        assert!(
+            ratios.iter().all(|r| (0.7..=1.5).contains(r)),
+            "MG/SVF ratios: {ratios:?}"
+        );
+    }
+
+    #[test]
     fn filter_engine_moog_ignores_style_and_shelf_but_keeps_drive_and_dsc() {
         let params = HelmiraParams::default();
         params.set_plain(142, 1.0);
@@ -2873,6 +2905,69 @@ mod tests {
                 .zip(off_audio)
                 .any(|(a, b)| (a - b).abs() > 1e-6)
         );
+    }
+
+    #[test]
+    fn soft_clip_processes_both_stereo_filter_inputs_and_is_audible_with_drive() {
+        let render = |engine, style, drive, clip| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            for (id, value) in [
+                (6, 1.0),
+                (9, 0.0),
+                (10, 0.0),
+                (14, 0.0),
+                (17, 0.0),
+                (22, 3.0),
+                (23, 40.0),
+                (175, 1.0),
+                (142, 1.0),
+                (143, 112.0),
+                (144, 0.5),
+                (147, drive),
+                (148, style),
+                (149, 1.0),
+                (186, clip),
+                (207, engine),
+                (150, 0.0),
+                (158, 0.0),
+                (161, 0.0),
+                (165, 0.0),
+                (171, 0.0),
+            ] {
+                params.set_plain(id, value);
+            }
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 69, 1.0));
+            let (left, right, _) = render_block(&mut state, &params, notes, 8192, 48_000.0);
+            (left, right)
+        };
+        for (engine, style) in [(0.0, 0.0), (0.0, 1.0), (0.0, 2.0), (1.0, 1.0)] {
+            for drive in [0.0, 18.0] {
+                let dry = render(engine, style, drive, 0.0);
+                let wet = render(engine, style, drive, 1.0);
+                for (channel, (dry, wet)) in
+                    [(&dry.0, &wet.0), (&dry.1, &wet.1)].into_iter().enumerate()
+                {
+                    assert!(dry.iter().chain(wet).all(|v| v.is_finite()));
+                    let energy: f32 = dry[4096..].iter().map(|v| v * v).sum();
+                    let difference: f32 = dry[4096..]
+                        .iter()
+                        .zip(&wet[4096..])
+                        .map(|(a, b)| (a - b).powi(2))
+                        .sum();
+                    assert!(energy > 1e-6);
+                    let relative_difference = (difference / energy).sqrt();
+                    eprintln!(
+                        "DSC engine={engine} style={style} drive={drive} channel={channel}: difference={relative_difference:.4}"
+                    );
+                    if drive == 18.0 {
+                        assert!(relative_difference > 0.01);
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -3660,6 +3755,66 @@ mod tests {
                 .zip(&modulated)
                 .any(|(a, b)| (a - b).abs() > 1e-5)
         );
+    }
+
+    #[test]
+    fn cross_mod_reaches_wide_unison_side_through_stereo_filters() {
+        let render = |wave, engine, style, amount| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            for (id, value) in [
+                (6, 1.0),
+                (9, wave),
+                (10, 0.0),
+                (11, 7.0),
+                (18, amount),
+                (22, 3.0),
+                (23, 40.0),
+                (175, 1.0),
+                (187, 1.0),
+                (142, 1.0),
+                (143, 112.0),
+                (144, 0.3),
+                (148, style),
+                (207, engine),
+                (150, 0.0),
+                (158, 0.0),
+                (161, 0.0),
+                (165, 0.0),
+                (171, 0.0),
+            ] {
+                params.set_plain(id, value);
+            }
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(0, 1, 60, 1.0));
+            let (left, right, _) = render_block(&mut state, &params, notes, 4096, 48_000.0);
+            (left, right)
+        };
+        for wave in [1.0, 4.0, 11.0] {
+            for (engine, style) in [(0.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
+                let dry = render(wave, engine, style, 0.0);
+                let wet = render(wave, engine, style, 0.5);
+                let mut side_energy = 0.0;
+                let mut difference = 0.0;
+                for index in 1024..4096 {
+                    let a = (dry.0[index] - dry.1[index]) * 0.5;
+                    let b = (wet.0[index] - wet.1[index]) * 0.5;
+                    assert!(a.is_finite() && b.is_finite());
+                    side_energy += a * a;
+                    difference += (a - b).powi(2);
+                }
+                assert!(side_energy > 1e-5, "stereo side missing for wave {wave}");
+                let relative_difference = (difference / side_energy).sqrt();
+                eprintln!(
+                    "B13 wave={wave} engine={engine} style={style}: side difference={relative_difference:.4}"
+                );
+                assert!(
+                    relative_difference > 0.01,
+                    "cross-mod must reach the side voices"
+                );
+            }
+        }
     }
 
     #[test]

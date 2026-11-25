@@ -1,5 +1,43 @@
 // Normalized depth endpoints shared by bars, numeric fields and knob arcs.
 export global LxModulation {
+    // Optional product configuration: route units per depth and modulation domain.
+    // Empty models preserve normalized-depth behavior for other consumers.
+    in-out property <[float]> destination-scales: [];
+    // 0 = additive, 1 = square-root time, 2 = octaves, 3 = legacy additive Hz,
+    // 4 = multiplicative gain, 5 = a discrete DSP destination.
+    in-out property <[int]> destination-domains: [];
+    public pure function source-low(amount: float, unipolar: bool) -> float {
+        return unipolar ? min(0, amount) : -abs(amount);
+    }
+    public pure function source-high(amount: float, unipolar: bool) -> float {
+        return unipolar ? max(0, amount) : abs(amount);
+    }
+    public pure function normalize(value: float, minimum: float, maximum: float, logarithmic: bool, quadratic: bool) -> float {
+        if quadratic { return sqrt(clamp(value / max(maximum, 0.000000001), 0, 1)); }
+        if logarithmic {
+            let low = max(minimum, 0.000000001);
+            return clamp(ln(max(value, low) / low) / max(ln(max(maximum, low) / low), 0.000000001), 0, 1);
+        }
+        return clamp((value - minimum) / max(maximum - minimum, 0.000000001), 0, 1);
+    }
+    // Route coefficients stay unchanged for editing/storage. Map their result
+    // through the product's DSP domain before painting a control position.
+    public pure function position(base: float, delta: float, destination: int, minimum: float, maximum: float, logarithmic: bool, quadratic: bool, step: float) -> float {
+        if destination < 0 || destination >= LxModulation.destination-scales.length {
+            return clamp(LxModulation.normalize(base, minimum, maximum, logarithmic, quadratic) + delta, 0, 1);
+        }
+        let amount = delta * LxModulation.destination-scales[destination];
+        let domain = destination < LxModulation.destination-domains.length ? LxModulation.destination-domains[destination] : 0;
+        let value = domain == 1 ? pow(clamp(sqrt(max(base, 0)) + amount, 0, sqrt(max(maximum, 0))), 2)
+            : domain == 2 ? base * pow(2, amount)
+            : domain == 3 ? clamp(base + amount, 0.01, 20)
+            : domain == 4 ? base * max(0, 1 + amount)
+            : base + amount;
+        // An integer editing step does not make pitch modulation discrete.
+        let quantum = max(step, 1);
+        let stepped = domain == 5 ? round(value / quantum) * quantum : value;
+        return LxModulation.normalize(stepped, minimum, maximum, logarithmic, quadratic);
+    }
     public pure function span-low(base: float, amount: float, unipolar: bool) -> float {
         return clamp(base + (unipolar ? min(0, amount) : -abs(amount)), 0, 1);
     }

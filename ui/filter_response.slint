@@ -32,12 +32,15 @@ export component FilterVBar inherits Rectangle {
     clip: true;
 
     property <float> norm: clamp((root.value - root.minimum) / max(root.maximum - root.minimum, 0.0001), 0, 1);
+    pure function mod-position(delta: float) -> float {
+        return LxModulation.position(root.value, delta, root.mod-dest-id, root.minimum, root.maximum, false, false, 0);
+    }
     property <float> paint-amount: ta.amount-drag-active && root.mod-armed-source >= 0 ? ta.amount-preview : root.mod-current-amount;
     property <float> live-norm: root.mod-armed-source >= 0
-        ? clamp(norm + paint-amount * root.mod-source-level, 0, 1)
-        : clamp(norm + root.mod-live-delta-norm, 0, 1);
-    out property <float> depth-lo: LxModulation.span-low(norm, paint-amount, root.mod-source-unipolar);
-    out property <float> depth-hi: LxModulation.span-high(norm, paint-amount, root.mod-source-unipolar);
+        ? root.mod-position(paint-amount * root.mod-source-level)
+        : root.mod-position(root.mod-live-delta-norm);
+    out property <float> depth-lo: root.mod-position(LxModulation.source-low(paint-amount, root.mod-source-unipolar));
+    out property <float> depth-hi: root.mod-position(LxModulation.source-high(paint-amount, root.mod-source-unipolar));
     pure function format-display(v: float) -> string {
         if root.display-decimals <= 0 { return "\{round(v)}"; }
         if root.display-decimals == 1 { return "\{round(v * 10.0) / 10.0}"; }
@@ -180,12 +183,15 @@ export component FilterHBar inherits Rectangle {
     clip: true;
 
     property <float> norm: clamp((root.value - root.minimum) / max(root.maximum - root.minimum, 0.0001), 0, 1);
+    pure function mod-position(delta: float) -> float {
+        return LxModulation.position(root.value, delta, root.mod-dest-id, root.minimum, root.maximum, false, false, 0);
+    }
     property <float> paint-amount: ta.amount-drag-active && root.mod-armed-source >= 0 ? ta.amount-preview : root.mod-current-amount;
     property <float> live-norm: root.mod-armed-source >= 0
-        ? clamp(norm + paint-amount * root.mod-source-level, 0, 1)
-        : clamp(norm + root.mod-live-delta-norm, 0, 1);
-    out property <float> depth-lo: LxModulation.span-low(norm, paint-amount, root.mod-source-unipolar);
-    out property <float> depth-hi: LxModulation.span-high(norm, paint-amount, root.mod-source-unipolar);
+        ? root.mod-position(paint-amount * root.mod-source-level)
+        : root.mod-position(root.mod-live-delta-norm);
+    out property <float> depth-lo: root.mod-position(LxModulation.source-low(paint-amount, root.mod-source-unipolar));
+    out property <float> depth-hi: root.mod-position(LxModulation.source-high(paint-amount, root.mod-source-unipolar));
     pure function format-display(v: float) -> string {
         if root.display-decimals <= 0 { return "\{round(v)}"; }
         if root.display-decimals == 1 { return "\{round(v * 10.0) / 10.0}"; }
@@ -337,7 +343,7 @@ export component FilterResponse inherits Rectangle {
     in-out property <float> drive: 0.0;
     in property <float> style: 0.0;
     in property <float> shelf: 0.0;
-    // soft-clip arm before SVF/shelf (UI: Drive Soft-Clip)
+    // soft-clip arm before the stereo filter engines (UI: Drive Soft-Clip)
     in property <bool> soft-clip: true;
     in property <bool> active: true;
     in property <bool> mod-armed: false;
@@ -352,10 +358,12 @@ export component FilterResponse inherits Rectangle {
     property <float> curve-seed:
         root.cutoff + root.resonance * 10.0 + root.blend * 100.0
         + root.drive * 0.01 + root.style * 1000.0 + root.shelf * 10000.0
-        + (root.soft-clip ? 0.001 : 0.0) + (root.active ? 0.0001 : 0.0);
-    property <string> hover-display: root.shelf-mode
+        + (root.active ? 0.0001 : 0.0);
+    property <string> hover-display: (root.shelf-mode
         ? ("Filter Cutoff: " + round(440 * pow(2, (root.cutoff - 69) / 12)) + " Hz · Shelf Gain: " + round(-24.0 + 48.0 * clamp(root.resonance, 0, 1)) + " dB")
-        : ("Filter Cutoff: " + round(440 * pow(2, (root.cutoff - 69) / 12)) + " Hz · Resonance: " + round(root.resonance * 100) + " %");
+        : ("Filter Cutoff: " + round(440 * pow(2, (root.cutoff - 69) / 12)) + " Hz · Resonance: " + round(root.resonance * 100) + " %"))
+        + (root.soft-clip ? " · DSC: Drive saturation" : "")
+        + " · Drive: " + round(root.drive * 10) / 10 + " dB";
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     background: Lx.stage;
@@ -391,11 +399,10 @@ export component FilterResponse inherits Rectangle {
         let shelf-response = root.shelf < 0.5 ? low-shelf : (root.shelf < 1.5 ? band-shelf : high-shelf);
         // SVF 12/24: show drive as overall gain so knob moves the curve; soft-clip not modeled
         let svf-gain = (root.style >= 0.5 ? gain * gain : gain) * drive-amp;
-        let styled-gain = root.shelf-mode ? shelf-response : svf-gain;
+        let styled-gain = root.shelf-mode ? shelf-response * drive-amp : svf-gain;
         let db = 20 * ln(max(styled-gain, 0.000000001)) / ln(10);
-        // tiny cue when soft-clip arm on (does not fake saturation curve)
-        let clip-bias = root.soft-clip && !root.shelf-mode ? 0.015 : 0.0;
-        return clamp((db + 30) / 54 + clip-bias, 0, 1);
+        // DSC adds level-dependent saturation, not a constant EQ boost.
+        return clamp((db + 30) / 54, 0, 1);
     }
 
     pure function point_cmd(i: int) -> string {
@@ -406,7 +413,7 @@ export component FilterResponse inherits Rectangle {
         return " L \{x} \{100 * (1 - root.response-level(note))}";
     }
 
-    property <string> curve-path:
+    out property <string> curve-path:
         // touch curve-seed so bindings invalidate even if pure chain is short-circuited
         (root.curve-seed * 0.0 == 0.0 ? "" : "")
         + "M 0 \{100 * (1 - root.response-level(28))}"

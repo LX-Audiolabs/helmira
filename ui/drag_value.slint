@@ -54,6 +54,9 @@ export component DragValue inherits VerticalLayout {
         }
         return "\{round(shown * 100.0) / 100.0}";
     }
+    pure function mod-position(delta: float) -> float {
+        return LxModulation.position(root.value, delta, root.mod-dest-id, root.minimum, root.maximum, root.logarithmic, false, root.step);
+    }
     pure function format-mod-amount(v: float) -> string { return "\{round(v * 100.0) / 100.0}"; }
 
     pure function apply_delta(start-val: float, dy: length) -> float {
@@ -93,13 +96,13 @@ export component DragValue inherits VerticalLayout {
         property <float> norm: root.logarithmic ? clamp(ln(max(root.value, root.minimum) / root.minimum) / ln(root.maximum / root.minimum), 0, 1) : clamp((root.value - root.minimum) / max(root.maximum - root.minimum, 0.0001), 0, 1);
         property <float> paint-amount: ta.amount-drag-active && root.mod-armed-source >= 0 ? ta.amount-preview : root.mod-current-amount;
         property <float> live-norm: root.mod-armed-source >= 0
-            ? clamp(norm + paint-amount * root.mod-source-level, 0, 1)
-            : clamp(norm + root.mod-live-delta-norm, 0, 1);
+            ? root.mod-position(paint-amount * root.mod-source-level)
+            : root.mod-position(root.mod-live-delta-norm);
 
         if root.mod-dest-id >= 0 && (root.mod-armed-source >= 0 || root.mod-has-route || abs(root.mod-current-amount) > 0): Rectangle {
-            x: parent.width * LxModulation.span-low(norm, paint-amount, root.mod-source-unipolar);
+            x: parent.width * root.mod-position(LxModulation.source-low(paint-amount, root.mod-source-unipolar));
             y: parent.height - 2px;
-            width: max(parent.width * (LxModulation.span-high(norm, paint-amount, root.mod-source-unipolar) - LxModulation.span-low(norm, paint-amount, root.mod-source-unipolar)), 1px);
+            width: max(parent.width * (root.mod-position(LxModulation.source-high(paint-amount, root.mod-source-unipolar)) - root.mod-position(LxModulation.source-low(paint-amount, root.mod-source-unipolar))), 1px);
             height: 1px;
             background: Lx.green;
             opacity: 0.75;

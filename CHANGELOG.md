@@ -1,23 +1,27 @@
 # Changelog
 
 User-visible changes are recorded here, newest version first.
-Entries for 0.1.1 and 0.1.2 were reconstructed from Git history using the
-version changes in `Cargo.toml`. No release tags exist; release dates are
-therefore omitted. Changes made while a version was current are grouped
-under that version.
+Entries for 0.1.1 and 0.1.2 were reconstructed from Git history and corrected
+against the versions distributed by the maintainer. Release dates are omitted.
 
 ## 0.1.3 — Unreleased
+
+### Added
+
+- Selectable Moog ladder filter engine (MG) alongside SVF, using the existing cutoff, resonance, drive, and soft-clip controls. Engine selection is saved in plugin state.
 
 ### Fixed
 
 - Center the filter header's ON button, FILTER title, and engine selector as a group, matching the other sections.
 - Use Helm-style fixed attack, decay, and release display ranges for envelope graphs. Short envelopes now end before the right edge; graph handles follow the same scale.
+- Compensate the Moog ladder filter's resonance-dependent level loss for a closer volume match when switching from SVF.
+- Align arpeggiator labels and controls in a shared grid, keeping frequency and sync together.
+- Center the velocity tracking knob beneath its label.
+- Correct the Formant XY corner labels to match the existing vowel mapping, preserving the sound of saved coordinates.
+- Calibrate modulation depth spans and live markers to each destination's DSP scale, including nonlinear envelope/rate controls and legacy presets.
+- Remove the artificial EQ lift when enabling filter soft clip; show input Drive gain in shelf responses and explain DSC saturation in the graph tooltip.
 
 ## 0.1.2
-
-### Added
-
-- Selectable Moog ladder filter engine (MG) alongside SVF, using the existing cutoff, resonance, drive, and soft-clip controls. Engine selection is saved in plugin state.
 
 ### Changed
 

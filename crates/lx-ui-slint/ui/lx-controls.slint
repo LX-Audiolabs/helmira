@@ -60,10 +60,13 @@ export component LxKnob inherits VerticalLayout {
         ? 0
         : clamp((ln(max(root.value, root.log-lo)) - ln(root.log-lo)) / root.log-span, 0, 1);
     property <float> norm: root.logarithmic ? root.log-norm : root.lin-norm;
+    pure function mod-position(delta: float) -> float {
+        return LxModulation.position(root.value, delta, root.mod-dest-id, root.minimum, root.maximum, root.logarithmic, false, root.step);
+    }
     property <float> mod-paint-amount: ta.mod_drag_active && root.mod-armed-source >= 0 ? ta.mod_preview_amount : root.mod-current-amount;
     property <float> mod-live-norm: root.mod-armed-source >= 0
-        ? clamp(root.norm + root.mod-paint-amount * root.mod-source-level, 0, 1)
-        : clamp(root.norm + root.mod-live-delta-norm, 0, 1);
+        ? root.mod-position(root.mod-paint-amount * root.mod-source-level)
+        : root.mod-position(root.mod-live-delta-norm);
 
     // Arc from 7:30 (135°) to 4:30 (135° + 270° * value), clockwise.
     function knob_arc_commands(cx: float, cy: float, r: float, value: float) -> string {
@@ -218,7 +221,7 @@ export component LxKnob inherits VerticalLayout {
             height: parent.height;
             viewbox-x: 0; viewbox-y: 0;
             viewbox-width: 100; viewbox-height: 100;
-            commands: root.knob_arc_span_commands(50, 50, 30, LxModulation.span-low(root.norm, root.mod-paint-amount, root.mod-source-unipolar), LxModulation.span-high(root.norm, root.mod-paint-amount, root.mod-source-unipolar));
+            commands: root.knob_arc_span_commands(50, 50, 30, root.mod-position(LxModulation.source-low(root.mod-paint-amount, root.mod-source-unipolar)), root.mod-position(LxModulation.source-high(root.mod-paint-amount, root.mod-source-unipolar)));
             stroke: Lx.green;
             stroke-width: 1.5px;
             fill: transparent;
