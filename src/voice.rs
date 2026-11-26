@@ -9,7 +9,9 @@ use aura::dsp::delay::DelayLine;
 use aura::dsp::dsp_util::{db_to_amplitude, soft_clip_tanh};
 use aura::dsp::effects::{Distortion, DistortionType};
 use aura::dsp::envelope::Adsr;
-use aura::dsp::filter::{BiquadFilter, FilterType, MoogLadder, StateVariableFilter, SvfOutput};
+use aura::dsp::filter::{
+    BiquadFilter, FilterType, MoogLadder, StateVariableFilter, SteinerParkerFilter, SvfOutput,
+};
 use aura::dsp::flush_denormal;
 use aura::dsp::mod_route_table::{ModRoute, ModRouteTable};
 use aura::dsp::modulation::{Lfo, LfoShape};
@@ -96,6 +98,23 @@ fn make_filter(sample_rate: f32) -> StateVariableFilter {
 fn make_ladder(sample_rate: f32) -> MoogLadder {
     MoogLadder::new(sample_rate, (sample_rate * 0.1).min(1000.0), 0.0)
         .unwrap_or_else(|_| unreachable!("sanitized sample rate permits valid ladder parameters"))
+}
+
+fn make_steiner(sample_rate: f32) -> SteinerParkerFilter {
+    SteinerParkerFilter::new(sample_rate, (sample_rate * 0.1).min(1000.0), 0.0)
+        .unwrap_or_else(|_| unreachable!("sanitized sample rate permits valid Steiner parameters"))
+}
+
+fn engine_index(raw: f32) -> u8 {
+    match if raw.is_finite() {
+        raw.round().clamp(0.0, 2.0)
+    } else {
+        0.0
+    } {
+        1.0 => 1,
+        2.0 => 2,
+        _ => 0,
+    }
 }
 
 fn make_shelf_type(filter_type: FilterType, sample_rate: f32) -> BiquadFilter {
@@ -622,6 +641,15 @@ fn mix_svf_helm(out: &SvfOutput, audio: f32, blend: f32) -> f32 {
     if mixed.is_finite() { mixed } else { 0.0 }
 }
 
+fn mix_steiner(filter: &mut SteinerParkerFilter, audio: f32, blend: f32) -> f32 {
+    if !audio.is_finite() {
+        return 0.0;
+    }
+    let (low, band, high) = svf_pass_blend_weights(blend);
+    let mixed = filter.process_sample(audio * low, audio * band, audio * high);
+    if mixed.is_finite() { mixed } else { 0.0 }
+}
+
 fn rebuild_user_routes(params: &HelmiraParams, routes: &mut ModRouteTable<64>) {
     routes.clear();
     for slot in 0..USER_ROUTE_COUNT {
@@ -977,6 +1005,7 @@ struct Voice {
     filter: [StateVariableFilter; 2],
     filter2: [StateVariableFilter; 2],
     ladder: [MoogLadder; 2],
+    steiner: [SteinerParkerFilter; 2],
     shelves: [[BiquadFilter; 3]; 2],
     filter_cache: FilterCoeffCache,
     stutter: [StutterState; 2],
@@ -1043,6 +1072,7 @@ impl Voice {
             filter: std::array::from_fn(|_| make_filter(sample_rate)),
             filter2: std::array::from_fn(|_| make_filter(sample_rate)),
             ladder: std::array::from_fn(|_| make_ladder(sample_rate)),
+            steiner: std::array::from_fn(|_| make_steiner(sample_rate)),
             shelves: std::array::from_fn(|_| {
                 [
                     make_shelf_type(FilterType::LowShelf, sample_rate),
@@ -1588,7 +1618,7 @@ impl FormantCache {
 struct BlockControls {
     filter_on: bool,
     filter_style: f32,
-    filter_engine: bool,
+    filter_engine: u8,
     filter_shelf: f32,
     cutoff: f32,
     resonance: f32,
@@ -1618,7 +1648,7 @@ impl BlockControls {
         Self {
             filter_on: params.filter_on.value() >= 0.5,
             filter_style: params.filter_style.value(),
-            filter_engine: params.filter_engine.value() >= 0.5,
+            filter_engine: engine_index(params.filter_engine.value()),
             filter_shelf: params.filter_shelf.value(),
             cutoff: params.cutoff.value(),
             resonance: params.resonance.value(),
@@ -2621,6 +2651,9 @@ fn start_note(
     for filter in &mut voice.ladder {
         filter.reset();
     }
+    for filter in &mut voice.steiner {
+        filter.reset();
+    }
     voice.filter_cache.invalidate();
     voice.reset_stutter_and_formant();
     for shelf in voice.shelves.iter_mut().flatten() {
@@ -2735,6 +2768,9 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                         filter.reset();
                     }
                     for filter in &mut voice.ladder {
+                        filter.reset();
+                    }
+                    for filter in &mut voice.steiner {
                         filter.reset();
                     }
                     voice.filter_cache.invalidate();
@@ -3088,6 +3124,7 @@ impl DspState {
             voice.filter = std::array::from_fn(|_| make_filter(sr));
             voice.filter2 = std::array::from_fn(|_| make_filter(sr));
             voice.ladder = std::array::from_fn(|_| make_ladder(sr));
+            voice.steiner = std::array::from_fn(|_| make_steiner(sr));
             voice.filter_cache.invalidate();
             voice.formant_cache.invalidate();
             voice.shelves = std::array::from_fn(|_| {
@@ -3795,10 +3832,10 @@ impl DspState {
                         0.0
                     };
                     let drive = filter_drive_lin(drive_db);
-                    let style = if controls.filter_engine {
-                        3
-                    } else {
-                        usize::from(style_index(controls.filter_style))
+                    let style = match controls.filter_engine {
+                        1 => 3,
+                        2 => 4,
+                        _ => usize::from(style_index(controls.filter_style)),
                     };
                     let shelf_index = usize::from(shelf_index(controls.filter_shelf));
                     let filter_dirty = voice.filter_cache.update(FilterCoeffInput {
@@ -3833,6 +3870,22 @@ impl DspState {
                                 let makeup = 1.0 + 2.0 * (q / 0.95);
                                 *sample =
                                     voice.ladder[channel].process_sample(pre_filter_input) * makeup;
+                            }
+                            4 => {
+                                // Steiner Q 0..1.5 uses the same 0..1 resonance knob as SVF/MG.
+                                let res = (resonance + finite_mod(voice.pn_res_mod))
+                                    .clamp(0.0, 1.0)
+                                    * 1.5;
+                                if voice.steiner[channel].cutoff() != cutoff
+                                    || voice.steiner[channel].resonance() != res
+                                {
+                                    let _ = voice.steiner[channel].set_params(cutoff, res);
+                                }
+                                *sample = mix_steiner(
+                                    &mut voice.steiner[channel],
+                                    pre_filter_input,
+                                    blend,
+                                );
                             }
                             0 => {
                                 if filter_dirty {
@@ -3952,6 +4005,9 @@ impl DspState {
                         filter.reset();
                     }
                     for filter in &mut voice.ladder {
+                        filter.reset();
+                    }
+                    for filter in &mut voice.steiner {
                         filter.reset();
                     }
                     voice.filter_cache.invalidate();
@@ -4161,6 +4217,9 @@ fn choke_arp_voices(state: &mut DspState, sample_offset: u32) {
             filter.reset();
         }
         for filter in &mut voice.ladder {
+            filter.reset();
+        }
+        for filter in &mut voice.steiner {
             filter.reset();
         }
         voice.filter_cache.invalidate();

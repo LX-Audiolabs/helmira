@@ -9,10 +9,12 @@ against the versions distributed by the maintainer. Release dates are omitted.
 ### Added
 
 - Per-envelope Attack/Decay/Release shape controls (−1…+1, default linear) for Amp, Filter, and Mod. Convex starts slow; concave starts fast. Graph path follows DSP. Legacy state without the new IDs stays linear.
+- Steiner-Parker filter engine (SAL) beside SVF and MG. Blend stays live LP/BP/HP; Style and Shelf stay SVF-only. Engine ID 207 now covers 0…2.
 
 ### Changed
 
 - Process Stutter and Formant independently on both channels so Unison Spread passes through both effects. Existing stereo patches now receive wet side processing; mono timing and the Formant gain law are preserved.
+- Widen Filter Engine (ID 207) from 0–1 to 0–2 so SAL can sit beside SVF and MG. Saved plain values 0/1 stay SVF/MG. Hosts that store this parameter as independent normalized automation will map old 100% (MG) onto SAL.
 
 ## 0.1.3
 

@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-26** (ADSR curve shapes IDs 208–216; next free ID **217**)
+Last update: **2026-11-26** (SAL Steiner-Parker engine on ID 207 = 0/1/2; next free ID **217**)
 
 ## Mission (short)
 
@@ -122,7 +122,7 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 
 ## Moog Ladder engine (local branch)
 
-- ID **207** Filter Engine: 0=SVF (default), 1=MG. Next free ID **208**.
+- ID **207** Filter Engine: 0=SVF (default), 1=MG, 2=SAL. Next free ID **217**.
 - Per-voice AURA MoogLadder LPF; existing cutoff, resonance, Drive and DSC.
 - MG ignores Blend/Style/Shelf; UI shows disabled LP bar and hides Style/Shelf.
 - State round-trip and distinct rendered output covered.
@@ -147,7 +147,7 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 
 | Slice | What | IDs | Notes |
 | ---: | --- | ---: | --- |
-| ADSR shapes | Amp/Fil/Mod A/D/R convex/concave | 208–216 | branch `feat/adsr-curve-shapes` |
+| SAL engine | Steiner-Parker beside SVF/MG | 207 (0–2) | branch `feat/filter-engine-sal` |
 
 **Closed 2026-11-24 (host):** ADSR graph; Width→Floor; preset save overlay+overwrite; Porta OFF/AUTO/ON (AUTO=overlap); Arp no hang; palette OK; Supersaw row align OK; mod uni/bi better. Soft still open: B5 dest-depth, B10 reverb mosquito, B12 soft-clip+graph, B13 cross-mod/unison A/B. ADSR curve shapes: IDs 208–216 on `feat/adsr-curve-shapes`.
 
@@ -176,8 +176,8 @@ M4.5 uses existing `unison_voice_pan_gains` and tempo helpers. No AURA change re
 
 ## Later (flag, not scheduled)
 
-- **Filter types:** Moog Ladder wired locally (ID 207; host A/B pending). Later: MS-20, Steiner-Parker, Oberheim SEM, Polivoks — **in `aura-dsp` first**, Helmira wires. Note: `docs/superpowers/specs/future-filter-types-note.md`. New IDs ≥ 207; keep 142–149.
-- **ADSR curve shapes:** Amp/Fil/Mod A/D/R continuous −1…+1 on IDs **208–216** (`feat/adsr-curve-shapes`). Linear default. Graph follows DSP.
+- **Filter types:** Moog Ladder + Steiner-Parker (SAL) on ID **207** (0=SVF, 1=MG, 2=SAL). SEM is the existing 12 dB SVF recipe — no extra type. Later: MS-20, Polivoks — **in `aura-dsp` first** (already present), Helmira wires. Note: `docs/superpowers/specs/future-filter-types-note.md`. Keep 142–149.
+- **ADSR curve shapes:** Amp/Fil/Mod A/D/R continuous −1…+1 on IDs **208–216** on `main`. Linear default. Graph follows DSP.
 
 ## Local-only risk
 

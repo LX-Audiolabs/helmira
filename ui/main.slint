@@ -1298,7 +1298,7 @@ export component AppWindow inherits Window {
                                             }
                                             LxCycleBtn {
                                                 hover-label: "Filter Engine";
-                                                choices: ["SVF", "MG"];
+                                                choices: ["SVF", "MG", "SAL"];
                                                 btn-width: 44px;
                                                 index <=> root.ui_filter_engine;
                                                 changed(i) => {
@@ -1320,8 +1320,8 @@ export component AppWindow inherits Window {
                                                 border-width: 1px;
                                                 border-color: Lx.stage-rim;
                                             }
-                                            if root.ui_filter_engine == 0 && root.ui_style != 2: Text { text: "LP"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
-                                            if root.ui_filter_engine == 0 && root.ui_style != 2: FilterHBar {
+                                            if root.ui_filter_engine != 1 && (root.ui_filter_engine == 2 || root.ui_style != 2): Text { text: "LP"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
+                                            if root.ui_filter_engine != 1 && (root.ui_filter_engine == 2 || root.ui_style != 2): FilterHBar {
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 14;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 14); mod-source-unipolar: root.route_source_is_unipolar(14); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(14); mod-has-route: root.dest_has_mod_route(14);
@@ -1331,7 +1331,7 @@ export component AppWindow inherits Window {
                                                 value <=> root.blend; minimum: 0; maximum: 2; default-value: 0; bipolar: true;
                                                 changed(v) => { root.blend_changed(v); }
                                             }
-                                            if root.ui_filter_engine == 0 && root.ui_style != 2: Text { text: "HP"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
+                                            if root.ui_filter_engine != 1 && (root.ui_filter_engine == 2 || root.ui_style != 2): Text { text: "HP"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
                                             // Helm filter_shelf: same bar chrome as blend, 3 rasts LOW|BAND|HIGH
                                             if root.ui_filter_engine == 0 && root.ui_style == 2: Text { text: "LOW"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
                                             if root.ui_filter_engine == 0 && root.ui_style == 2: FilterHBar { hover-label: "Shelf";
@@ -1376,7 +1376,7 @@ export component AppWindow inherits Window {
                                                         resonance: root.resonance;
                                                         blend: root.ui_filter_engine == 1 ? 0 : root.blend;
                                                         drive: root.drive;
-                                                        style: root.ui_filter_engine == 1 ? 1 : root.style;
+                                                        style: root.ui_filter_engine == 1 ? 1 : (root.ui_filter_engine == 2 ? 0 : root.style);
                                                         shelf: root.shelf;
                                                         mod-armed: root.armed_mod_src >= 0;
                                                         soft-clip: root.ui_filter_tanh;
@@ -1480,7 +1480,7 @@ export component AppWindow inherits Window {
                                                 HorizontalLayout {
                                                     alignment: center;
                                                     // soft-clip arm on filter drive (Helm pre-SVF tanh) — not a SEM topology swap
-                                                    LxToggleBtn { hover-label: "DSC · Drive Soft-Clip (tanh into SVF)";
+                                                    LxToggleBtn { hover-label: "DSC · Drive Soft-Clip (tanh into SVF/MG/SAL)";
                                                         label: "DSC";
                                                         small: true;
                                                         active <=> root.ui_filter_tanh;
