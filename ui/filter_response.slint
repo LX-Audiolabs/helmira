@@ -342,6 +342,7 @@ export component FilterResponse inherits Rectangle {
     // in-out so shelf Y-drag can write Drive (boost) same as knob
     in-out property <float> drive: 0.0;
     in property <float> style: 0.0;
+    in property <float> engine: 0.0;
     in property <float> shelf: 0.0;
     // soft-clip arm before the stereo filter engines (UI: Drive Soft-Clip)
     in property <bool> soft-clip: true;
@@ -357,7 +358,7 @@ export component FilterResponse inherits Rectangle {
     // Force curve recompute when any response input moves (Path string dep edge cases).
     property <float> curve-seed:
         root.cutoff + root.resonance * 10.0 + root.blend * 100.0
-        + root.drive * 0.01 + root.style * 1000.0 + root.shelf * 10000.0
+        + root.drive * 0.01 + root.style * 1000.0 + root.engine * 2000.0 + root.shelf * 10000.0
         + (root.active ? 0.0001 : 0.0);
     property <string> hover-display: (root.shelf-mode
         ? ("Filter Cutoff: " + round(440 * pow(2, (root.cutoff - 69) / 12)) + " Hz · Shelf Gain: " + round(-24.0 + 48.0 * clamp(root.resonance, 0, 1)) + " dB")
@@ -378,7 +379,12 @@ export component FilterResponse inherits Rectangle {
     pure function response-level(note: float) -> float {
         let ratio = pow(2, (note - clamp(root.cutoff, 28, 127)) / 12);
         let q = pow(2, -1 + 5 * clamp(root.resonance, 0, 1));
-        let response-q = root.style >= 0.5 && root.style < 1.5 ? sqrt(q) : q;
+        // SAL: AURA d_lin = 2 − 1.5·res − 0.48·(res/1.5)^4 → Q≈50 at UI res=1.
+        let sal-res = 1.5 * clamp(root.resonance, 0, 1);
+        let sal-t = sal-res / 1.5;
+        let sal-d = max(2.0 - sal-res - 0.48 * sal-t * sal-t * sal-t * sal-t, 0.02);
+        let response-q = root.engine >= 1.5 ? (1.0 / sal-d)
+            : (root.style >= 0.5 && root.style < 1.5 ? sqrt(q) : q);
         let denominator = sqrt((1 - ratio * ratio) * (1 - ratio * ratio) + (ratio / response-q) * (ratio / response-q));
         let blend = clamp(root.blend, 0, 2);
         let low = clamp(1 - blend, 0, 1);

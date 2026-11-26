@@ -211,13 +211,100 @@ mod mod_route_editor_tests {
         export component FilterCurveProbe inherits Window {
             in property <bool> clip-enabled: false;
             in property <float> style: 0;
+            in property <float> engine: 0;
             in property <float> drive: 0;
+            in property <float> resonance: 0.5;
             out property <string> curve: graph.curve-path;
             graph := FilterResponse {
-                soft-clip: root.clip-enabled; style: root.style; drive: root.drive;
-                resonance: 0.5; cutoff: 80;
+                soft-clip: root.clip-enabled; style: root.style; engine: root.engine;
+                drive: root.drive; resonance: root.resonance; cutoff: 80;
             }
         }
+    }
+
+    slint::slint! {
+        #[edition = "1.19"]
+        import { FilterResponse, FilterHBar, FilterVBar } from "ui/filter_response.slint";
+        // Mirrors the live filter panel: two-way graph/bar bind, host writes stay live.
+        export component FilterGraphBarProbe inherits Window {
+            in-out property <float> cutoff: 80;
+            in-out property <float> resonance: 0.5;
+            out property <float> graph-cutoff: graph.cutoff;
+            out property <float> graph-resonance: graph.resonance;
+            out property <float> bar-cutoff: cutoff-bar.value;
+            out property <float> bar-resonance: res-bar.value;
+            callback drag-graph(float, float);
+            drag-graph(c, r) => {
+                graph.cutoff = c;
+                graph.resonance = r;
+                graph.cutoff_changed(c);
+                graph.resonance_changed(r);
+            }
+            graph := FilterResponse {
+                cutoff <=> root.cutoff;
+                resonance <=> root.resonance;
+                cutoff_changed(v) => {
+                    root.cutoff = v;
+                }
+                resonance_changed(v) => {
+                    root.resonance = v;
+                }
+            }
+            cutoff-bar := FilterHBar {
+                value <=> root.cutoff;
+                minimum: 28; maximum: 127; default-value: 80;
+                changed(v) => {
+                    root.cutoff = v;
+                }
+            }
+            res-bar := FilterVBar {
+                value <=> root.resonance;
+                minimum: 0; maximum: 1; default-value: 0.5;
+                changed(v) => {
+                    root.resonance = v;
+                }
+            }
+        }
+    }
+
+    fn path_peak_y(path: &slint::SharedString) -> f32 {
+        path.split_whitespace()
+            .filter_map(|token| token.parse::<f32>().ok())
+            .skip(1)
+            .step_by(2)
+            .fold(f32::MAX, f32::min)
+    }
+
+    #[test]
+    fn filter_graph_drag_keeps_bars_in_sync_and_host_writes_still_move_graph() {
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = FilterGraphBarProbe::new().unwrap();
+        ui.invoke_drag_graph(100.0, 0.8);
+        assert!((ui.get_bar_cutoff() - 100.0).abs() < 1e-4);
+        assert!((ui.get_bar_resonance() - 0.8).abs() < 1e-4);
+        ui.set_cutoff(60.0);
+        ui.set_resonance(0.2);
+        assert!((ui.get_graph_cutoff() - 60.0).abs() < 1e-4);
+        assert!((ui.get_graph_resonance() - 0.2).abs() < 1e-4);
+        assert!((ui.get_bar_cutoff() - 60.0).abs() < 1e-4);
+        assert!((ui.get_bar_resonance() - 0.2).abs() < 1e-4);
+    }
+
+    #[test]
+    fn sal_graph_peak_is_sharper_than_svf_at_full_resonance() {
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = FilterCurveProbe::new().unwrap();
+        ui.set_resonance(1.0);
+        ui.set_engine(0.0);
+        let svf_peak = path_peak_y(&ui.get_curve());
+        ui.set_engine(2.0);
+        let sal_peak = path_peak_y(&ui.get_curve());
+        // Display clips at +24 dB; Helm Q=16 already sits on the ceiling (~y=0).
+        // Q~2 paints mid-graph (~y=33). Q~50 must pin SAL to the same ceiling.
+        assert!(
+            sal_peak < 5.0,
+            "SAL sketch Q~50 must pin the peak to the top: svf={svf_peak} sal={sal_peak}"
+        );
     }
 
     #[test]

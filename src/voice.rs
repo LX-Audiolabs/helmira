@@ -650,9 +650,19 @@ fn mix_steiner(filter: &mut SteinerParkerFilter, audio: f32, blend: f32) -> f32 
     if !audio.is_finite() {
         return 0.0;
     }
+    // Steiner jacks are input feeds into one SK node, not Helmholtz LP/BP/HP outputs.
     let (low, band, high) = svf_pass_blend_weights(blend);
     let mixed = filter.process_sample(audio * low, audio * band, audio * high);
     if mixed.is_finite() { mixed } else { 0.0 }
+}
+
+fn steiner_resonance(magnitude: f32) -> f32 {
+    let magnitude = if magnitude.is_finite() {
+        magnitude.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    magnitude * 1.5
 }
 
 #[derive(Clone, Copy)]
@@ -693,7 +703,7 @@ fn process_driven_filter_sample(
             ladder.process_sample(pre) * makeup
         }
         4 => {
-            let res = params.resonance.clamp(0.0, 1.0) * 1.5;
+            let res = steiner_resonance(params.resonance);
             if steiner.cutoff() != params.cutoff || steiner.resonance() != res {
                 let _ = steiner.set_params(params.cutoff, res);
             }
@@ -6699,6 +6709,32 @@ mod filter_math_tests {
         assert_eq!(mix_svf_helm(&out, 0.0, 1.0), 2.0);
         assert_eq!(mix_svf_helm(&out, 0.0, 2.0), 3.0);
         assert_eq!(mix_svf_helm(&out, f32::NAN, 1.0), 0.0);
+    }
+
+    #[test]
+    fn steiner_resonance_maps_ui_onto_aura_max() {
+        assert_eq!(steiner_resonance(0.0), 0.0);
+        assert_eq!(steiner_resonance(1.0), 1.5);
+        assert_eq!(steiner_resonance(0.5), 0.75);
+        assert_eq!(steiner_resonance(f32::NAN), 0.0);
+        assert_eq!(steiner_resonance(2.0), 1.5);
+    }
+
+    #[test]
+    fn mix_steiner_lp_jack_matches_process_mode() {
+        use aura::dsp::filter::SteinerMode;
+        let mut mixed = make_steiner(48_000.0);
+        let mut mode = make_steiner(48_000.0);
+        let _ = mixed.set_params(1_000.0, 1.5);
+        let _ = mode.set_params(1_000.0, 1.5);
+        let mut last_mixed = 0.0;
+        let mut last_mode = 0.0;
+        for _ in 0..64 {
+            last_mixed = mix_steiner(&mut mixed, 0.5, 0.0);
+            last_mode = mode.process_mode(0.5, SteinerMode::LowPass);
+        }
+        assert!((last_mixed - last_mode).abs() < 1e-5);
+        assert!(last_mixed.is_finite());
     }
 }
 

@@ -1375,12 +1375,12 @@ export component AppWindow inherits Window {
                                                         horizontal-stretch: 1;
                                                         vertical-stretch: 0;
                                                         height: 188px;
-                                                        // one-way from host props — write via callbacks only (no <=> loop)
-                                                        cutoff: root.cutoff;
-                                                        resonance: root.resonance;
+                                                        cutoff <=> root.cutoff;
+                                                        resonance <=> root.resonance;
                                                         blend: root.ui_filter_engine == 1 ? 0 : root.blend;
                                                         drive: root.drive;
                                                         style: root.ui_filter_engine == 1 ? 1 : (root.ui_filter_engine == 2 ? 0 : root.style);
+                                                        engine: root.ui_filter_engine;
                                                         shelf: root.shelf;
                                                         mod-armed: root.armed_mod_src >= 0;
                                                         soft-clip: root.ui_filter_tanh;
@@ -1406,9 +1406,8 @@ export component AppWindow inherits Window {
                                                         indication: root.resonance_indication;
                                                         hover-label: root.ui_filter_engine == 0 && root.ui_style == 2 ? "Shelf Gain (−24…+24 dB)" : "Resonance";
                                                         display-multiply: 100; hover-unit: "%";
-                                                        value: root.resonance; minimum: 0; maximum: 1; default-value: 0.5;
+                                                        value <=> root.resonance; minimum: 0; maximum: 1; default-value: 0.5;
                                                         changed(v) => {
-                                                            root.resonance = v;
                                                             root.resonance_changed(v);
                                                         }
                                                     }
@@ -1421,9 +1420,8 @@ export component AppWindow inherits Window {
                                                     height: 12px;
                                                     indication: root.cutoff_indication;
                                                     display-midi-hz: true; hover-unit: "Hz";
-                                                    value: root.cutoff; minimum: 28; maximum: 127; default-value: 80;
+                                                    value <=> root.cutoff; minimum: 28; maximum: 127; default-value: 80;
                                                     changed(v) => {
-                                                        root.cutoff = v;
                                                         root.cutoff_changed(v);
                                                     }
                                                 }
