@@ -5,6 +5,7 @@ component StepBar inherits Rectangle {
     in property <int> step-index: 1;
     in-out property <float> value: 0.0;
     in property <bool> active: true;
+    in property <bool> current: false;
     in property <float> default-value: 0.0;
     callback changed(float);
     property <string> hover-display: "Step " + root.step-index + ": " + root.value;
@@ -14,7 +15,7 @@ component StepBar inherits Rectangle {
     min-width: 8px;
     background: root.active ? Lx.well-hi : #00000033;
     border-width: 1px;
-    border-color: Lx.stage-rim;
+    border-color: root.current ? Lx.amber-hot : Lx.stage-rim;
     opacity: root.active ? 1.0 : 0.35;
 
     property <float> fill-norm: clamp(abs(root.value), 0, 1);
@@ -54,6 +55,14 @@ component StepBar inherits Rectangle {
         border-radius: 1px;
     }
 
+    if root.current && root.active: Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: 3px;
+        background: Lx.amber-hot;
+    }
+
     ta := TouchArea {
         changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
         pointer-event(e) => {
@@ -78,6 +87,7 @@ component StepBar inherits Rectangle {
 
 export component StepSequencer inherits Rectangle {
     in property <float> num-steps: 8.0;
+    in property <int> current-step: -1;
     in-out property <float> s01: 0.0;
     in-out property <float> s02: 0.0;
     in-out property <float> s03: 0.0;
@@ -157,37 +167,37 @@ export component StepSequencer inherits Rectangle {
         padding: 4px;
         spacing: 2px;
 
-        StepBar { step-index: 1; value <=> root.s01; active: root.n >= 1; changed(v) => { root.s01_changed(v); } }
-        StepBar { step-index: 2; value <=> root.s02; active: root.n >= 2; changed(v) => { root.s02_changed(v); } }
-        StepBar { step-index: 3; value <=> root.s03; active: root.n >= 3; changed(v) => { root.s03_changed(v); } }
-        StepBar { step-index: 4; value <=> root.s04; active: root.n >= 4; changed(v) => { root.s04_changed(v); } }
-        StepBar { step-index: 5; value <=> root.s05; active: root.n >= 5; changed(v) => { root.s05_changed(v); } }
-        StepBar { step-index: 6; value <=> root.s06; active: root.n >= 6; changed(v) => { root.s06_changed(v); } }
-        StepBar { step-index: 7; value <=> root.s07; active: root.n >= 7; changed(v) => { root.s07_changed(v); } }
-        StepBar { step-index: 8; value <=> root.s08; active: root.n >= 8; changed(v) => { root.s08_changed(v); } }
-        StepBar { step-index: 9; value <=> root.s09; active: root.n >= 9; changed(v) => { root.s09_changed(v); } }
-        StepBar { step-index: 10; value <=> root.s10; active: root.n >= 10; changed(v) => { root.s10_changed(v); } }
-        StepBar { step-index: 11; value <=> root.s11; active: root.n >= 11; changed(v) => { root.s11_changed(v); } }
-        StepBar { step-index: 12; value <=> root.s12; active: root.n >= 12; changed(v) => { root.s12_changed(v); } }
-        StepBar { step-index: 13; value <=> root.s13; active: root.n >= 13; changed(v) => { root.s13_changed(v); } }
-        StepBar { step-index: 14; value <=> root.s14; active: root.n >= 14; changed(v) => { root.s14_changed(v); } }
-        StepBar { step-index: 15; value <=> root.s15; active: root.n >= 15; changed(v) => { root.s15_changed(v); } }
-        StepBar { step-index: 16; value <=> root.s16; active: root.n >= 16; changed(v) => { root.s16_changed(v); } }
-        StepBar { step-index: 17; value <=> root.s17; active: root.n >= 17; changed(v) => { root.s17_changed(v); } }
-        StepBar { step-index: 18; value <=> root.s18; active: root.n >= 18; changed(v) => { root.s18_changed(v); } }
-        StepBar { step-index: 19; value <=> root.s19; active: root.n >= 19; changed(v) => { root.s19_changed(v); } }
-        StepBar { step-index: 20; value <=> root.s20; active: root.n >= 20; changed(v) => { root.s20_changed(v); } }
-        StepBar { step-index: 21; value <=> root.s21; active: root.n >= 21; changed(v) => { root.s21_changed(v); } }
-        StepBar { step-index: 22; value <=> root.s22; active: root.n >= 22; changed(v) => { root.s22_changed(v); } }
-        StepBar { step-index: 23; value <=> root.s23; active: root.n >= 23; changed(v) => { root.s23_changed(v); } }
-        StepBar { step-index: 24; value <=> root.s24; active: root.n >= 24; changed(v) => { root.s24_changed(v); } }
-        StepBar { step-index: 25; value <=> root.s25; active: root.n >= 25; changed(v) => { root.s25_changed(v); } }
-        StepBar { step-index: 26; value <=> root.s26; active: root.n >= 26; changed(v) => { root.s26_changed(v); } }
-        StepBar { step-index: 27; value <=> root.s27; active: root.n >= 27; changed(v) => { root.s27_changed(v); } }
-        StepBar { step-index: 28; value <=> root.s28; active: root.n >= 28; changed(v) => { root.s28_changed(v); } }
-        StepBar { step-index: 29; value <=> root.s29; active: root.n >= 29; changed(v) => { root.s29_changed(v); } }
-        StepBar { step-index: 30; value <=> root.s30; active: root.n >= 30; changed(v) => { root.s30_changed(v); } }
-        StepBar { step-index: 31; value <=> root.s31; active: root.n >= 31; changed(v) => { root.s31_changed(v); } }
-        StepBar { step-index: 32; value <=> root.s32; active: root.n >= 32; changed(v) => { root.s32_changed(v); } }
+        StepBar { step-index: 1; value <=> root.s01; active: root.n >= 1; current: root.current-step == 0; changed(v) => { root.s01_changed(v); } }
+        StepBar { step-index: 2; value <=> root.s02; active: root.n >= 2; current: root.current-step == 1; changed(v) => { root.s02_changed(v); } }
+        StepBar { step-index: 3; value <=> root.s03; active: root.n >= 3; current: root.current-step == 2; changed(v) => { root.s03_changed(v); } }
+        StepBar { step-index: 4; value <=> root.s04; active: root.n >= 4; current: root.current-step == 3; changed(v) => { root.s04_changed(v); } }
+        StepBar { step-index: 5; value <=> root.s05; active: root.n >= 5; current: root.current-step == 4; changed(v) => { root.s05_changed(v); } }
+        StepBar { step-index: 6; value <=> root.s06; active: root.n >= 6; current: root.current-step == 5; changed(v) => { root.s06_changed(v); } }
+        StepBar { step-index: 7; value <=> root.s07; active: root.n >= 7; current: root.current-step == 6; changed(v) => { root.s07_changed(v); } }
+        StepBar { step-index: 8; value <=> root.s08; active: root.n >= 8; current: root.current-step == 7; changed(v) => { root.s08_changed(v); } }
+        StepBar { step-index: 9; value <=> root.s09; active: root.n >= 9; current: root.current-step == 8; changed(v) => { root.s09_changed(v); } }
+        StepBar { step-index: 10; value <=> root.s10; active: root.n >= 10; current: root.current-step == 9; changed(v) => { root.s10_changed(v); } }
+        StepBar { step-index: 11; value <=> root.s11; active: root.n >= 11; current: root.current-step == 10; changed(v) => { root.s11_changed(v); } }
+        StepBar { step-index: 12; value <=> root.s12; active: root.n >= 12; current: root.current-step == 11; changed(v) => { root.s12_changed(v); } }
+        StepBar { step-index: 13; value <=> root.s13; active: root.n >= 13; current: root.current-step == 12; changed(v) => { root.s13_changed(v); } }
+        StepBar { step-index: 14; value <=> root.s14; active: root.n >= 14; current: root.current-step == 13; changed(v) => { root.s14_changed(v); } }
+        StepBar { step-index: 15; value <=> root.s15; active: root.n >= 15; current: root.current-step == 14; changed(v) => { root.s15_changed(v); } }
+        StepBar { step-index: 16; value <=> root.s16; active: root.n >= 16; current: root.current-step == 15; changed(v) => { root.s16_changed(v); } }
+        StepBar { step-index: 17; value <=> root.s17; active: root.n >= 17; current: root.current-step == 16; changed(v) => { root.s17_changed(v); } }
+        StepBar { step-index: 18; value <=> root.s18; active: root.n >= 18; current: root.current-step == 17; changed(v) => { root.s18_changed(v); } }
+        StepBar { step-index: 19; value <=> root.s19; active: root.n >= 19; current: root.current-step == 18; changed(v) => { root.s19_changed(v); } }
+        StepBar { step-index: 20; value <=> root.s20; active: root.n >= 20; current: root.current-step == 19; changed(v) => { root.s20_changed(v); } }
+        StepBar { step-index: 21; value <=> root.s21; active: root.n >= 21; current: root.current-step == 20; changed(v) => { root.s21_changed(v); } }
+        StepBar { step-index: 22; value <=> root.s22; active: root.n >= 22; current: root.current-step == 21; changed(v) => { root.s22_changed(v); } }
+        StepBar { step-index: 23; value <=> root.s23; active: root.n >= 23; current: root.current-step == 22; changed(v) => { root.s23_changed(v); } }
+        StepBar { step-index: 24; value <=> root.s24; active: root.n >= 24; current: root.current-step == 23; changed(v) => { root.s24_changed(v); } }
+        StepBar { step-index: 25; value <=> root.s25; active: root.n >= 25; current: root.current-step == 24; changed(v) => { root.s25_changed(v); } }
+        StepBar { step-index: 26; value <=> root.s26; active: root.n >= 26; current: root.current-step == 25; changed(v) => { root.s26_changed(v); } }
+        StepBar { step-index: 27; value <=> root.s27; active: root.n >= 27; current: root.current-step == 26; changed(v) => { root.s27_changed(v); } }
+        StepBar { step-index: 28; value <=> root.s28; active: root.n >= 28; current: root.current-step == 27; changed(v) => { root.s28_changed(v); } }
+        StepBar { step-index: 29; value <=> root.s29; active: root.n >= 29; current: root.current-step == 28; changed(v) => { root.s29_changed(v); } }
+        StepBar { step-index: 30; value <=> root.s30; active: root.n >= 30; current: root.current-step == 29; changed(v) => { root.s30_changed(v); } }
+        StepBar { step-index: 31; value <=> root.s31; active: root.n >= 31; current: root.current-step == 30; changed(v) => { root.s31_changed(v); } }
+        StepBar { step-index: 32; value <=> root.s32; active: root.n >= 32; current: root.current-step == 31; changed(v) => { root.s32_changed(v); } }
     }
 }

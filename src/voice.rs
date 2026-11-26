@@ -1048,6 +1048,9 @@ struct Voice {
     pn_fil_env_depth_mod: f32,
     pn_res_mod: f32,
     pn_drive_mod: f32,
+    pn_blend_mod: f32,
+    pn_poly_lfo_amp_mod: f32,
+    pn_poly_lfo_freq_mod: f32,
 }
 
 impl Voice {
@@ -1120,6 +1123,9 @@ impl Voice {
             pn_fil_env_depth_mod: 0.0,
             pn_res_mod: 0.0,
             pn_drive_mod: 0.0,
+            pn_blend_mod: 0.0,
+            pn_poly_lfo_amp_mod: 0.0,
+            pn_poly_lfo_freq_mod: 0.0,
         }
     }
 
@@ -2243,6 +2249,9 @@ fn retarget_legato(
     voice.pn_fil_env_depth_mod = 0.0;
     voice.pn_res_mod = 0.0;
     voice.pn_drive_mod = 0.0;
+    voice.pn_blend_mod = 0.0;
+    voice.pn_poly_lfo_amp_mod = 0.0;
+    voice.pn_poly_lfo_freq_mod = 0.0;
     voice.note_random = note_random;
     voice.arp_owned = false;
     if params.portamento_type.value() < 0.5 {
@@ -2616,6 +2625,9 @@ fn start_note(
     voice.pn_fil_env_depth_mod = 0.0;
     voice.pn_res_mod = 0.0;
     voice.pn_drive_mod = 0.0;
+    voice.pn_blend_mod = 0.0;
+    voice.pn_poly_lfo_amp_mod = 0.0;
+    voice.pn_poly_lfo_freq_mod = 0.0;
     voice.note_id = note_id;
     voice.key = key;
     voice.glide_note = glide_note;
@@ -2844,8 +2856,11 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                     7 | 11 => voice.pn_pitch_mod = amount * 48.0,
                     10 => voice.pn_osc2_vol_mod = amount,
                     36 => voice.pn_fil_env_depth_mod = amount,
+                    37 => voice.pn_poly_lfo_amp_mod = amount,
+                    38 => voice.pn_poly_lfo_freq_mod = amount,
                     143 => voice.pn_cutoff_mod = amount * 64.0,
                     144 => voice.pn_res_mod = amount,
+                    146 => voice.pn_blend_mod = amount * 2.0,
                     147 => voice.pn_drive_mod = amount * 20.0,
                     _ => {}
                 }
@@ -3062,6 +3077,25 @@ impl DspState {
             params.reverb_size.value(),
         );
         crate::publish_mod_source_display(params, &self.mod_source_display);
+        let (poly, mono1, mono2, step) = self.playhead_snapshot();
+        crate::publish_playhead(params, poly, mono1, mono2, step);
+    }
+
+    fn playhead_snapshot(&self) -> (f32, f32, f32, u32) {
+        let mut poly = -1.0_f32;
+        let mut newest = 0_u64;
+        for voice in &self.voices {
+            if voice.assigned && voice.age >= newest {
+                newest = voice.age;
+                poly = voice.poly_lfo.phase();
+            }
+        }
+        (
+            poly,
+            self.mono_lfo_1.phase(),
+            self.mono_lfo_2.phase(),
+            self.step_index,
+        )
     }
 
     fn reset_reverb(&mut self, sample_rate: f64, damping: f32, feedback: f32, size: f32) {
@@ -3411,7 +3445,9 @@ impl DspState {
                 }
                 let mut lfo_settings = controls.poly_lfo_settings;
                 lfo_settings.free_hz =
-                    routed_rate(params, lfo_settings.free_hz, voice.poly_lfo_freq_mod);
+                    (routed_rate(params, lfo_settings.free_hz, voice.poly_lfo_freq_mod)
+                        + finite_mod(voice.pn_poly_lfo_freq_mod))
+                    .clamp(0.0078125, 64.0);
                 lfo_settings.waveform =
                     (lfo_settings.waveform + voice.poly_lfo_wave_mod).clamp(0.0, 12.0);
                 apply_lfo(
@@ -3423,7 +3459,10 @@ impl DspState {
                 );
                 let poly_lfo = voice.poly_lfo.next_value()
                     * finite_lfo_amp(
-                        (controls.poly_lfo_amplitude + voice.poly_lfo_amp_mod).clamp(-1.0, 1.0),
+                        (controls.poly_lfo_amplitude
+                            + voice.poly_lfo_amp_mod
+                            + finite_mod(voice.pn_poly_lfo_amp_mod))
+                        .clamp(-1.0, 1.0),
                     );
                 let mut src = [0.0_f32; 14];
                 src[usize::from(SRC_AMP_ENV)] =
@@ -3810,7 +3849,9 @@ impl DspState {
                         + dst.amount(17)
                         + finite_mod(voice.pn_fil_env_depth_mod))
                     .clamp(-64.0, 64.0);
-                    let blend = (controls.filter_blend + dst.amount(14)).clamp(0.0, 2.0);
+                    let blend =
+                        (controls.filter_blend + dst.amount(14) + finite_mod(voice.pn_blend_mod))
+                            .clamp(0.0, 2.0);
                     let cutoff = filter_cutoff_hz(
                         controls.cutoff
                             + finite_mod(voice.brightness)
@@ -4590,6 +4631,8 @@ pub fn process(
     // double-process when combined with a final full-buffer pass.
     state.apply_bus_fx(params, buffer, 0, n, clock.bpm);
     crate::publish_mod_source_display(params, &state.mod_source_display);
+    let (poly, mono1, mono2, step) = state.playhead_snapshot();
+    crate::publish_playhead(params, poly, mono1, mono2, step);
     for ev in state.pending_ends.iter() {
         context.notes_out.push(ev);
     }
@@ -6913,10 +6956,16 @@ mod param_mod_tests {
         apply_event(&mut state, &params, mod_event(1, 60, 6, 0.25));
         apply_event(&mut state, &params, mod_event(1, 60, 10, 0.25));
         apply_event(&mut state, &params, mod_event(1, 60, 36, 12.0));
+        apply_event(&mut state, &params, mod_event(1, 60, 146, 0.5));
+        apply_event(&mut state, &params, mod_event(1, 60, 37, 0.25));
+        apply_event(&mut state, &params, mod_event(1, 60, 38, 8.0));
         assert_eq!(state.voices[0].pn_cutoff_mod, 32.0);
         assert_eq!(state.voices[0].pn_osc1_vol_mod, 0.25);
         assert_eq!(state.voices[0].pn_osc2_vol_mod, 0.25);
         assert_eq!(state.voices[0].pn_fil_env_depth_mod, 12.0);
+        assert_eq!(state.voices[0].pn_blend_mod, 1.0);
+        assert_eq!(state.voices[0].pn_poly_lfo_amp_mod, 0.25);
+        assert_eq!(state.voices[0].pn_poly_lfo_freq_mod, 8.0);
 
         start_note(&mut state, &params, 0, 1, 60, 1.0);
         assert_eq!(state.voices[0].pn_amp_mod, 0.0);
@@ -6927,6 +6976,9 @@ mod param_mod_tests {
         assert_eq!(state.voices[0].pn_fil_env_depth_mod, 0.0);
         assert_eq!(state.voices[0].pn_res_mod, 0.0);
         assert_eq!(state.voices[0].pn_drive_mod, 0.0);
+        assert_eq!(state.voices[0].pn_blend_mod, 0.0);
+        assert_eq!(state.voices[0].pn_poly_lfo_amp_mod, 0.0);
+        assert_eq!(state.voices[0].pn_poly_lfo_freq_mod, 0.0);
     }
 
     #[test]

@@ -84,6 +84,10 @@ export component AppWindow inherits Window {
     in-out property <float> mod_src_11: 0;
     in-out property <float> mod_src_12: 0;
     in-out property <float> mod_src_13: 0;
+    in-out property <float> playhead_poly_lfo: -1;
+    in-out property <float> playhead_mono_lfo1: -1;
+    in-out property <float> playhead_mono_lfo2: -1;
+    in-out property <int> playhead_step: -1;
     callback preset_refresh();
     callback preset_select(int);
     callback preset_open_file();
@@ -1828,6 +1832,7 @@ export component AppWindow inherits Window {
                                             WaveDisplay {
                                                 horizontal-stretch: 1; height: 100%;
                                                 wave: root.poly_lfo_wave; trace-color: Lx.amber-hot;
+                                                playhead: root.playhead_poly_lfo;
                                                 maximum: 12;
                                                 hover-label: "Poly LFO Shape";
                                                 clicked => {
@@ -1896,6 +1901,7 @@ export component AppWindow inherits Window {
                                             WaveDisplay {
                                                 horizontal-stretch: 1; height: 100%;
                                                 wave: root.mono_lfo1_wave; trace-color: Lx.amber-hot;
+                                                playhead: root.playhead_mono_lfo1;
                                                 maximum: 12;
                                                 hover-label: "Mono LFO 1 Shape";
                                                 clicked => {
@@ -1968,6 +1974,7 @@ export component AppWindow inherits Window {
                                             WaveDisplay {
                                                 horizontal-stretch: 1; height: 100%;
                                                 wave: root.mono_lfo2_wave; trace-color: Lx.amber-hot;
+                                                playhead: root.playhead_mono_lfo2;
                                                 maximum: 12;
                                                 hover-label: "Mono LFO 2 Shape";
                                                 clicked => {
@@ -2188,6 +2195,7 @@ export component AppWindow inherits Window {
                                         StepSequencer {
                                             height: 112px; horizontal-stretch: 1;
                                             num-steps: root.step_num;
+                                            current-step: root.playhead_step;
                                             s01 <=> root.step_01;
                                             s02 <=> root.step_02;
                                             s03 <=> root.step_03;

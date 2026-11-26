@@ -11,7 +11,7 @@ use aura::prelude::*;
 use aura_editor::typed::{LxPluginContext, LxSlintEditor};
 use aura_editor::ui_zoom::{UiZoom, apply_ui_zoom};
 
-use crate::{HelmiraParams, load_mod_source_display};
+use crate::{HelmiraParams, load_mod_source_display, load_playhead};
 use crate::{file_dialog, preset};
 
 #[cfg(test)]
@@ -666,6 +666,7 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
     // Last values pushed to Slint — skip set_* when unchanged so AURA dirty-gate can idle.
     let last_ui_peaks = Arc::new(Mutex::new((f32::NAN, f32::NAN)));
     let last_mod_src = Arc::new(Mutex::new([f32::NAN; 14]));
+    let last_playhead = Arc::new(Mutex::new((f32::NAN, f32::NAN, f32::NAN, u32::MAX)));
     let last_scope_trace = Arc::new(Mutex::new(String::new()));
     // Live meters (scope/peaks/mod src) capped — continuous audio would dirty every draw.
     let last_meter_paint = Arc::new(Mutex::new(Instant::now() - Duration::from_secs(1)));
@@ -1092,6 +1093,32 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
                         _ => {}
                     }
                 }
+                let playhead = load_playhead(&ctx.params);
+                let quantized = (
+                    quantize_playhead(playhead.0),
+                    quantize_playhead(playhead.1),
+                    quantize_playhead(playhead.2),
+                    playhead.3,
+                );
+                let mut last_ph = last_playhead
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner());
+                if last_ph.0.to_bits() != quantized.0.to_bits() {
+                    last_ph.0 = quantized.0;
+                    ui.set_playhead_poly_lfo(quantized.0);
+                }
+                if last_ph.1.to_bits() != quantized.1.to_bits() {
+                    last_ph.1 = quantized.1;
+                    ui.set_playhead_mono_lfo1(quantized.1);
+                }
+                if last_ph.2.to_bits() != quantized.2.to_bits() {
+                    last_ph.2 = quantized.2;
+                    ui.set_playhead_mono_lfo2(quantized.2);
+                }
+                if last_ph.3 != quantized.3 {
+                    last_ph.3 = quantized.3;
+                    ui.set_playhead_step(i32::try_from(quantized.3).unwrap_or(0));
+                }
             }
         },
     )))
@@ -1119,6 +1146,14 @@ fn quantize_mod_level(value: f32) -> f32 {
         return 0.0;
     }
     (value * STEPS).round() / STEPS
+}
+
+fn quantize_playhead(value: f32) -> f32 {
+    const STEPS: f32 = 256.0;
+    if !value.is_finite() || value < 0.0 {
+        return -1.0;
+    }
+    (value.clamp(0.0, 1.0) * STEPS).round() / STEPS
 }
 
 fn automation_handler(

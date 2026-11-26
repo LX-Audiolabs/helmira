@@ -10,6 +10,7 @@ export component WaveDisplay inherits Rectangle {
     in property <string> title: "";
     in property <string> hover-label: "Waveform";
     in property <color> trace-color: Lx.spectrum;
+    in property <float> playhead: -1.0;
     callback clicked();
 
     border-radius: Lx.radius-sm;
@@ -103,6 +104,14 @@ export component WaveDisplay inherits Rectangle {
                 stroke: root.trace-color;
                 stroke-width: 1.6px;
                 fill: transparent;
+            }
+
+            if root.playhead >= 0.0: Rectangle {
+                x: (parent.width - 1px) * clamp(root.playhead, 0.0, 1.0);
+                y: 0px;
+                width: 1px;
+                height: 100%;
+                background: root.trace-color;
             }
 
             ta := TouchArea {

@@ -147,7 +147,8 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 
 | Slice | What | IDs | Notes |
 | ---: | --- | ---: | --- |
-| SAL engine | Steiner-Parker beside SVF/MG | 207 (0–2) | branch `feat/filter-engine-sal` |
+| SAL engine | Steiner-Parker beside SVF/MG | 207 (0–2) | on `main` |
+| CLAP remote + playhead | Remote pages Osc/Filter/Env/Mod/FX; per-note 37/38/146; LFO needles + seq highlight | no new IDs | branch `feat/clap-remote-playhead` |
 
 **Closed 2026-11-24 (host):** ADSR graph; Width→Floor; preset save overlay+overwrite; Porta OFF/AUTO/ON (AUTO=overlap); Arp no hang; palette OK; Supersaw row align OK; mod uni/bi better. Soft still open: B5 dest-depth, B10 reverb mosquito, B12 soft-clip+graph, B13 cross-mod/unison A/B. ADSR curve shapes: IDs 208–216 on `feat/adsr-curve-shapes`.
 

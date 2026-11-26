@@ -10,6 +10,9 @@ against the versions distributed by the maintainer. Release dates are omitted.
 
 - Per-envelope Attack/Decay/Release shape controls (−1…+1, default linear) for Amp, Filter, and Mod. Convex starts slow; concave starts fast. Graph path follows DSP. Legacy state without the new IDs stays linear.
 - Steiner-Parker filter engine (SAL) beside SVF and MG. Blend stays live LP/BP/HP; Style and Shelf stay SVF-only. Engine ID 207 now covers 0…2.
+- Five CLAP remote-control pages (Osc, Filter, Env, Mod, FX) with stable page IDs 1–5. Hosts that already generate pages from param groups keep those unless they honor the override.
+- Per-note ParamMod on Filter Blend (146), Poly LFO Amp (37), and Poly LFO Frequency (38).
+- Live LFO phase needles and step-sequencer current-step highlight in the editor.
 
 ### Changed
 

@@ -54,6 +54,14 @@ pub struct HelmiraParams {
     #[skip]
     pub(crate) mod_source_display: [AtomicU32; 14],
     #[skip]
+    pub(crate) playhead_poly_lfo: AtomicU32,
+    #[skip]
+    pub(crate) playhead_mono_lfo1: AtomicU32,
+    #[skip]
+    pub(crate) playhead_mono_lfo2: AtomicU32,
+    #[skip]
+    pub(crate) playhead_step: AtomicU32,
+    #[skip]
     indication: ParamIndicationStore,
 
     #[param(
@@ -340,7 +348,13 @@ pub struct HelmiraParams {
     )]
     pub fil_env_depth: FloatParam,
 
-    #[param(id = 37, name = "Poly LFO Amp", range = "linear(-1, 1)", default = 1.0)]
+    #[param(
+        id = 37,
+        name = "Poly LFO Amp",
+        range = "linear(-1, 1)",
+        default = 1.0,
+        flags = "automatable | modulatable | modulatable_per_note"
+    )]
     pub poly_lfo_amplitude: FloatParam,
 
     #[param(
@@ -348,7 +362,8 @@ pub struct HelmiraParams {
         name = "Poly LFO Frequency",
         range = "log(0.0078125, 64)",
         default = 2.0,
-        unit = "Hz"
+        unit = "Hz",
+        flags = "automatable | modulatable | modulatable_per_note"
     )]
     pub poly_lfo_frequency: FloatParam,
 
@@ -811,7 +826,13 @@ pub struct HelmiraParams {
     pub resonance: FloatParam,
     #[param(id = 145, name = "Keytrack", range = "linear(-1, 1)", default = 0.0)]
     pub keytrack: FloatParam,
-    #[param(id = 146, name = "Filter Blend", range = "linear(0, 2)", default = 0.0)]
+    #[param(
+        id = 146,
+        name = "Filter Blend",
+        range = "linear(0, 2)",
+        default = 0.0,
+        flags = "automatable | modulatable | modulatable_per_note"
+    )]
     pub filter_blend: FloatParam,
     #[param(
         id = 147,
@@ -1159,6 +1180,38 @@ pub(crate) fn load_mod_source_display(params: &HelmiraParams) -> [f32; 14] {
     })
 }
 
+pub(crate) fn publish_playhead(
+    params: &HelmiraParams,
+    poly_lfo: f32,
+    mono_lfo1: f32,
+    mono_lfo2: f32,
+    step_index: u32,
+) {
+    let store = |slot: &AtomicU32, value: f32| {
+        slot.store(
+            if value.is_finite() {
+                value.to_bits()
+            } else {
+                0.0_f32.to_bits()
+            },
+            Ordering::Relaxed,
+        );
+    };
+    store(&params.playhead_poly_lfo, poly_lfo);
+    store(&params.playhead_mono_lfo1, mono_lfo1);
+    store(&params.playhead_mono_lfo2, mono_lfo2);
+    params.playhead_step.store(step_index, Ordering::Relaxed);
+}
+
+pub(crate) fn load_playhead(params: &HelmiraParams) -> (f32, f32, f32, u32) {
+    (
+        f32::from_bits(params.playhead_poly_lfo.load(Ordering::Relaxed)),
+        f32::from_bits(params.playhead_mono_lfo1.load(Ordering::Relaxed)),
+        f32::from_bits(params.playhead_mono_lfo2.load(Ordering::Relaxed)),
+        params.playhead_step.load(Ordering::Relaxed),
+    )
+}
+
 impl HelmiraParams {
     fn indication_code(&self, id: u32) -> u8 {
         usize::try_from(id)
@@ -1206,6 +1259,46 @@ impl PluginLogic for Helmira {
 
     fn on_param_automation(params: &Self::Params, param_id: u32, automation_state: u32) {
         params.set_indication_bit(param_id, 2, automation_state != 0);
+    }
+
+    fn remote_control_pages() -> Option<&'static [RemoteControlsPage]> {
+        Some(&[
+            RemoteControlsPage {
+                page_id: 1,
+                section_name: "Helmira",
+                page_name: "Osc",
+                param_ids: &[6, 10, 7, 11, 9, 13, 18, 19],
+                is_for_preset: false,
+            },
+            RemoteControlsPage {
+                page_id: 2,
+                section_name: "Helmira",
+                page_name: "Filter",
+                param_ids: &[143, 144, 146, 147, 36, 145, 207, 142],
+                is_for_preset: false,
+            },
+            RemoteControlsPage {
+                page_id: 3,
+                section_name: "Helmira",
+                page_name: "Env",
+                param_ids: &[2, 3, 4, 5, 32, 33, 34, 35],
+                is_for_preset: false,
+            },
+            RemoteControlsPage {
+                page_id: 4,
+                section_name: "Helmira",
+                page_name: "Mod",
+                param_ids: &[37, 38, 42, 43, 48, 49, 102, 193],
+                is_for_preset: false,
+            },
+            RemoteControlsPage {
+                page_id: 5,
+                section_name: "Helmira",
+                page_name: "FX",
+                param_ids: &[163, 164, 166, 167, 173, 174, 199, 206],
+                is_for_preset: false,
+            },
+        ])
     }
 
     fn info() -> PluginInfo {
@@ -1444,7 +1537,7 @@ mod tests {
 
     #[test]
     fn per_note_modulatable_flags_on_core_targets() {
-        const PER_NOTE: &[u32] = &[1, 6, 7, 10, 11, 36, 143, 144, 147];
+        const PER_NOTE: &[u32] = &[1, 6, 7, 10, 11, 36, 37, 38, 143, 144, 146, 147];
         let params = HelmiraParams::default();
         for info in params.param_infos() {
             let want = PER_NOTE.contains(&info.id);
@@ -1485,6 +1578,49 @@ mod tests {
     #[test]
     fn plugin_info_supports_tuning() {
         assert!(Helmira::info().supports_tuning);
+    }
+
+    #[test]
+    fn remote_control_pages_are_curated_and_stable() {
+        let pages = Helmira::remote_control_pages().expect("custom remote pages");
+        assert_eq!(pages.len(), 5);
+        let expected = [
+            (
+                1,
+                "Helmira",
+                "Osc",
+                [6, 10, 7, 11, 9, 13, 18, 19].as_slice(),
+            ),
+            (
+                2,
+                "Helmira",
+                "Filter",
+                &[143, 144, 146, 147, 36, 145, 207, 142],
+            ),
+            (3, "Helmira", "Env", &[2, 3, 4, 5, 32, 33, 34, 35]),
+            (4, "Helmira", "Mod", &[37, 38, 42, 43, 48, 49, 102, 193]),
+            (
+                5,
+                "Helmira",
+                "FX",
+                &[163, 164, 166, 167, 173, 174, 199, 206],
+            ),
+        ];
+        let infos = HelmiraParams::default().param_infos();
+        for (page, (id, section, name, params)) in pages.iter().zip(expected) {
+            assert_eq!(page.page_id, id);
+            assert_eq!(page.section_name, section);
+            assert_eq!(page.page_name, name);
+            assert_eq!(page.param_ids, params);
+            assert!(!page.is_for_preset);
+            assert!(page.param_ids.len() <= 8);
+            for param_id in page.param_ids {
+                assert!(
+                    infos.iter().any(|info| info.id == *param_id),
+                    "remote page {name} unknown id {param_id}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -1734,10 +1870,46 @@ mod tests {
     }
 
     #[test]
-    fn param_mod_cutoff_changes_timbre_per_note() {
-        let low = render_param_mod(143, -0.5);
-        let high = render_param_mod(143, 0.5);
-        assert!(low.iter().zip(high).any(|(a, b)| (a - b).abs() > 1e-5));
+    fn param_mod_filter_blend_changes_timbre_per_note() {
+        let lowpass = render_param_mod(146, 0.0);
+        let highpass = render_param_mod(146, 2.0);
+        assert!(
+            lowpass
+                .iter()
+                .zip(highpass)
+                .any(|(a, b)| (a - b).abs() > 1e-5)
+        );
+    }
+
+    #[test]
+    fn process_publishes_lfo_and_step_playheads() {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(38, 8.0);
+        params.set_plain(40, 0.0);
+        params.set_plain(43, 10.0);
+        params.set_plain(45, 0.0);
+        params.set_plain(104, 4.0);
+        params.set_plain(105, 10.0);
+        params.set_plain(106, 0.0);
+        params.set_plain(108, 0.0);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 60, 1.0));
+        let _ = render_block(&mut state, &params, notes, 4_801, 48_000.0);
+        let (poly, mono1, _mono2, step) = load_playhead(&params);
+        assert!(poly > 0.0, "poly LFO playhead stayed at 0: {poly}");
+        assert!(mono1 > 0.0, "mono LFO 1 playhead stayed at 0: {mono1}");
+        assert_eq!(step, 1);
+    }
+
+    #[test]
+    fn reset_clears_published_playheads() {
+        let params = HelmiraParams::default();
+        publish_playhead(&params, 0.4, 0.5, 0.6, 7);
+        let mut state = voice::DspState::new_with_params(48_000.0, &params);
+        state.reset_with_params(48_000.0, &params);
+        assert_eq!(load_playhead(&params), (-1.0, 0.0, 0.0, 0));
     }
 
     #[test]
