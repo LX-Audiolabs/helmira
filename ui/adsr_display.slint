@@ -41,7 +41,8 @@ export component AdsrStageBar inherits Rectangle {
     property <float> depth-lo: root.mod-position(LxModulation.source-low(paint-amount, root.mod-source-unipolar));
     property <float> depth-hi: root.mod-position(LxModulation.source-high(paint-amount, root.mod-source-unipolar));
     pure function format-mod-amount(v: float) -> string { return "\{round(v * 100.0) / 100.0}"; }
-    property <string> hover-display: root.hover-label + ": " + root.value + (root.quadratic ? " s" : "") + (root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? "  mod " + root.format-mod-amount(ta.amount-drag-active ? ta.amount-preview : root.mod-current-amount) : "");
+    pure function format-display(v: float) -> string { return "\{round(v * 100.0) / 100.0}"; }
+    out property <string> hover-display: root.hover-label + ": " + root.format-display(root.value) + (root.quadratic ? " s" : "") + (root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? "  mod " + root.format-mod-amount(ta.amount-drag-active ? ta.amount-preview : root.mod-current-amount) : "");
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     // Free-geometry children without x default to CENTER in FemtoVG — pin left.
@@ -160,11 +161,12 @@ component AdsrGraphHandle inherits Rectangle {
     callback y-changed(float);
     callback drag-state(bool);
 
+    pure function format-display(v: float) -> string { return "\{round(v * 100.0) / 100.0}"; }
     property <string> hover-display: root.has-x && root.has-y
-        ? root.hover-label + ": " + root.x-value + " s / " + root.y-value
+        ? root.hover-label + ": " + root.format-display(root.x-value) + " s / " + root.format-display(root.y-value)
         : root.has-x
-            ? root.hover-label + ": " + root.x-value + " s"
-            : root.hover-label + ": " + root.y-value;
+            ? root.hover-label + ": " + root.format-display(root.x-value) + " s"
+            : root.hover-label + ": " + root.format-display(root.y-value);
     changed hover-display => { if hit.has-hover { Lx.hover-text = root.hover-display; } }
 
     x: root.graph-width * root.view-x / 100.0 - 3px;

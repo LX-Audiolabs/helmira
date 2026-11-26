@@ -4,13 +4,14 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-26** (2× filter oversampling on `feat/filter-oversample-2x`; next free ID **217**)
+Last update: **2026-11-26** (`.helmira` only + hover rounding on `feat/helmira-presets-hover`; next free ID **217**)
 
 ## Mission (short)
 
 Helm homage on **CLAP + AURA** (`com.lx-audiolabs.helmira`). Sound/playability ≥
 Helm where measured; **no** bit-identity. Full CLAP once real. Improve AURA from
-evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
+evidence (`../AURA` path-dep). Presets are **`.helmira` only** — no Helm import.
+GPL-3.0-or-later.
 
 ## Repos
 

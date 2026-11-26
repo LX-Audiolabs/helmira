@@ -324,6 +324,50 @@ mod mod_route_editor_tests {
         }
     }
 
+    slint::slint! {
+        #[edition = "1.19"]
+        import { AdsrStageBar } from "ui/adsr_display.slint";
+        export component AdsrHoverProbe inherits Window {
+            in-out property <float> value: 0.5;
+            out property <string> hover: bar.hover-display;
+            bar := AdsrStageBar {
+                hover-label: "Amp Attack";
+                quadratic: true;
+                value <=> root.value;
+                minimum: 0; maximum: 16;
+            }
+        }
+    }
+
+    slint::slint! {
+        #[edition = "1.19"]
+        import { StepBar } from "ui/step_sequencer.slint";
+        export component StepHoverProbe inherits Window {
+            in-out property <float> value: 0.0;
+            out property <string> hover: bar.hover-display;
+            bar := StepBar {
+                step-index: 1;
+                value <=> root.value;
+            }
+        }
+    }
+
+    #[test]
+    fn adsr_hover_rounds_to_two_decimals() {
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = AdsrHoverProbe::new().unwrap();
+        ui.set_value(0.12345678);
+        assert_eq!(ui.get_hover().as_str(), "Amp Attack: 0.12 s");
+    }
+
+    #[test]
+    fn step_hover_rounds_to_two_decimals() {
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = StepHoverProbe::new().unwrap();
+        ui.set_value(0.12345678);
+        assert_eq!(ui.get_hover().as_str(), "Step 1: 0.12");
+    }
+
     #[test]
     fn shelf_graph_includes_input_drive_gain() {
         i_slint_backend_testing::init_no_event_loop();
@@ -804,7 +848,6 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             ui.set_preset_save_name(initial.name.clone().into());
             let current = Rc::new(RefCell::new(initial));
             let active_path = Rc::new(RefCell::new(None::<PathBuf>));
-            let pending_import = Rc::new(RefCell::new(None::<preset::Preset>));
             let entries = Rc::new(RefCell::new(Vec::<PresetEntry>::new()));
             refresh_browser_ui(&ui, &ctx.params, &entries);
             {
@@ -874,60 +917,6 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             }
             {
                 let weak = ui.as_weak();
-                let pending_import = pending_import.clone();
-                let ctx = ctx.clone();
-                ui.on_preset_import_helm(move || {
-                    let Some(path) = file_dialog::import_helm() else {
-                        return;
-                    };
-                    let Some(ui) = weak.upgrade() else {
-                        return;
-                    };
-                    let result = std::fs::read_to_string(path)
-                        .map_err(|e| e.to_string())
-                        .and_then(|text| preset::parse_helm(&text, &*ctx.params));
-                    match result {
-                        Ok(preset) => {
-                            ui.set_preset_status(
-                                format!("Helm-Import prüfen · {} Hinweise", preset.warnings.len())
-                                    .into(),
-                            );
-                            ui.set_preset_report(preset.warnings.join("\n").into());
-                            ui.set_preset_import_pending(true);
-                            *pending_import.borrow_mut() = Some(preset);
-                        }
-                        Err(error) => show_preset_error(&ui, "Helm-Import", &error),
-                    }
-                });
-            }
-            {
-                let weak = ui.as_weak();
-                let current = current.clone();
-                let active_path = active_path.clone();
-                let pending_import = pending_import.clone();
-                let ctx = ctx.clone();
-                ui.on_preset_confirm_import(move || {
-                    let Some(ui) = weak.upgrade() else {
-                        return;
-                    };
-                    if let Some(preset) = pending_import.borrow_mut().take() {
-                        install_preset(&ui, &ctx, &current, &active_path, preset, None);
-                    }
-                });
-            }
-            {
-                let weak = ui.as_weak();
-                let pending_import = pending_import.clone();
-                ui.on_preset_cancel_import(move || {
-                    pending_import.borrow_mut().take();
-                    if let Some(ui) = weak.upgrade() {
-                        ui.set_preset_import_pending(false);
-                        ui.set_preset_status("Helm-Import abgebrochen".into());
-                    }
-                });
-            }
-            {
-                let weak = ui.as_weak();
                 let current = current.clone();
                 let active_path = active_path.clone();
                 let entries = entries.clone();
@@ -958,35 +947,6 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
                             refresh_browser_ui(&ui, &ctx.params, &entries);
                         }
                         Err(error) => show_preset_error(&ui, "Speichern", &error),
-                    }
-                });
-            }
-            {
-                let weak = ui.as_weak();
-                let current = current.clone();
-                let ctx = ctx.clone();
-                ui.on_preset_export(move || {
-                    let Some(path) = file_dialog::export_helmira() else {
-                        return;
-                    };
-                    let Some(ui) = weak.upgrade() else {
-                        return;
-                    };
-                    let name = ui.get_preset_save_name().trim().to_string();
-                    let name = if name.is_empty() {
-                        current.borrow().name.clone()
-                    } else {
-                        name
-                    };
-                    let preset = current_preset(&ctx, &current.borrow(), name);
-                    let result = preset::serialize_native(&preset)
-                        .and_then(|bytes| std::fs::write(path, bytes).map_err(|e| e.to_string()));
-                    match result {
-                        Ok(()) => {
-                            ui.set_preset_status("Preset exportiert".into());
-                            ui.set_preset_report("Preset exportiert".into());
-                        }
-                        Err(error) => show_preset_error(&ui, "Export", &error),
                     }
                 });
             }
@@ -1379,7 +1339,6 @@ fn install_preset(
 ) {
     apply_preset(ctx, &preset);
     show_preset(ui, &preset);
-    ui.set_preset_import_pending(false);
     ui.set_preset_menu_open(false);
     *current.borrow_mut() = preset;
     *active_path.borrow_mut() = path;
@@ -1460,12 +1419,8 @@ fn browser_entries(params: &HelmiraParams) -> (Vec<PresetEntry>, Vec<slint::Shar
 fn show_preset(ui: &AppWindow, preset: &preset::Preset) {
     ui.set_preset_name(preset.name.clone().into());
     ui.set_preset_save_name(preset.name.clone().into());
-    ui.set_preset_status(format!("{} · {} Warnungen", preset.name, preset.warnings.len()).into());
-    ui.set_preset_report(if preset.warnings.is_empty() {
-        format!("{} · {}", preset.name, preset.author).into()
-    } else {
-        preset.warnings.join("\n").into()
-    });
+    ui.set_preset_status(preset.name.clone().into());
+    ui.set_preset_report(format!("{} · {}", preset.name, preset.author).into());
 }
 
 fn show_preset_error(ui: &AppWindow, action: &str, error: &str) {
@@ -1503,9 +1458,6 @@ fn current_preset(
         .into_iter()
         .map(|info| (info.id, ctx.get_param_plain(info.id)))
         .collect();
-    if result.source_helm.is_some() && !result.changes.contains("bearbeitet") {
-        result.changes.push_str("; in Helmira bearbeitet");
-    }
     result
 }
 

@@ -64,7 +64,6 @@ export component AppWindow inherits Window {
     in-out property <string> preset_save_name: "Init";
     in-out property <string> preset_report: "";
     in-out property <string> preset_status: "";
-    in-out property <bool> preset_import_pending: false;
     // Window-level preset panel (header trigger only is 38px — dropdown hit-test fails otherwise).
     in-out property <bool> preset_menu_open: false;
     in-out property <string> output_trace: "M 0 20 L 100 20";
@@ -91,11 +90,7 @@ export component AppWindow inherits Window {
     callback preset_refresh();
     callback preset_select(int);
     callback preset_open_file();
-    callback preset_import_helm();
-    callback preset_confirm_import();
-    callback preset_cancel_import();
     callback preset_save(string);
-    callback preset_export();
 
     property <int> mod_tab: 0;
     property <int> lfo_menu: 0;
@@ -2758,15 +2753,10 @@ export component AppWindow inherits Window {
             items: root.preset_items;
             save-name <=> root.preset_save_name;
             report: root.preset_report;
-            import-pending: root.preset_import_pending;
             refresh => { root.preset_refresh(); }
             select(i) => { root.preset_select(i); }
             open-file => { root.preset_open_file(); }
-            import-helm => { root.preset_import_helm(); }
-            confirm-import => { root.preset_confirm_import(); }
-            cancel-import => { root.preset_cancel_import(); }
             save(name) => { root.preset_save(name); }
-            export-file => { root.preset_export(); }
             dismiss => { root.preset_menu_open = false; }
         }
     }

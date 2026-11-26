@@ -1,14 +1,15 @@
 // Graphical step bars — mouse drag sets bipolar −1…1. No DSP.
 import { Lx } from "../crates/lx-ui-slint/ui/lx-theme.slint";
 
-component StepBar inherits Rectangle {
+export component StepBar inherits Rectangle {
     in property <int> step-index: 1;
     in-out property <float> value: 0.0;
     in property <bool> active: true;
     in property <bool> current: false;
     in property <float> default-value: 0.0;
     callback changed(float);
-    property <string> hover-display: "Step " + root.step-index + ": " + root.value;
+    pure function format-display(v: float) -> string { return "\{round(v * 100.0) / 100.0}"; }
+    out property <string> hover-display: "Step " + root.step-index + ": " + root.format-display(root.value);
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     horizontal-stretch: 1;

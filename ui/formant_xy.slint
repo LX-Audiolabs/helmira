@@ -9,7 +9,8 @@ component XyPad inherits Rectangle {
     in property <bool> mod-armed: false;
     callback x_changed(float);
     callback y_changed(float);
-    property <string> hover-display: "Formant X: " + root.x-val + " · Y: " + root.y-val;
+    pure function format-display(v: float) -> string { return "\{round(v * 100.0) / 100.0}"; }
+    property <string> hover-display: "Formant X: " + root.format-display(root.x-val) + " · Y: " + root.format-display(root.y-val);
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     background: Lx.stage;

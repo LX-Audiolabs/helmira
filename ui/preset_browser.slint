@@ -34,21 +34,16 @@ export component PresetBrowser inherits Rectangle {
 export component PresetBrowserPanel inherits Rectangle {
     in property <[string]> items: [];
     in property <string> report: "";
-    in property <bool> import-pending: false;
     in-out property <string> save-name: "";
 
     callback refresh();
     callback select(int);
     callback open-file();
-    callback import-helm();
-    callback confirm-import();
-    callback cancel-import();
     callback save(string);
-    callback export-file();
     callback dismiss();
 
     width: 300px;
-    height: root.import-pending ? 398px : 360px;
+    height: 360px;
     background: Lx.section;
     border-width: 1px;
     border-color: Lx.stage-rim;
@@ -85,7 +80,6 @@ export component PresetBrowserPanel inherits Rectangle {
         HorizontalLayout {
             spacing: 4px;
             LxButton { text: "Öffnen"; clicked => { root.open-file(); } }
-            LxButton { text: "Helm import"; clicked => { root.import-helm(); } }
         }
         HorizontalLayout {
             spacing: 4px;
@@ -95,7 +89,6 @@ export component PresetBrowserPanel inherits Rectangle {
                 accepted(t) => { root.save(t); }
             }
             LxButton { text: "Speichern"; clicked => { root.save(root.save-name); } }
-            LxButton { text: "Export"; clicked => { root.export-file(); } }
         }
         ScrollView {
             height: 72px;
@@ -106,14 +99,6 @@ export component PresetBrowserPanel inherits Rectangle {
                 font-size: 9px;
                 wrap: word-wrap;
             }
-        }
-        if root.import-pending: HorizontalLayout {
-            spacing: 4px;
-            LxButton {
-                text: "Übernehmen"; primary: true;
-                clicked => { root.confirm-import(); root.dismiss(); }
-            }
-            LxButton { text: "Abbrechen"; clicked => { root.cancel-import(); } }
         }
     }
 }

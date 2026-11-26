@@ -16,11 +16,11 @@ Helmira is an independent **homage** to [Helm](https://github.com/mtytel/helm) b
 
 **UI layout:** LX shell header/footer with logo UI zoom 75/100/125; always-on OSC and Filter+LFO columns; FX module tabs; Arp+Step rhythm pack; MOD tabs (ENV with ADSR mini-curves, Matrix, live KB Mod source badges); toggles/cycle buttons for on/off and small enums. The performance row contains velocity tracking, Width and Mono Floor; the header contains a preset browser, Master and an output oscilloscope with stereo peak meters. Mono Floor (ID 189) high-passes the side signal at 0–300 Hz; 0 Hz bypasses it. Mixer has horizontal source level bars, with White/Pink/Brown noise selection.
 
-Also supported: sample-accurate note on/off, voice stealing, MIDI fallback, and CLAP note expressions (Volume, Pan, Tuning, Pressure, Vibrato ~5.5 Hz pitch LFO, Brightness, Expression). Native `.helmira` presets can be opened, saved, exported, and browsed; the six bundled factory presets use that format. `.helm` JSON can be imported with source metadata preserved and unsupported controls/routes reported. Full Helm preset compatibility, sound matching, and Helm wavetables remain future work.
+Also supported: sample-accurate note on/off, voice stealing, MIDI fallback, and CLAP note expressions (Volume, Pan, Tuning, Pressure, Vibrato ~5.5 Hz pitch LFO, Brightness, Expression). Native `.helmira` presets can be opened from a file, saved into the user preset folder, and browsed; the six bundled factory presets use that format. Helm `.helm` import is out of scope.
 
-Envelope controls store seconds (0–16 s, matching Helm's raw 0–4 squared), with Helm quadratic taper and modulation applied in the square-root domain. LFO/step controls store Hz, with logarithmic taper and octave-domain modulation; the step minimum remains 0.01 Hz for existing patches. Helm imports convert raw envelope times and modulation amounts into these domains. Arp, delay, stutter, resample and portamento retain their existing exponent parameters; editor readouts show Hz or milliseconds, and cutoff shows Hz.
+Envelope controls store seconds (0–16 s, matching Helm's raw 0–4 squared), with Helm quadratic taper and modulation applied in the square-root domain. LFO/step controls store Hz, with logarithmic taper and octave-domain modulation; the step minimum remains 0.01 Hz for existing patches. Arp, delay, stutter, resample and portamento retain their existing exponent parameters; editor readouts show Hz or milliseconds, and cutoff shows Hz.
 
-Host state now uses a versioned Helmira envelope around AURA state. Older AURA v1/v2 state and native preset v1 keep their plain seconds/Hz values and legacy modulation behavior when loaded or resaved. Native v2 carries that compatibility flag; new Init and Helm imports use the corrected curves. Existing plain CLAP automation values retain their meaning. Hosts that store normalized automation independently must remap it for the changed ranges/tapers; state migration cannot rewrite those host-owned lanes. Older Helmira builds cannot open the new state/preset format.
+Host state now uses a versioned Helmira envelope around AURA state. Older AURA v1/v2 state and native preset v1 keep their plain seconds/Hz values and legacy modulation behavior when loaded or resaved. Native v2 carries that compatibility flag; new Init uses the corrected curves. Existing plain CLAP automation values retain their meaning. Hosts that store normalized automation independently must remap it for the changed ranges/tapers; state migration cannot rewrite those host-owned lanes. Older Helmira builds cannot open the new state/preset format.
 
 The `crates/lx-ui-slint/` copy is sourced from `L:\LX-Audiolabs\lx-audiolabs-dev\crates\lx-ui-slint`; update it deliberately when the shared library changes. AURA is a path dependency on a sibling `../AURA` checkout (not crates.io). `docs/planning/` is local, Git-ignored migration research.
 
@@ -30,7 +30,7 @@ Helmira is licensed under **GPL-3.0-or-later**. See [LICENSE](LICENSE).
 
 [Helm](https://github.com/mtytel/helm) is copyright **Matt Tytel** and licensed under the **GNU General Public License v3.0** (`COPYING` in that repo; GitHub SPDX `GPL-3.0`). Helmira does not copy Helm's C++ sources or binary. If later slices take Helm algorithms or assets, they stay GPL-compatible and keep attribution.
 
-Unmodified Helm factory patches used as **test fixtures** are **CC BY 4.0**, not GPL. They are not shipped in the plugin. Authors and paths: [tests/fixtures/helm/NOTICE.md](tests/fixtures/helm/NOTICE.md).
+
 
 ## Build
 

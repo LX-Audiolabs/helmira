@@ -1,5 +1,5 @@
 {
   "format": "helmira", "version": 2, "legacy_modulation": false, "name": "Init", "author": "LX Audiolabs",
   "category": "Factory", "license": "GPL-3.0-or-later", "changes": "",
-  "parameters": {}, "source_helm": null, "warnings": []
+  "parameters": {}
 }

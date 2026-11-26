@@ -1,18 +1,17 @@
-//! UI-thread-only native file chooser for preset import/export.
+//! UI-thread-only native file chooser for opening `.helmira` presets.
 //!
-//! shortcut: Windows only via `GetOpen/SaveFileNameW`. Non-Windows returns
+//! shortcut: Windows only via `GetOpenFileNameW`. Non-Windows returns
 //! `None` (cancel and unsupported look the same); add zenity/kdialog or `rfd`
 //! when Linux/macOS preset I/O ships.
 
 use std::path::PathBuf;
 
 #[cfg(windows)]
-fn choose(save: bool, extension: &str) -> Option<PathBuf> {
+fn open_with_extension(extension: &str) -> Option<PathBuf> {
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
     use windows_sys::Win32::UI::Controls::Dialogs::{
-        GetOpenFileNameW, GetSaveFileNameW, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_OVERWRITEPROMPT,
-        OFN_PATHMUSTEXIST, OPENFILENAMEW,
+        GetOpenFileNameW, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_PATHMUSTEXIST, OPENFILENAMEW,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
@@ -28,22 +27,10 @@ fn choose(save: bool, extension: &str) -> Option<PathBuf> {
         lpstrFile: file.as_mut_ptr(),
         nMaxFile: file.len() as u32,
         lpstrDefExt: default_extension.as_ptr(),
-        Flags: OFN_EXPLORER
-            | OFN_PATHMUSTEXIST
-            | if save {
-                OFN_OVERWRITEPROMPT
-            } else {
-                OFN_FILEMUSTEXIST
-            },
+        Flags: OFN_EXPLORER | OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST,
         ..Default::default()
     };
-    let selected = unsafe {
-        if save {
-            GetSaveFileNameW(&raw mut dialog)
-        } else {
-            GetOpenFileNameW(&raw mut dialog)
-        }
-    };
+    let selected = unsafe { GetOpenFileNameW(&raw mut dialog) };
     if selected == 0 {
         return None;
     }
@@ -52,16 +39,10 @@ fn choose(save: bool, extension: &str) -> Option<PathBuf> {
 }
 
 #[cfg(not(windows))]
-fn choose(_save: bool, _extension: &str) -> Option<PathBuf> {
+fn open_with_extension(_extension: &str) -> Option<PathBuf> {
     None
 }
 
 pub(crate) fn open_helmira() -> Option<PathBuf> {
-    choose(false, "helmira")
-}
-pub(crate) fn import_helm() -> Option<PathBuf> {
-    choose(false, "helm")
-}
-pub(crate) fn export_helmira() -> Option<PathBuf> {
-    choose(true, "helmira")
+    open_with_extension("helmira")
 }
