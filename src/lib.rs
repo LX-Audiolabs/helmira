@@ -2910,6 +2910,45 @@ mod tests {
         );
     }
 
+    fn energy(samples: &[f32]) -> f32 {
+        samples.iter().map(|sample| sample * sample).sum()
+    }
+
+    #[test]
+    fn filter_on_path_delays_output_by_oversampler_latency() {
+        let dry_params = HelmiraParams::default();
+        instant_amp(&dry_params);
+        dry_params.set_plain(6, 1.0);
+        dry_params.set_plain(9, 4.0);
+        dry_params.set_plain(10, 0.0);
+        dry_params.set_plain(17, 0.0);
+        dry_params.set_plain(142, 0.0);
+        let wet_params = HelmiraParams::default();
+        instant_amp(&wet_params);
+        wet_params.set_plain(6, 1.0);
+        wet_params.set_plain(9, 4.0);
+        wet_params.set_plain(10, 0.0);
+        wet_params.set_plain(17, 0.0);
+        wet_params.set_plain(142, 1.0);
+        wet_params.set_plain(143, 127.0);
+        wet_params.set_plain(144, 0.0);
+        wet_params.set_plain(147, 0.0);
+        wet_params.set_plain(186, 0.0);
+        let dry = render_filter_case(&dry_params);
+        let wet = render_filter_case(&wet_params);
+        let early = energy(&wet[..32]);
+        let later = energy(&wet[80..160]);
+        assert!(
+            early < energy(&dry[..32]) * 0.05,
+            "filter-on early energy {early} should sit behind 2x conversion latency"
+        );
+        assert!(
+            later > early * 8.0,
+            "filter-on later energy {later} vs early {early}"
+        );
+        assert!(wet.iter().all(|sample| sample.is_finite()));
+    }
+
     #[test]
     fn wide_unison_side_is_filtered_by_all_styles_and_engines() {
         for (engine, style) in [(0.0, 0.0), (0.0, 1.0), (0.0, 2.0), (1.0, 0.0), (2.0, 0.0)] {

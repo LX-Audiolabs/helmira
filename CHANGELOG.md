@@ -13,6 +13,7 @@ against the versions distributed by the maintainer. Release dates are omitted.
 - Five CLAP remote-control pages (Osc, Filter, Env, Mod, FX) with stable page IDs 1–5. Hosts that already generate pages from param groups keep those unless they honor the override.
 - Per-note ParamMod on Filter Blend (146), Poly LFO Amp (37), and Poly LFO Frequency (38).
 - Live LFO phase needles and step-sequencer current-step highlight in the editor.
+- 2× oversampling on the voice filter path (Drive, DSC, SVF/MG/SAL/SH) via AURA `Oversampler2x`. Filter-off stays at host rate. Conversion delay is about 63 samples and is not reported as plugin latency.
 
 ### Changed
 

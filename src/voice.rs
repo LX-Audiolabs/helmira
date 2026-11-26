@@ -16,6 +16,7 @@ use aura::dsp::flush_denormal;
 use aura::dsp::mod_route_table::{ModRoute, ModRouteTable};
 use aura::dsp::modulation::{Lfo, LfoShape};
 use aura::dsp::oscillator::{Oscillator, Waveform};
+use aura::dsp::oversampling::Oversampler2x;
 use aura::dsp::panning::{PanLaw, unison_voice_pan_gains};
 use aura::dsp::smoothing::ParamSmoother;
 use aura::dsp::synth::formant::Vowel;
@@ -88,6 +89,10 @@ const DST_OSC2_TUNE: u16 = 12;
 const D_MAX: u16 = 85;
 const MAX_POLY_ROUTE_DELTAS: usize = 16;
 const USER_ROUTE_COUNT: u32 = 16;
+
+fn filter_process_rate(host_rate: f32) -> f32 {
+    host_rate * 2.0
+}
 
 fn make_filter(sample_rate: f32) -> StateVariableFilter {
     let frequency = (sample_rate * 0.1).min(1000.0);
@@ -650,6 +655,79 @@ fn mix_steiner(filter: &mut SteinerParkerFilter, audio: f32, blend: f32) -> f32 
     if mixed.is_finite() { mixed } else { 0.0 }
 }
 
+#[derive(Clone, Copy)]
+struct DrivenFilterParams {
+    style: usize,
+    drive: f32,
+    tanh_on: bool,
+    cutoff: f32,
+    q: f32,
+    resonance: f32,
+    blend: f32,
+    dirty: bool,
+    shelf_index: usize,
+}
+
+fn process_driven_filter_sample(
+    input: f32,
+    params: DrivenFilterParams,
+    svf: &mut StateVariableFilter,
+    svf2: &mut StateVariableFilter,
+    ladder: &mut MoogLadder,
+    steiner: &mut SteinerParkerFilter,
+    shelves: &mut [BiquadFilter; 3],
+) -> f32 {
+    let input = if input.is_finite() { input } else { 0.0 };
+    let pre = if params.tanh_on {
+        soft_clip_tanh(input, params.drive)
+    } else {
+        input * params.drive
+    };
+    match params.style {
+        3 => {
+            let q = params.resonance.clamp(0.0, 1.0) * 0.95;
+            if ladder.cutoff() != params.cutoff || ladder.q() != q {
+                ladder.set_cutoff_q(params.cutoff, q);
+            }
+            let makeup = 1.0 + 2.0 * (q / 0.95);
+            ladder.process_sample(pre) * makeup
+        }
+        4 => {
+            let res = params.resonance.clamp(0.0, 1.0) * 1.5;
+            if steiner.cutoff() != params.cutoff || steiner.resonance() != res {
+                let _ = steiner.set_params(params.cutoff, res);
+            }
+            mix_steiner(steiner, pre, params.blend)
+        }
+        0 => {
+            if params.dirty {
+                let _ = svf.set_params(params.cutoff, params.q);
+            }
+            let output = svf.process_sample(pre);
+            mix_svf_helm(&output, pre, params.blend)
+        }
+        1 => {
+            let q = cascade_q(params.q);
+            if params.dirty {
+                let _ = svf.set_params(params.cutoff, q);
+                let _ = svf2.set_params(params.cutoff, q);
+            }
+            let first = svf.process_sample(pre);
+            let middle = soft_clip_tanh(mix_svf_helm(&first, pre, params.blend), 1.0);
+            let second = svf2.process_sample(middle);
+            mix_svf_helm(&second, middle, params.blend)
+        }
+        _ => {
+            let shelf = &mut shelves[params.shelf_index];
+            let shelf_gain_db = shelf_gain_db_from_resonance(params.resonance);
+            if params.dirty {
+                let _ = shelf.set_params(params.cutoff, 1.0, shelf_gain_db);
+            }
+            shelf.process_sample(pre)
+        }
+    }
+}
+
 fn rebuild_user_routes(params: &HelmiraParams, routes: &mut ModRouteTable<64>) {
     routes.clear();
     for slot in 0..USER_ROUTE_COUNT {
@@ -1007,6 +1085,7 @@ struct Voice {
     ladder: [MoogLadder; 2],
     steiner: [SteinerParkerFilter; 2],
     shelves: [[BiquadFilter; 3]; 2],
+    filter_os: Box<[Oversampler2x; 2]>,
     filter_cache: FilterCoeffCache,
     stutter: [StutterState; 2],
     formant_filters: [[BiquadFilter; 3]; 2],
@@ -1072,17 +1151,18 @@ impl Voice {
             mod_env_shape: EnvShapeTrack::default(),
             fil_env: make_env(sample_rate),
             fil_env_shape: EnvShapeTrack::default(),
-            filter: std::array::from_fn(|_| make_filter(sample_rate)),
-            filter2: std::array::from_fn(|_| make_filter(sample_rate)),
-            ladder: std::array::from_fn(|_| make_ladder(sample_rate)),
-            steiner: std::array::from_fn(|_| make_steiner(sample_rate)),
+            filter: std::array::from_fn(|_| make_filter(filter_process_rate(sample_rate))),
+            filter2: std::array::from_fn(|_| make_filter(filter_process_rate(sample_rate))),
+            ladder: std::array::from_fn(|_| make_ladder(filter_process_rate(sample_rate))),
+            steiner: std::array::from_fn(|_| make_steiner(filter_process_rate(sample_rate))),
             shelves: std::array::from_fn(|_| {
                 [
-                    make_shelf_type(FilterType::LowShelf, sample_rate),
-                    make_shelf_type(FilterType::Peak, sample_rate),
-                    make_shelf_type(FilterType::HighShelf, sample_rate),
+                    make_shelf_type(FilterType::LowShelf, filter_process_rate(sample_rate)),
+                    make_shelf_type(FilterType::Peak, filter_process_rate(sample_rate)),
+                    make_shelf_type(FilterType::HighShelf, filter_process_rate(sample_rate)),
                 ]
             }),
+            filter_os: Box::new(std::array::from_fn(|_| Oversampler2x::new())),
             filter_cache: FilterCoeffCache::default(),
             stutter: std::array::from_fn(|_| StutterState::new()),
             formant_filters,
@@ -1126,6 +1206,12 @@ impl Voice {
             pn_blend_mod: 0.0,
             pn_poly_lfo_amp_mod: 0.0,
             pn_poly_lfo_freq_mod: 0.0,
+        }
+    }
+
+    fn reset_filter_oversamplers(&mut self) {
+        for oversampler in &mut self.filter_os {
+            oversampler.reset();
         }
     }
 
@@ -2667,6 +2753,7 @@ fn start_note(
         filter.reset();
     }
     voice.filter_cache.invalidate();
+    voice.reset_filter_oversamplers();
     voice.reset_stutter_and_formant();
     for shelf in voice.shelves.iter_mut().flatten() {
         shelf.reset();
@@ -2786,6 +2873,7 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                         filter.reset();
                     }
                     voice.filter_cache.invalidate();
+                    voice.reset_filter_oversamplers();
                     voice.reset_stutter_and_formant();
                     for shelf in voice.shelves.iter_mut().flatten() {
                         shelf.reset();
@@ -3155,19 +3243,20 @@ impl DspState {
             voice.mod_env_shape = EnvShapeTrack::default();
             voice.fil_env = make_env(sr);
             voice.fil_env_shape = EnvShapeTrack::default();
-            voice.filter = std::array::from_fn(|_| make_filter(sr));
-            voice.filter2 = std::array::from_fn(|_| make_filter(sr));
-            voice.ladder = std::array::from_fn(|_| make_ladder(sr));
-            voice.steiner = std::array::from_fn(|_| make_steiner(sr));
+            voice.filter = std::array::from_fn(|_| make_filter(filter_process_rate(sr)));
+            voice.filter2 = std::array::from_fn(|_| make_filter(filter_process_rate(sr)));
+            voice.ladder = std::array::from_fn(|_| make_ladder(filter_process_rate(sr)));
+            voice.steiner = std::array::from_fn(|_| make_steiner(filter_process_rate(sr)));
             voice.filter_cache.invalidate();
             voice.formant_cache.invalidate();
             voice.shelves = std::array::from_fn(|_| {
                 [
-                    make_shelf_type(FilterType::LowShelf, sr),
-                    make_shelf_type(FilterType::Peak, sr),
-                    make_shelf_type(FilterType::HighShelf, sr),
+                    make_shelf_type(FilterType::LowShelf, filter_process_rate(sr)),
+                    make_shelf_type(FilterType::Peak, filter_process_rate(sr)),
+                    make_shelf_type(FilterType::HighShelf, filter_process_rate(sr)),
                 ]
             });
+            voice.reset_filter_oversamplers();
             voice.reset_stutter_and_formant();
             (voice.formant_filters, voice.formant_amps) = make_formant_filters(sr);
             voice.poly_lfo = make_poly_lfo(sr);
@@ -3888,92 +3977,47 @@ impl DspState {
                         tanh_on: controls.filter_tanh,
                         blend,
                     });
+                    let driven = DrivenFilterParams {
+                        style,
+                        drive,
+                        tanh_on: controls.filter_tanh,
+                        cutoff,
+                        q,
+                        resonance: resonance + finite_mod(voice.pn_res_mod),
+                        blend,
+                        dirty: filter_dirty,
+                        shelf_index,
+                    };
                     for (channel, sample) in filtered.iter_mut().enumerate() {
                         let input = if sample.is_finite() { *sample } else { 0.0 };
-                        let pre_filter_input = if controls.filter_tanh {
-                            soft_clip_tanh(input, drive)
-                        } else {
-                            input * drive
-                        };
-                        match style {
-                            3 => {
-                                // Independent ladder Q: monotonic 0..0.95, including high resonance.
-                                let q = (resonance + finite_mod(voice.pn_res_mod)).clamp(0.0, 1.0)
-                                    * 0.95;
-                                if voice.ladder[channel].cutoff() != cutoff
-                                    || voice.ladder[channel].q() != q
-                                {
-                                    voice.ladder[channel].set_cutoff_q(cutoff, q);
-                                }
-                                // Product makeup for ladder feedback's passband loss. Apply after
-                                // saturation so Drive and the ladder's internal response stay intact.
-                                // No boost at zero resonance; +6 dB at midpoint, bounded to 3x.
-                                let makeup = 1.0 + 2.0 * (q / 0.95);
-                                *sample =
-                                    voice.ladder[channel].process_sample(pre_filter_input) * makeup;
-                            }
-                            4 => {
-                                // Steiner Q 0..1.5 uses the same 0..1 resonance knob as SVF/MG.
-                                let res = (resonance + finite_mod(voice.pn_res_mod))
-                                    .clamp(0.0, 1.0)
-                                    * 1.5;
-                                if voice.steiner[channel].cutoff() != cutoff
-                                    || voice.steiner[channel].resonance() != res
-                                {
-                                    let _ = voice.steiner[channel].set_params(cutoff, res);
-                                }
-                                *sample = mix_steiner(
-                                    &mut voice.steiner[channel],
-                                    pre_filter_input,
-                                    blend,
-                                );
-                            }
-                            0 => {
-                                if filter_dirty {
-                                    let _ = voice.filter[channel].set_params(cutoff, q);
-                                }
-                                let output = voice.filter[channel].process_sample(pre_filter_input);
-                                *sample = mix_svf_helm(&output, pre_filter_input, blend);
-                            }
-                            1 => {
-                                let q = cascade_q(q);
-                                if filter_dirty {
-                                    let _ = voice.filter[channel].set_params(cutoff, q);
-                                    let _ = voice.filter2[channel].set_params(cutoff, q);
-                                }
-                                let first = voice.filter[channel].process_sample(pre_filter_input);
-                                let middle = soft_clip_tanh(
-                                    mix_svf_helm(&first, pre_filter_input, blend),
-                                    1.0,
-                                );
-                                let second = voice.filter2[channel].process_sample(middle);
-                                *sample = mix_svf_helm(&second, middle, blend);
-                            }
-                            _ => {
-                                let shelf = &mut voice.shelves[channel][shelf_index];
-                                let shelf_gain_db = shelf_gain_db_from_resonance(
-                                    resonance + finite_mod(voice.pn_res_mod),
-                                );
-                                if filter_dirty {
-                                    let _ = shelf.set_params(cutoff, 1.0, shelf_gain_db);
-                                }
-                                *sample = shelf.process_sample(pre_filter_input);
-                            }
-                        }
+                        let oversampler = &mut voice.filter_os[channel];
+                        let svf = &mut voice.filter[channel];
+                        let svf2 = &mut voice.filter2[channel];
+                        let ladder = &mut voice.ladder[channel];
+                        let steiner = &mut voice.steiner[channel];
+                        let shelves = &mut voice.shelves[channel];
+                        *sample = oversampler.process_sample(input, |x| {
+                            process_driven_filter_sample(
+                                x, driven, svf, svf2, ladder, steiner, shelves,
+                            )
+                        });
                     }
                 } else if voice.brightness.abs() > 1e-6 {
                     // Filter off: map brightness onto high shelf so MPE still changes timbre.
                     for (channel, sample) in filtered.iter_mut().enumerate() {
                         let input = if sample.is_finite() { *sample } else { 0.0 };
                         let brightness_n = (finite_mod(voice.brightness) / 48.0).clamp(0.0, 1.0);
+                        let oversampler = &mut voice.filter_os[channel];
                         let shelf = &mut voice.shelves[channel][2];
-                        let _ = shelf.set_params(
-                            2_000.0_f32.min(sr * 0.45).max(200.0),
-                            std::f32::consts::FRAC_1_SQRT_2,
-                            brightness_n * 12.0,
-                        );
-                        let out = shelf.process_sample(input);
-                        *sample = if out.is_finite() { out } else { 0.0 };
+                        *sample = oversampler.process_sample(input, |x| {
+                            let _ = shelf.set_params(
+                                2_000.0_f32.min(sr * 0.45).max(200.0),
+                                std::f32::consts::FRAC_1_SQRT_2,
+                                brightness_n * 12.0,
+                            );
+                            let out = shelf.process_sample(x);
+                            if out.is_finite() { out } else { 0.0 }
+                        });
                     }
                 }
                 if controls.stutter_on {
@@ -4052,6 +4096,7 @@ impl DspState {
                         filter.reset();
                     }
                     voice.filter_cache.invalidate();
+                    voice.reset_filter_oversamplers();
                     voice.reset_stutter_and_formant();
                     for shelf in voice.shelves.iter_mut().flatten() {
                         shelf.reset();
@@ -4264,6 +4309,7 @@ fn choke_arp_voices(state: &mut DspState, sample_offset: u32) {
             filter.reset();
         }
         voice.filter_cache.invalidate();
+        voice.reset_filter_oversamplers();
         voice.reset_stutter_and_formant();
         for shelf in voice.shelves.iter_mut().flatten() {
             shelf.reset();
@@ -7430,7 +7476,7 @@ mod control_smoothing_tests {
         assert_eq!(single.control_smoothing.values[0].current(), 127.0);
         for voice in &single.voices {
             for filter in &voice.filter {
-                assert_eq!(filter.sample_rate(), 96000.0);
+                assert_eq!(filter.sample_rate(), filter_process_rate(96000.0));
             }
         }
     }

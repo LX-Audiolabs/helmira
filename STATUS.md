@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-26** (SAL Steiner-Parker engine on ID 207 = 0/1/2; next free ID **217**)
+Last update: **2026-11-26** (2× filter oversampling on `feat/filter-oversample-2x`; next free ID **217**)
 
 ## Mission (short)
 
@@ -148,7 +148,8 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 | Slice | What | IDs | Notes |
 | ---: | --- | ---: | --- |
 | SAL engine | Steiner-Parker beside SVF/MG | 207 (0–2) | on `main` |
-| CLAP remote + playhead | Remote pages Osc/Filter/Env/Mod/FX; per-note 37/38/146; LFO needles + seq highlight | no new IDs | branch `feat/clap-remote-playhead` |
+| CLAP remote + playhead | Remote pages Osc/Filter/Env/Mod/FX; per-note 37/38/146; LFO needles + seq highlight | no new IDs | on `main` |
+| Filter 2× OS | AURA `Oversampler2x` around Drive/DSC/engine when filter on | no new IDs | branch `feat/filter-oversample-2x` |
 
 **Closed 2026-11-24 (host):** ADSR graph; Width→Floor; preset save overlay+overwrite; Porta OFF/AUTO/ON (AUTO=overlap); Arp no hang; palette OK; Supersaw row align OK; mod uni/bi better. Soft still open: B5 dest-depth, B10 reverb mosquito, B12 soft-clip+graph, B13 cross-mod/unison A/B. ADSR curve shapes: IDs 208–216 on `feat/adsr-curve-shapes`.
 
