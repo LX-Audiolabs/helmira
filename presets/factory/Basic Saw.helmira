@@ -1,11 +1,9 @@
 {
   "format": "helmira",
-  "version": 2,
+  "version": 3,
   "name": "Basic Saw",
   "author": "LX Audiolabs",
   "category": "Factory",
-  "license": "GPL-3.0-or-later",
-  "changes": "",
   "parameters": {
     "2": 0.01,
     "3": 1.5,
@@ -21,6 +19,5 @@
     "49": 1.0,
     "142": 1.0,
     "143": 90.0
-  },
-  "legacy_modulation": false
+  }
 }

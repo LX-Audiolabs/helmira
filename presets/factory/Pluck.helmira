@@ -1,11 +1,9 @@
 {
   "format": "helmira",
-  "version": 2,
+  "version": 3,
   "name": "Pluck",
   "author": "LX Audiolabs",
   "category": "Factory",
-  "license": "GPL-3.0-or-later",
-  "changes": "",
   "parameters": {
     "2": 0.001,
     "3": 0.22,
@@ -26,6 +24,5 @@
     "142": 1.0,
     "143": 92.0,
     "144": 0.22
-  },
-  "legacy_modulation": false
+  }
 }

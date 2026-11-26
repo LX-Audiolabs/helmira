@@ -1,11 +1,9 @@
 {
   "format": "helmira",
-  "version": 2,
+  "version": 3,
   "name": "Mono Bass",
   "author": "LX Audiolabs",
   "category": "Factory",
-  "license": "GPL-3.0-or-later",
-  "changes": "",
   "parameters": {
     "2": 0.005,
     "3": 0.28,
@@ -28,6 +26,5 @@
     "143": 48.0,
     "144": 0.26,
     "201": 1.0
-  },
-  "legacy_modulation": false
+  }
 }

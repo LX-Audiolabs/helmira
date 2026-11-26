@@ -17,6 +17,10 @@ against the versions distributed by the maintainer. Release dates are omitted.
 
 ### Changed
 
+- Use `.helmira` v3 exclusively for factory and user presets. Versions 1 and 2 are obsolete and rejected, with no conversion support. Save only parameter values that differ from defaults; omit license, change notes, and the legacy modulation flag. All v3 presets use current modulation behavior, including presets saved from older host sessions. Host-state compatibility remains separate.
+- Add editable Designer and category fields to the preset browser.
+- Remove Helm `.helm` import and export; shared patches use `.helmira` only.
+- Use Slint `=1.19.1`, following the AURA baseline.
 - Process Stutter and Formant independently on both channels so Unison Spread passes through both effects. Existing stereo patches now receive wet side processing; mono timing and the Formant gain law are preserved.
 - Widen Filter Engine (ID 207) from 0–1 to 0–2 so SAL can sit beside SVF and MG. Saved plain values 0/1 stay SVF/MG. Hosts that store this parameter as independent normalized automation will map old 100% (MG) onto SAL.
 

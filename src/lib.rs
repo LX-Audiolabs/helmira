@@ -1356,9 +1356,7 @@ impl PluginLogic for Helmira {
                     let params = HelmiraParams::default();
                     let preset = preset::parse_native(text.as_bytes(), &params)
                         .expect("valid bundled preset");
-                    params
-                        .legacy_modulation
-                        .store(preset.legacy_modulation, Ordering::Relaxed);
+                    params.legacy_modulation.store(false, Ordering::Relaxed);
                     params.restore_values(&preset.values.into_iter().collect::<Vec<_>>());
                     Box::leak(state::save(&params).into_boxed_slice()) as &'static [u8]
                 };
@@ -1413,9 +1411,7 @@ impl PluginLogic for Helmira {
     fn load_preset_from_file(params: &Self::Params, path: &std::path::Path) -> Result<(), String> {
         let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
         let preset = preset::parse_native(&bytes, params)?;
-        params
-            .legacy_modulation
-            .store(preset.legacy_modulation, Ordering::Relaxed);
+        params.legacy_modulation.store(false, Ordering::Relaxed);
         params.restore_values(&preset.values.into_iter().collect::<Vec<_>>());
         params.snap_smoothers();
         Ok(())

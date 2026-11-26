@@ -62,6 +62,8 @@ export component AppWindow inherits Window {
     in property <[string]> preset_items: [];
     in-out property <string> preset_name: "Init";
     in-out property <string> preset_save_name: "Init";
+    in-out property <string> preset_author: "";
+    in-out property <string> preset_category: "";
     in-out property <string> preset_report: "";
     in-out property <string> preset_status: "";
     // Window-level preset panel (header trigger only is 38px — dropdown hit-test fails otherwise).
@@ -2752,6 +2754,8 @@ export component AppWindow inherits Window {
             y: 54px;
             items: root.preset_items;
             save-name <=> root.preset_save_name;
+            author <=> root.preset_author;
+            category <=> root.preset_category;
             report: root.preset_report;
             refresh => { root.preset_refresh(); }
             select(i) => { root.preset_select(i); }

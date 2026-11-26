@@ -4,21 +4,14 @@ mod tests {
     use crate::HelmiraParams;
 
     #[test]
-    fn native_v1_keeps_old_seconds_rates_and_missing_defaults() {
+    fn native_v3_rejects_older_versions() {
         let params = HelmiraParams::default();
         let mut root: Value =
             serde_json::from_slice(include_bytes!("../presets/factory/Init.helmira")).unwrap();
+        root["version"] = json!(2);
+        assert!(parse_native(&serde_json::to_vec(&root).unwrap(), &params).is_err());
         root["version"] = json!(1);
-        root["parameters"] = json!({"2":0.5,"38":0.01});
-        let preset = parse_native(&serde_json::to_vec(&root).unwrap(), &params).unwrap();
-        assert_eq!(preset.values[&2], 0.5);
-        assert_eq!(preset.values[&3], 1.5);
-        assert_eq!(preset.values[&38], 0.01);
-        assert_eq!(preset.values[&43], 1.0);
-        assert!(preset.legacy_modulation);
-        let saved: Value = serde_json::from_slice(&serialize_native(&preset).unwrap()).unwrap();
-        assert_eq!(saved["version"], 2);
-        assert_eq!(saved["legacy_modulation"], true);
+        assert!(parse_native(&serde_json::to_vec(&root).unwrap(), &params).is_err());
     }
 
     #[test]
@@ -26,13 +19,17 @@ mod tests {
         let params = HelmiraParams::default();
         let original = parse_native(include_bytes!("../presets/factory/Init.helmira"), &params)
             .expect("Init factory");
-        let bytes = serialize_native(&original).expect("serialize");
+        let bytes = serialize_native(&original, &params).expect("serialize");
         let restored = parse_native(&bytes, &params).expect("parse native");
         assert_eq!(restored.name, original.name);
         assert_eq!(restored.author, original.author);
+        assert_eq!(restored.category, original.category);
         let saved: Value = serde_json::from_slice(&bytes).expect("JSON");
-        assert!(saved.get("source_helm").is_none());
-        assert!(saved.get("warnings").is_none());
+        assert_eq!(saved["version"], 3);
+        assert!(saved.get("license").is_none());
+        assert!(saved.get("changes").is_none());
+        assert!(saved.get("legacy_modulation").is_none());
+        assert_eq!(saved["parameters"], json!({}));
         for (id, value) in &original.values {
             assert!(
                 (restored.values[id] - value).abs() < 1.0e-12,
@@ -42,14 +39,19 @@ mod tests {
     }
 
     #[test]
-    fn helmira_file_round_trips_noise_color() {
+    fn serialize_omits_default_parameter_values() {
         let params = HelmiraParams::default();
         let mut preset = parse_native(include_bytes!("../presets/factory/Init.helmira"), &params)
             .expect("Init factory");
         preset.values.insert(190, 2.0);
-        let bytes = serialize_native(&preset).expect("serialize");
+        let bytes = serialize_native(&preset, &params).expect("serialize");
+        let saved: Value = serde_json::from_slice(&bytes).expect("JSON");
+        let parameters = saved["parameters"].as_object().expect("parameters");
+        assert_eq!(parameters.get("190"), Some(&json!(2.0)));
+        assert_eq!(parameters.len(), 1);
         let restored = parse_native(&bytes, &params).expect("parse native");
         assert_eq!(restored.values.get(&190), Some(&2.0));
+        assert_eq!(restored.values.get(&1), Some(&0.8));
     }
 
     #[test]
@@ -78,13 +80,14 @@ mod tests {
         let valid = serialize_native(
             &parse_native(include_bytes!("../presets/factory/Init.helmira"), &params)
                 .expect("Init factory"),
+            &params,
         )
         .expect("serialize");
         let mut root: Value = serde_json::from_slice(&valid).expect("JSON");
-        root["source_helm"] = json!(null);
+        root["license"] = json!("GPL");
         assert!(parse_native(&serde_json::to_vec(&root).unwrap(), &params).is_err());
 
-        root.as_object_mut().unwrap().remove("source_helm");
+        root.as_object_mut().unwrap().remove("license");
         root["author"] = Value::Null;
         assert!(parse_native(&serde_json::to_vec(&root).unwrap(), &params).is_err());
     }
@@ -98,12 +101,9 @@ use serde_json::{Value, json};
 
 #[derive(Clone)]
 pub(crate) struct Preset {
-    pub legacy_modulation: bool,
     pub name: String,
     pub author: String,
     pub category: String,
-    pub license: String,
-    pub changes: String,
     pub values: BTreeMap<u32, f64>,
 }
 
@@ -132,13 +132,21 @@ fn defaults(params: &dyn Params) -> BTreeMap<u32, f64> {
         .collect()
 }
 
-pub(crate) fn serialize_native(preset: &Preset) -> Result<Vec<u8>, String> {
+pub(crate) fn serialize_native(preset: &Preset, params: &dyn Params) -> Result<Vec<u8>, String> {
+    let defaults = defaults(params);
+    let parameters: BTreeMap<String, f64> = preset
+        .values
+        .iter()
+        .filter(|(id, value)| defaults.get(id).is_none_or(|default| *default != **value))
+        .map(|(id, value)| (id.to_string(), *value))
+        .collect();
     serde_json::to_vec_pretty(&json!({
-        "format": "helmira", "version": 2, "name": preset.name,
-        "author": preset.author, "category": preset.category,
-        "license": preset.license, "changes": preset.changes,
-        "parameters": preset.values,
-        "legacy_modulation": preset.legacy_modulation,
+        "format": "helmira",
+        "version": 3,
+        "name": preset.name,
+        "author": preset.author,
+        "category": preset.category,
+        "parameters": parameters,
     }))
     .map_err(|e| e.to_string())
 }
@@ -149,7 +157,7 @@ pub(crate) fn parse_native(bytes: &[u8], params: &dyn Params) -> Result<Preset, 
         .as_object()
         .ok_or("Helmira-Preset muss ein JSON-Objekt sein")?;
     if root.get("format").and_then(Value::as_str) != Some("helmira")
-        || !matches!(root.get("version").and_then(Value::as_u64), Some(1 | 2))
+        || root.get("version").and_then(Value::as_u64) != Some(3)
     {
         return Err("Unbekannte Helmira-Preset-Version".into());
     }
@@ -160,10 +168,7 @@ pub(crate) fn parse_native(bytes: &[u8], params: &dyn Params) -> Result<Preset, 
             "name",
             "author",
             "category",
-            "license",
-            "changes",
             "parameters",
-            "legacy_modulation",
         ]
         .contains(&key.as_str())
         {
@@ -171,10 +176,6 @@ pub(crate) fn parse_native(bytes: &[u8], params: &dyn Params) -> Result<Preset, 
         }
     }
     let mut values = defaults(params);
-    // v1 stores seconds/Hz already; preserve even omitted v1 defaults.
-    if root.get("version").and_then(Value::as_u64) == Some(1) {
-        values.extend(legacy_defaults());
-    }
     let infos = params.param_infos();
     let saved = root
         .get("parameters")
@@ -209,21 +210,10 @@ pub(crate) fn parse_native(bytes: &[u8], params: &dyn Params) -> Result<Preset, 
     }
     let author = string("author")?;
     let category = string("category")?;
-    let license = string("license")?;
-    let changes = string("changes")?;
     Ok(Preset {
-        legacy_modulation: if root.get("version").and_then(Value::as_u64) == Some(1) {
-            true
-        } else {
-            root.get("legacy_modulation")
-                .and_then(Value::as_bool)
-                .ok_or("legacy_modulation fehlt oder ungültig")?
-        },
         name,
         author,
         category,
-        license,
-        changes,
         values,
     })
 }

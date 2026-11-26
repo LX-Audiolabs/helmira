@@ -846,6 +846,8 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
                 .collect();
             ui.set_preset_name(initial.name.clone().into());
             ui.set_preset_save_name(initial.name.clone().into());
+            ui.set_preset_author(initial.author.clone().into());
+            ui.set_preset_category(initial.category.clone().into());
             let current = Rc::new(RefCell::new(initial));
             let active_path = Rc::new(RefCell::new(None::<PathBuf>));
             let entries = Rc::new(RefCell::new(Vec::<PresetEntry>::new()));
@@ -930,9 +932,12 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
                         show_preset_error(&ui, "Speichern", "Ungültiger Presetname");
                         return;
                     }
-                    let preset = current_preset(&ctx, &current.borrow(), name.clone());
+                    let author = ui.get_preset_author().trim().to_string();
+                    let category = ui.get_preset_category().trim().to_string();
+                    let preset =
+                        current_preset(&ctx, &current.borrow(), name.clone(), author, category);
                     match user_preset_dir().and_then(|dir| {
-                        let bytes = preset::serialize_native(&preset)?;
+                        let bytes = preset::serialize_native(&preset, &*ctx.params)?;
                         write_user_preset(&dir, &name, &bytes)
                     }) {
                         Ok(path) => {
@@ -1419,8 +1424,12 @@ fn browser_entries(params: &HelmiraParams) -> (Vec<PresetEntry>, Vec<slint::Shar
 fn show_preset(ui: &AppWindow, preset: &preset::Preset) {
     ui.set_preset_name(preset.name.clone().into());
     ui.set_preset_save_name(preset.name.clone().into());
+    ui.set_preset_author(preset.author.clone().into());
+    ui.set_preset_category(preset.category.clone().into());
     ui.set_preset_status(preset.name.clone().into());
-    ui.set_preset_report(format!("{} · {}", preset.name, preset.author).into());
+    ui.set_preset_report(
+        format!("{} · {} · {}", preset.name, preset.author, preset.category).into(),
+    );
 }
 
 fn show_preset_error(ui: &AppWindow, action: &str, error: &str) {
@@ -1429,9 +1438,7 @@ fn show_preset_error(ui: &AppWindow, action: &str, error: &str) {
 }
 
 fn apply_preset(ctx: &LxPluginContext<HelmiraParams>, preset: &preset::Preset) {
-    ctx.params
-        .legacy_modulation
-        .store(preset.legacy_modulation, Ordering::Relaxed);
+    ctx.params.legacy_modulation.store(false, Ordering::Relaxed);
     // Host bridge gets begin/set/end per id so automation + UI see the load.
     // No bulk gesture API yet; per-id is the honest CLAP path.
     let infos = ctx.params.param_infos();
@@ -1448,10 +1455,13 @@ fn current_preset(
     ctx: &LxPluginContext<HelmiraParams>,
     template: &preset::Preset,
     name: String,
+    author: String,
+    category: String,
 ) -> preset::Preset {
     let mut result = template.clone();
-    result.legacy_modulation = ctx.params.legacy_modulation.load(Ordering::Relaxed);
     result.name = name;
+    result.author = author;
+    result.category = category;
     result.values = ctx
         .params
         .param_infos()
