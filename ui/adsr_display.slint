@@ -223,6 +223,70 @@ component AdsrGraphHandle inherits Rectangle {
     }
 }
 
+component AdsrShapeBar inherits Rectangle {
+    in-out property <float> value: 0.0;
+    in property <float> default-value: 0.0;
+    in property <string> hover-label: "Shape";
+    callback changed(float);
+
+    width: 16px;
+    height: 14px;
+    vertical-stretch: 0;
+    background: #242424;
+    border-radius: 2px;
+    border-width: 1px;
+    border-color: Lx.stage-rim;
+    clip: true;
+
+    property <float> fill: abs(clamp(root.value, -1, 1));
+    property <string> hover-display: root.hover-label + ": " + (round(root.value * 100.0) / 100.0)
+        + (root.value > 0.04 ? " convex" : root.value < -0.04 ? " concave" : " linear");
+    changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
+
+    Rectangle {
+        x: parent.width / 2 - 0.5px;
+        y: 1px;
+        width: 1px;
+        height: parent.height - 2px;
+        background: Lx.text-muted;
+        opacity: 0.45;
+    }
+    if root.value >= 0: Rectangle {
+        x: parent.width / 2;
+        y: 2px;
+        width: parent.width * 0.5 * root.fill;
+        height: parent.height - 4px;
+        background: Lx.amber-hot;
+    }
+    if root.value < 0: Rectangle {
+        x: parent.width * 0.5 * (1 - root.fill);
+        y: 2px;
+        width: parent.width * 0.5 * root.fill;
+        height: parent.height - 4px;
+        background: Lx.amber-hot;
+    }
+
+    ta := TouchArea {
+        changed has-hover => { Lx.hover-text = self.has-hover ? root.hover-display : ""; }
+        function apply_x(mx: length) {
+            let n = clamp((mx / 1px) / max(parent.width / 1px, 1.0), 0, 1);
+            root.value = n * 2 - 1;
+            root.changed(root.value);
+        }
+        clicked => { self.apply_x(self.mouse-x); }
+        moved => {
+            if !self.pressed { return; }
+            self.apply_x(self.mouse-x);
+        }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                root.value = root.default-value;
+                root.changed(root.value);
+            }
+        }
+    }
+}
+
 export component AdsrDisplay inherits Rectangle {
     in property <int> source-id: -1;
     in property <int> armed-source: -1;
@@ -257,11 +321,17 @@ export component AdsrDisplay inherits Rectangle {
     in property <float> d-default: 2.25;
     in property <float> s-default: 0.5;
     in property <float> r-default: 2.25;
+    in-out property <float> shape-a: 0.0;
+    in-out property <float> shape-d: 0.0;
+    in-out property <float> shape-r: 0.0;
 
     callback a_changed(float);
     callback d_changed(float);
     callback s_changed(float);
     callback r_changed(float);
+    callback shape_a_changed(float);
+    callback shape_d_changed(float);
+    callback shape_r_changed(float);
     callback source_clicked(int);
     callback inspect(int);
     callback mod_amount_changed(int, int, float);
@@ -284,8 +354,30 @@ export component AdsrDisplay inherits Rectangle {
     out property <float> decay-x: root.peak-x + 32.67 * sqrt(clamp(root.d / root.d-max, 0, 1));
     out property <float> release-x: root.decay-x + 33.66 * sqrt(clamp(root.r / root.r-max, 0, 1));
     property <float> sus-y: 56.0 - 48.0 * root.sus;
+    pure function env-curve(u: float, k: float) -> float {
+        let uu = clamp(u, 0, 1);
+        let kk = clamp(k, -1, 1);
+        if abs(kk) < 0.0001 { return uu; }
+        if uu <= 0 { return 0; }
+        if uu >= 1 { return 1; }
+        let p = 1 + 3 * abs(kk);
+        return kk > 0 ? pow(uu, p) : 1 - pow(1 - uu, p);
+    }
+    pure function lerp(a: float, b: float, t: float) -> float { return a + (b - a) * t; }
+    pure function attack-pt(u: float) -> string {
+        return " L \{root.lerp(1, root.peak-x, u)} \{56 - 48 * root.env-curve(u, root.shape-a)}";
+    }
+    pure function decay-pt(u: float) -> string {
+        return " L \{root.lerp(root.peak-x, root.decay-x, u)} \{8 + 48 * (1 - root.sus) * root.env-curve(u, root.shape-d)}";
+    }
+    pure function release-pt(u: float) -> string {
+        return " L \{root.lerp(root.decay-x, root.release-x, u)} \{56 - 48 * root.sus * (1 - root.env-curve(u, root.shape-r))}";
+    }
     property <string> line-cmds:
-        "M 1 56 L \{root.peak-x} 8 L \{root.decay-x} \{root.sus-y} L \{root.release-x} 56";
+        "M 1 56" + root.attack-pt(0.25) + root.attack-pt(0.5) + root.attack-pt(0.75)
+        + " L \{root.peak-x} 8" + root.decay-pt(0.25) + root.decay-pt(0.5) + root.decay-pt(0.75)
+        + " L \{root.decay-x} \{root.sus-y}" + root.release-pt(0.25) + root.release-pt(0.5) + root.release-pt(0.75)
+        + " L \{root.release-x} 56";
     property <string> fill-cmds: root.line-cmds + " L 1 56 Z";
 
     VerticalLayout {
@@ -453,7 +545,7 @@ export component AdsrDisplay inherits Rectangle {
             }
 
             VerticalLayout {
-                width: 88px;
+                width: 107px;
                 horizontal-stretch: 0;
                 spacing: 4px;
                 alignment: space-around;
@@ -473,6 +565,11 @@ export component AdsrDisplay inherits Rectangle {
                         hover-label: root.title + " Attack";
                         changed(v) => { root.a_changed(v); }
                     }
+                    AdsrShapeBar {
+                        value <=> root.shape-a;
+                        hover-label: root.title + " Attack Shape";
+                        changed(v) => { root.shape_a_changed(v); }
+                    }
                 }
                 HorizontalLayout {
                     spacing: 3px;
@@ -488,6 +585,11 @@ export component AdsrDisplay inherits Rectangle {
                         quadratic: true; value <=> root.d; minimum: 0; maximum: root.d-max; default-value: root.d-default;
                         hover-label: root.title + " Decay";
                         changed(v) => { root.d_changed(v); }
+                    }
+                    AdsrShapeBar {
+                        value <=> root.shape-d;
+                        hover-label: root.title + " Decay Shape";
+                        changed(v) => { root.shape_d_changed(v); }
                     }
                 }
                 HorizontalLayout {
@@ -520,6 +622,11 @@ export component AdsrDisplay inherits Rectangle {
                         quadratic: true; value <=> root.r; minimum: 0; maximum: root.r-max; default-value: root.r-default;
                         hover-label: root.title + " Release";
                         changed(v) => { root.r_changed(v); }
+                    }
+                    AdsrShapeBar {
+                        value <=> root.shape-r;
+                        hover-label: root.title + " Release Shape";
+                        changed(v) => { root.shape_r_changed(v); }
                     }
                 }
             }

@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
 use aura::prelude::*;
 
+mod adsr_shape;
 pub(crate) mod arp;
 mod controls;
 mod editor;
@@ -1073,6 +1074,70 @@ pub struct HelmiraParams {
         default = 0.5
     )]
     pub osc_2_supersaw_mix: FloatParam,
+
+    #[param(
+        id = 208,
+        name = "Amp Attack Shape",
+        range = "linear(-1, 1)",
+        default = 0.0
+    )]
+    pub amp_attack_shape: FloatParam,
+    #[param(
+        id = 209,
+        name = "Amp Decay Shape",
+        range = "linear(-1, 1)",
+        default = 0.0
+    )]
+    pub amp_decay_shape: FloatParam,
+    #[param(
+        id = 210,
+        name = "Amp Release Shape",
+        range = "linear(-1, 1)",
+        default = 0.0
+    )]
+    pub amp_release_shape: FloatParam,
+    #[param(
+        id = 211,
+        name = "Fil Attack Shape",
+        range = "linear(-1, 1)",
+        default = 0.0
+    )]
+    pub fil_attack_shape: FloatParam,
+    #[param(
+        id = 212,
+        name = "Fil Decay Shape",
+        range = "linear(-1, 1)",
+        default = 0.0
+    )]
+    pub fil_decay_shape: FloatParam,
+    #[param(
+        id = 213,
+        name = "Fil Release Shape",
+        range = "linear(-1, 1)",
+        default = 0.0
+    )]
+    pub fil_release_shape: FloatParam,
+    #[param(
+        id = 214,
+        name = "Mod Attack Shape",
+        range = "linear(-1, 1)",
+        default = 0.0
+    )]
+    pub mod_attack_shape: FloatParam,
+    #[param(
+        id = 215,
+        name = "Mod Decay Shape",
+        range = "linear(-1, 1)",
+        default = 0.0
+    )]
+    pub mod_decay_shape: FloatParam,
+    #[param(
+        id = 216,
+        name = "Mod Release Shape",
+        range = "linear(-1, 1)",
+        default = 0.0
+    )]
+    pub mod_release_shape: FloatParam,
 }
 
 pub(crate) fn publish_mod_source_display(params: &HelmiraParams, levels: &[f32; 14]) {

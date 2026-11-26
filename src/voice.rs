@@ -23,6 +23,7 @@ use aura::midi::midi_note_to_freq;
 use aura::prelude::*;
 
 use crate::HelmiraParams;
+use crate::adsr_shape::{EnvShapeTrack, StageShapes, next_shaped};
 use crate::arp::{ArpEngine, ArpEvent, ArpOutBuf, ArpPattern};
 use crate::fx_bus::BusReverb;
 
@@ -968,8 +969,11 @@ struct Voice {
     sub: Oscillator,
     noise: [Oscillator; 3],
     env: Adsr,
+    env_shape: EnvShapeTrack,
     mod_env: Adsr,
+    mod_env_shape: EnvShapeTrack,
     fil_env: Adsr,
+    fil_env_shape: EnvShapeTrack,
     filter: [StateVariableFilter; 2],
     filter2: [StateVariableFilter; 2],
     ladder: [MoogLadder; 2],
@@ -1031,8 +1035,11 @@ impl Voice {
             sub: make_osc(sample_rate),
             noise: make_noises(sample_rate, noise_base_seed(slot)),
             env: make_env(sample_rate),
+            env_shape: EnvShapeTrack::default(),
             mod_env: make_env(sample_rate),
+            mod_env_shape: EnvShapeTrack::default(),
             fil_env: make_env(sample_rate),
+            fil_env_shape: EnvShapeTrack::default(),
             filter: std::array::from_fn(|_| make_filter(sample_rate)),
             filter2: std::array::from_fn(|_| make_filter(sample_rate)),
             ladder: std::array::from_fn(|_| make_ladder(sample_rate)),
@@ -2009,6 +2016,30 @@ fn apply_fil_env(params: &HelmiraParams, env: &mut Adsr) {
     env.release_time = finite_time(params.fil_release.value());
 }
 
+fn amp_shapes(params: &HelmiraParams) -> StageShapes {
+    StageShapes {
+        attack: params.amp_attack_shape.value(),
+        decay: params.amp_decay_shape.value(),
+        release: params.amp_release_shape.value(),
+    }
+}
+
+fn mod_shapes(params: &HelmiraParams) -> StageShapes {
+    StageShapes {
+        attack: params.mod_attack_shape.value(),
+        decay: params.mod_decay_shape.value(),
+        release: params.mod_release_shape.value(),
+    }
+}
+
+fn fil_shapes(params: &HelmiraParams) -> StageShapes {
+    StageShapes {
+        attack: params.fil_attack_shape.value(),
+        decay: params.fil_decay_shape.value(),
+        release: params.fil_release_shape.value(),
+    }
+}
+
 fn apply_routed_envelopes(params: &HelmiraParams, voice: &mut Voice, routes: &SparseModAccum) {
     voice.env.attack_time = routed_time(params, params.amp_attack.value(), routes.amount(18));
     voice.env.decay_time = routed_time(params, params.amp_decay.value(), routes.amount(19));
@@ -2601,10 +2632,13 @@ fn start_note(
     }
     apply_amp(params, &mut voice.env);
     voice.env.gate_on();
+    voice.env_shape = EnvShapeTrack::default();
     apply_mod_env(params, &mut voice.mod_env);
     voice.mod_env.gate_on();
+    voice.mod_env_shape = EnvShapeTrack::default();
     apply_fil_env(params, &mut voice.fil_env);
     voice.fil_env.gate_on();
+    voice.fil_env_shape = EnvShapeTrack::default();
     apply_lfo(
         &mut voice.poly_lfo,
         &mut voice.poly_lfo_cache,
@@ -2689,8 +2723,11 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
             for voice in &mut state.voices {
                 if voice.assigned && ev.matches_voice(voice.note_id, voice.key) {
                     voice.env = make_env(state.sr);
+                    voice.env_shape = EnvShapeTrack::default();
                     voice.mod_env = make_env(state.sr);
+                    voice.mod_env_shape = EnvShapeTrack::default();
                     voice.fil_env = make_env(state.sr);
+                    voice.fil_env_shape = EnvShapeTrack::default();
                     for filter in &mut voice.filter {
                         filter.reset();
                     }
@@ -3043,8 +3080,11 @@ impl DspState {
             voice.sub = make_osc(sr);
             voice.noise = make_noises(sr, noise_base_seed(slot));
             voice.env = make_env(sr);
+            voice.env_shape = EnvShapeTrack::default();
             voice.mod_env = make_env(sr);
+            voice.mod_env_shape = EnvShapeTrack::default();
             voice.fil_env = make_env(sr);
+            voice.fil_env_shape = EnvShapeTrack::default();
             voice.filter = std::array::from_fn(|_| make_filter(sr));
             voice.filter2 = std::array::from_fn(|_| make_filter(sr));
             voice.ladder = std::array::from_fn(|_| make_ladder(sr));
@@ -3349,9 +3389,18 @@ impl DspState {
                         (controls.poly_lfo_amplitude + voice.poly_lfo_amp_mod).clamp(-1.0, 1.0),
                     );
                 let mut src = [0.0_f32; 14];
-                src[usize::from(SRC_AMP_ENV)] = voice.env.next_value();
-                src[usize::from(SRC_MOD_ENV)] = voice.mod_env.next_value();
-                src[usize::from(SRC_FIL_ENV)] = voice.fil_env.next_value();
+                src[usize::from(SRC_AMP_ENV)] =
+                    next_shaped(&mut voice.env, amp_shapes(params), &mut voice.env_shape);
+                src[usize::from(SRC_MOD_ENV)] = next_shaped(
+                    &mut voice.mod_env,
+                    mod_shapes(params),
+                    &mut voice.mod_env_shape,
+                );
+                src[usize::from(SRC_FIL_ENV)] = next_shaped(
+                    &mut voice.fil_env,
+                    fil_shapes(params),
+                    &mut voice.fil_env_shape,
+                );
                 src[usize::from(SRC_POLY_LFO)] = poly_lfo;
                 src[usize::from(SRC_MONO_LFO_1)] = mono_lfo_1;
                 src[usize::from(SRC_MONO_LFO_2)] = mono_lfo_2;
@@ -4100,8 +4149,11 @@ fn choke_arp_voices(state: &mut DspState, sample_offset: u32) {
             .pending_ends
             .push(NoteEvent::end(sample_offset, voice.note_id, voice.key));
         voice.env = make_env(state.sr);
+        voice.env_shape = EnvShapeTrack::default();
         voice.mod_env = make_env(state.sr);
+        voice.mod_env_shape = EnvShapeTrack::default();
         voice.fil_env = make_env(state.sr);
+        voice.fil_env_shape = EnvShapeTrack::default();
         for filter in &mut voice.filter {
             filter.reset();
         }
@@ -5029,6 +5081,59 @@ mod envelope_tests {
 
         assert_eq!(state.voices[0].mod_env.state(), EnvelopeState::Decay);
         assert_eq!(state.voices[0].fil_env.state(), EnvelopeState::Decay);
+    }
+
+    fn mid_attack_peak(shape: f64) -> f32 {
+        let params = HelmiraParams::default();
+        params.set_plain(1, 1.0);
+        params.set_plain(2, 1.0);
+        params.set_plain(3, 0.0);
+        params.set_plain(4, 1.0);
+        params.set_plain(5, 0.0);
+        params.set_plain(6, 1.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(14, 0.0);
+        params.set_plain(17, 0.0);
+        params.set_plain(142, 0.0);
+        params.set_plain(150, 0.0);
+        params.set_plain(158, 0.0);
+        params.set_plain(161, 0.0);
+        params.set_plain(165, 0.0);
+        params.set_plain(171, 0.0);
+        params.set_plain(208, shape);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 69, 1.0);
+        let mut left = [0.0; 24_000];
+        let mut right = [0.0; 24_000];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 24_000);
+        state.render_range(
+            &params,
+            &mut buffer,
+            0,
+            24_000,
+            TempoContext {
+                bpm: FALLBACK_BPM,
+                position_beats: None,
+            },
+        );
+        left.iter().fold(0.0_f32, |m, &s| m.max(s.abs()))
+    }
+
+    #[test]
+    fn convex_amp_attack_is_quieter_at_half() {
+        let linear = mid_attack_peak(0.0);
+        let convex = mid_attack_peak(1.0);
+        assert!(linear > 0.01, "linear peak={linear}");
+        assert!(convex < linear * 0.5, "convex={convex} linear={linear}");
+    }
+
+    #[test]
+    fn envelope_shape_params_default_linear() {
+        let params = HelmiraParams::default();
+        for id in 208..=216 {
+            assert_eq!(params.get_plain(id), Some(0.0));
+        }
     }
 }
 

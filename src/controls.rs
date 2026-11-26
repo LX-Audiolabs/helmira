@@ -41,11 +41,17 @@ macro_rules! helmira_controls {
         (fil_d, 33, none);
         (fil_s, 34, none);
         (fil_r, 35, none);
+        (fil_a_shape, 211, none);
+        (fil_d_shape, 212, none);
+        (fil_r_shape, 213, none);
         (fil_env_depth, 36, none);
         (amp_a, 2, none);
         (amp_d, 3, none);
         (amp_s, 4, none);
         (amp_r, 5, none);
+        (amp_a_shape, 208, none);
+        (amp_d_shape, 209, none);
+        (amp_r_shape, 210, none);
         (filter_on, 142, bool);
         (cutoff, 143, none);
         (resonance, 144, none);
@@ -147,6 +153,9 @@ macro_rules! helmira_controls {
         (mod_d, 29, none);
         (mod_s, 30, none);
         (mod_r, 31, none);
+        (mod_a_shape, 214, none);
+        (mod_d_shape, 215, none);
+        (mod_r_shape, 216, none);
         (poly_lfo_amp, 37, none);
         (poly_lfo_freq, 38, none);
         (poly_lfo_wave, 39, none);

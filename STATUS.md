@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-25** (0.1.4: stereo Formant/Stutter; DSC heard especially in SVF SH; next free ID **208**)
+Last update: **2026-11-26** (ADSR curve shapes IDs 208–216; next free ID **217**)
 
 ## Mission (short)
 
@@ -147,9 +147,9 @@ evidence (`../AURA` path-dep). Helm presets at CLAP RC. GPL-3.0-or-later.
 
 | Slice | What | IDs | Notes |
 | ---: | --- | ---: | --- |
-| *(open)* | pick next product slice | ≥207 | FX pimp backlog parked |
+| ADSR shapes | Amp/Fil/Mod A/D/R convex/concave | 208–216 | branch `feat/adsr-curve-shapes` |
 
-**Closed 2026-11-24 (host):** ADSR graph; Width→Floor; preset save overlay+overwrite; Porta OFF/AUTO/ON (AUTO=overlap); Arp no hang; palette OK; Supersaw row align OK; mod uni/bi better. Soft still open: B5 dest-depth, B10 reverb mosquito, B12 soft-clip+graph, B13 cross-mod/unison A/B. Convex/concave ADSR later — `docs/planning/future-adsr-curve-shapes.md`.
+**Closed 2026-11-24 (host):** ADSR graph; Width→Floor; preset save overlay+overwrite; Porta OFF/AUTO/ON (AUTO=overlap); Arp no hang; palette OK; Supersaw row align OK; mod uni/bi better. Soft still open: B5 dest-depth, B10 reverb mosquito, B12 soft-clip+graph, B13 cross-mod/unison A/B. ADSR curve shapes: IDs 208–216 on `feat/adsr-curve-shapes`.
 
 **Path (live):** per-osc spread → voice filter→stutter→formant→velocity/amp; bus dist→delay→DC→reverb→**Width → Mono Floor → Master → out**. Mono arp feeds voice notes.
 IDs 185–200: Sub Shuffle / Filter Soft Clip / Supersaw Mix ×2 / Mono Floor (**0…300 Hz**) / Noise Color / Step Play Mode / Arp Latch / Smooth Random clock / Delay spread-damp-style / Reverb pre-delay-size. IDs 201–205: Polyphony / Pitch Bend Range / Portamento / Portamento Type / Legato. ID **206** Width **0…150 %** (def 100; 0=mono). House: Equilibrium band widths 0…150; Meridian global 0…200 — Helmira takes 150. Next free **207**.
@@ -177,7 +177,7 @@ M4.5 uses existing `unison_voice_pan_gains` and tempo helpers. No AURA change re
 ## Later (flag, not scheduled)
 
 - **Filter types:** Moog Ladder wired locally (ID 207; host A/B pending). Later: MS-20, Steiner-Parker, Oberheim SEM, Polivoks — **in `aura-dsp` first**, Helmira wires. Note: `docs/superpowers/specs/future-filter-types-note.md`. New IDs ≥ 207; keep 142–149.
-- **ADSR curve shapes:** Surge XT–style convex/concave A/D/R (linear ships). Note: `docs/planning/future-adsr-curve-shapes.md`. IDs ≥ 207.
+- **ADSR curve shapes:** Amp/Fil/Mod A/D/R continuous −1…+1 on IDs **208–216** (`feat/adsr-curve-shapes`). Linear default. Graph follows DSP.
 
 ## Local-only risk
 
