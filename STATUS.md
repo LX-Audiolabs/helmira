@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-27** (version bump **0.1.5**; CPU-opt plan in local `docs/planning/`). Next free ID **217**
+Last update: **2026-11-27** (version **0.1.5**; filter OS gate + ADAA). Next free ID **222**
 
 ## Mission (short)
 
@@ -150,7 +150,10 @@ GPL-3.0-or-later.
 | ---: | --- | ---: | --- |
 | SAL engine | Steiner-Parker beside SVF/MG | 207 (0–2) | on `main` |
 | CLAP remote + playhead | Remote pages Osc/Filter/Env/Mod/FX; per-note 37/38/146; LFO needles + seq highlight | no new IDs | on `main` |
-| Filter 2× OS | AURA `Oversampler2x` around Drive/DSC/engine when filter on | no new IDs | branch `feat/filter-oversample-2x` |
+| Filter OS gate | 2× only when nonlinear | no new IDs | #27 on `main` |
+| Filter ADAA | 1st-order ADAA on Drive/Tanh + cascade interstage @ host rate; Moog still 2× | no new IDs | branch `perf/filter-adaa-tanh` |
+| Slice 2 hoist/FTZ | coeffs 1×/sample, drop inner finite | no new IDs | next |
+| AURA converter | IIR halfband / Moog ADAA report | AURA | parallel |
 
 **Closed 2026-11-24 (host):** ADSR graph; Width→Floor; preset save overlay+overwrite; Porta OFF/AUTO/ON (AUTO=overlap); Arp no hang; palette OK; Supersaw row align OK; mod uni/bi better. Soft still open: B5 dest-depth, B10 reverb mosquito, B12 soft-clip+graph, B13 cross-mod/unison A/B. ADSR curve shapes: IDs 208–216 on `feat/adsr-curve-shapes`.
 
