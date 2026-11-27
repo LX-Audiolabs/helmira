@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-26** (`.helmira` only + hover rounding on `feat/helmira-presets-hover`; next free ID **217**)
+Last update: **2026-11-27** (version bump **0.1.5**; CPU-opt plan in local `docs/planning/`). Next free ID **217**
 
 ## Mission (short)
 

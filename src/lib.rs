@@ -2946,39 +2946,128 @@ mod tests {
         samples.iter().map(|sample| sample * sample).sum()
     }
 
-    #[test]
-    fn filter_on_path_delays_output_by_oversampler_latency() {
-        let dry_params = HelmiraParams::default();
-        instant_amp(&dry_params);
-        dry_params.set_plain(6, 1.0);
-        dry_params.set_plain(9, 4.0);
-        dry_params.set_plain(10, 0.0);
-        dry_params.set_plain(17, 0.0);
-        dry_params.set_plain(142, 0.0);
-        let wet_params = HelmiraParams::default();
-        instant_amp(&wet_params);
-        wet_params.set_plain(6, 1.0);
-        wet_params.set_plain(9, 4.0);
-        wet_params.set_plain(10, 0.0);
-        wet_params.set_plain(17, 0.0);
-        wet_params.set_plain(142, 1.0);
-        wet_params.set_plain(143, 127.0);
-        wet_params.set_plain(144, 0.0);
-        wet_params.set_plain(147, 0.0);
-        wet_params.set_plain(186, 0.0);
-        let dry = render_filter_case(&dry_params);
-        let wet = render_filter_case(&wet_params);
+    fn open_filter_params() -> HelmiraParams {
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(6, 1.0);
+        params.set_plain(9, 4.0);
+        params.set_plain(10, 0.0);
+        params.set_plain(17, 0.0);
+        params.set_plain(142, 1.0);
+        params.set_plain(143, 127.0);
+        params.set_plain(144, 0.0);
+        params.set_plain(147, 0.0);
+        params.set_plain(148, 0.0);
+        params.set_plain(186, 0.0);
+        params.set_plain(207, 0.0);
+        params
+    }
+
+    fn dry_filter_params() -> HelmiraParams {
+        let params = open_filter_params();
+        params.set_plain(142, 0.0);
+        params
+    }
+
+    fn assert_oversampler_latency(wet: &[f32], dry: &[f32], expect_delay: bool) {
         let early = energy(&wet[..32]);
+        let dry_early = energy(&dry[..32]);
         let later = energy(&wet[80..160]);
-        assert!(
-            early < energy(&dry[..32]) * 0.05,
-            "filter-on early energy {early} should sit behind 2x conversion latency"
-        );
-        assert!(
-            later > early * 8.0,
-            "filter-on later energy {later} vs early {early}"
-        );
         assert!(wet.iter().all(|sample| sample.is_finite()));
+        if expect_delay {
+            assert!(
+                early < dry_early * 0.05,
+                "early energy {early} should sit behind 2x conversion latency (dry {dry_early})"
+            );
+            assert!(later > early * 8.0, "later energy {later} vs early {early}");
+        } else {
+            assert!(
+                early > dry_early * 0.3,
+                "linear/host-rate path must not sit behind 63-sample FIR (early {early}, dry {dry_early})"
+            );
+        }
+    }
+
+    #[test]
+    fn linear_svf_filter_on_has_no_oversampler_latency() {
+        let dry = render_filter_case(&dry_filter_params());
+        let wet = render_filter_case(&open_filter_params());
+        assert_oversampler_latency(&wet, &dry, false);
+    }
+
+    #[test]
+    fn tanh_on_still_delays_by_oversampler_latency() {
+        let wet_params = open_filter_params();
+        wet_params.set_plain(186, 1.0);
+        let dry = render_filter_case(&dry_filter_params());
+        let wet = render_filter_case(&wet_params);
+        assert_oversampler_latency(&wet, &dry, true);
+    }
+
+    #[test]
+    fn cascade_24db_uses_oversampler_latency() {
+        let wet_params = open_filter_params();
+        wet_params.set_plain(148, 1.0);
+        let dry = render_filter_case(&dry_filter_params());
+        let wet = render_filter_case(&wet_params);
+        assert_oversampler_latency(&wet, &dry, true);
+    }
+
+    #[test]
+    fn moog_uses_oversampler_latency() {
+        let wet_params = open_filter_params();
+        wet_params.set_plain(207, 1.0);
+        let dry = render_filter_case(&dry_filter_params());
+        let wet = render_filter_case(&wet_params);
+        assert_oversampler_latency(&wet, &dry, true);
+    }
+
+    #[test]
+    fn steiner_linear_has_no_oversampler_latency() {
+        let wet_params = open_filter_params();
+        wet_params.set_plain(207, 2.0);
+        let dry = render_filter_case(&dry_filter_params());
+        let wet = render_filter_case(&wet_params);
+        assert_oversampler_latency(&wet, &dry, false);
+    }
+
+    #[test]
+    fn brightness_filter_off_has_no_oversampler_latency() {
+        let dry_params = dry_filter_params();
+        let dry = render_filter_case(&dry_params);
+        let mut state = Helmira::init(&dry_params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 69, 1.0));
+        notes.push(NoteEvent {
+            sample_offset: 0,
+            note_id: 1,
+            port_index: 0,
+            channel: 0,
+            key: 69,
+            kind: NoteEventKind::Expression {
+                id: NoteExpression::Brightness,
+                value: 1.0,
+            },
+        });
+        let (wet, _, _) = render_block(&mut state, &dry_params, notes, 1024, 48_000.0);
+        assert_oversampler_latency(&wet, &dry, false);
+    }
+
+    #[test]
+    fn tanh_toggle_mid_note_stays_finite_and_audible() {
+        let params = open_filter_params();
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(0, 1, 69, 1.0));
+        let (first, _, _) = render_block(&mut state, &params, notes, 256, 48_000.0);
+        params.set_plain(186, 1.0);
+        let (with_tanh, _, _) = render_block(&mut state, &params, NoteBuffer::new(), 256, 48_000.0);
+        params.set_plain(186, 0.0);
+        let (after, _, _) = render_block(&mut state, &params, NoteBuffer::new(), 256, 48_000.0);
+        for block in [&first, &with_tanh, &after] {
+            assert!(block.iter().all(|sample| sample.is_finite()));
+        }
+        assert!(after.iter().any(|sample| sample.abs() > 1e-4));
     }
 
     #[test]
