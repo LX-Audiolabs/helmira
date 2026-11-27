@@ -126,6 +126,8 @@ macro_rules! helmira_controls {
         (delay_freq, 168, none);
         (delay_sync, 169, int);
         (delay_tempo, 170, none);
+        (delay_freq_r, 217, none);
+        (delay_tempo_r, 218, none);
         (delay_spread, 196, none);
         (delay_damp, 197, none);
         (delay_style, 198, bool);
@@ -135,6 +137,7 @@ macro_rules! helmira_controls {
         (reverb_fb, 174, none);
         (reverb_pre_delay, 199, none);
         (reverb_size, 200, none);
+        (reverb_width, 219, none);
         (velocity_track, 177, none);
         (polyphony, 201, none);
         (pitch_bend_range, 202, none);

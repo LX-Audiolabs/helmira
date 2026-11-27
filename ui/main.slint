@@ -229,6 +229,8 @@ export component AppWindow inherits Window {
     in-out property <float> delay_freq: 2;
     in-out property <float> delay_sync: 1;
     in-out property <float> delay_tempo: 9;
+    in-out property <float> delay_freq_r: 2;
+    in-out property <float> delay_tempo_r: 9;
     in-out property <float> delay_spread: 0;
     in-out property <float> delay_damp: 0;
     in-out property <float> delay_style: 0;
@@ -238,6 +240,7 @@ export component AppWindow inherits Window {
     in-out property <float> reverb_fb: 0.85;
     in-out property <float> reverb_pre_delay: 0;
     in-out property <float> reverb_size: 0.5;
+    in-out property <float> reverb_width: 100;
     in-out property <float> arp_on: 0;
     in-out property <float> arp_freq: 2;
     in-out property <float> arp_sync: 1;
@@ -648,6 +651,8 @@ export component AppWindow inherits Window {
     callback delay_freq_changed(float);
     callback delay_sync_changed(float);
     callback delay_tempo_changed(float);
+    callback delay_freq_r_changed(float);
+    callback delay_tempo_r_changed(float);
     callback delay_spread_changed(float);
     callback delay_damp_changed(float);
     callback delay_style_changed(float);
@@ -657,6 +662,7 @@ export component AppWindow inherits Window {
     callback reverb_fb_changed(float);
     callback reverb_pre_delay_changed(float);
     callback reverb_size_changed(float);
+    callback reverb_width_changed(float);
     callback arp_on_changed(float);
     callback arp_freq_changed(float);
     callback arp_sync_changed(float);
@@ -2434,20 +2440,42 @@ export component AppWindow inherits Window {
                                             HorizontalLayout {
                                                 spacing: 2px;
                                                 alignment: center;
-                                                if root.ui_delay_sync == 0: DragValue {
-                                    mod-armed-source: root.armed_mod_src;
-                                    mod-dest-id: 72;
-                                    mod-current-amount: root.route_amount_for(root.armed_mod_src, 72); mod-source-unipolar: root.route_source_is_unipolar(72); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(72); mod-has-route: root.dest_has_mod_route(72);
-                                    mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
-                                                    hover-label: "Delay Frequency"; field-width: 54px; field-height: 20px;
-                                                    display-exp2: true; hover-unit: "Hz"; value <=> root.delay_freq; minimum: -2; maximum: 5; default-value: 2;
-                                                    changed(v) => { root.delay_freq_changed(v); }
-                                                }
-                                                if root.ui_delay_sync != 0: DragValue {
-                                                    hover-label: "Delay Tempo"; field-width: 54px; field-height: 20px;
-                                                    choices: ["32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
-                                                    value <=> root.delay_tempo; minimum: 0; maximum: 11; step: 1; default-value: 9;
-                                                    changed(v) => { root.delay_tempo_changed(v); }
+                                                VerticalLayout {
+                                                    spacing: 2px;
+                                                    HorizontalLayout {
+                                                        spacing: 2px;
+                                                        Text { text: "L"; font-size: 9px; color: Lx.text-label; vertical-alignment: center; }
+                                                        if root.ui_delay_sync == 0: DragValue {
+                                                            mod-armed-source: root.armed_mod_src;
+                                                            mod-dest-id: 72;
+                                                            mod-current-amount: root.route_amount_for(root.armed_mod_src, 72); mod-source-unipolar: root.route_source_is_unipolar(72); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(72); mod-has-route: root.dest_has_mod_route(72);
+                                                            mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
+                                                            hover-label: "Delay Left Frequency"; field-width: 46px; field-height: 18px;
+                                                            display-exp2: true; hover-unit: "Hz"; value <=> root.delay_freq; minimum: -2; maximum: 5; default-value: 2;
+                                                            changed(v) => { root.delay_freq_changed(v); }
+                                                        }
+                                                        if root.ui_delay_sync != 0: DragValue {
+                                                            hover-label: "Delay Left Tempo"; field-width: 46px; field-height: 18px;
+                                                            choices: ["32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
+                                                            value <=> root.delay_tempo; minimum: 0; maximum: 11; step: 1; default-value: 9;
+                                                            changed(v) => { root.delay_tempo_changed(v); }
+                                                        }
+                                                    }
+                                                    HorizontalLayout {
+                                                        spacing: 2px;
+                                                        Text { text: "R"; font-size: 9px; color: Lx.text-label; vertical-alignment: center; }
+                                                        if root.ui_delay_sync == 0: DragValue {
+                                                            hover-label: "Delay Right Frequency"; field-width: 46px; field-height: 18px;
+                                                            display-exp2: true; hover-unit: "Hz"; value <=> root.delay_freq_r; minimum: -2; maximum: 5; default-value: 2;
+                                                            changed(v) => { root.delay_freq_r_changed(v); }
+                                                        }
+                                                        if root.ui_delay_sync != 0: DragValue {
+                                                            hover-label: "Delay Right Tempo"; field-width: 46px; field-height: 18px;
+                                                            choices: ["32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
+                                                            value <=> root.delay_tempo_r; minimum: 0; maximum: 11; step: 1; default-value: 9;
+                                                            changed(v) => { root.delay_tempo_r_changed(v); }
+                                                        }
+                                                    }
                                                 }
                                                 LfoModeButton {
                                                     hover-label: "Delay Sync"; mode: root.ui_delay_sync;
@@ -2518,6 +2546,11 @@ export component AppWindow inherits Window {
                                     mod-dest-id: 79;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 79); mod-source-unipolar: root.route_source_is_unipolar(79); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(79); mod-has-route: root.dest_has_mod_route(79);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Reverb Size"; display-multiply: 100; hover-unit: "%"; label: "SIZE"; value <=> root.reverb_size; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_size_changed(v); } }
+                                        LxKnob {
+                                            hover-label: "Reverb Width"; hover-unit: "%"; label: "WIDTH";
+                                            value <=> root.reverb_width; minimum: 0; maximum: 150; default-value: 100;
+                                            small: true; changed(v) => { root.reverb_width_changed(v); }
+                                        }
                                     }
                                 }
                             }

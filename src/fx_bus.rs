@@ -132,6 +132,10 @@ pub(crate) struct BusReverb {
     sample_rate: f32,
     left: Channel,
     right: Channel,
+    width: f32,
+    width_target: f32,
+    width_coefficient: f32,
+    width_initialized: bool,
 }
 
 impl BusReverb {
@@ -145,6 +149,10 @@ impl BusReverb {
             sample_rate,
             left: Channel::new(sample_rate, 0.0),
             right: Channel::new(sample_rate, 0.73),
+            width: 1.0,
+            width_target: 1.0,
+            width_coefficient: 1.0 - (-1.0 / (sample_rate * 0.01)).exp(),
+            width_initialized: false,
         };
         reverb.set_damping(0.5);
         reverb.set_size(0.5);
@@ -185,14 +193,102 @@ impl BusReverb {
         self.right.set_damping(damping);
     }
 
+    pub(crate) fn set_width(&mut self, percent: f32) {
+        self.width_target = if percent.is_finite() {
+            percent.clamp(0.0, 150.0) * 0.01
+        } else {
+            1.0
+        };
+        if !self.width_initialized {
+            self.width = self.width_target;
+            self.width_initialized = true;
+        }
+    }
+
     pub(crate) fn process_lr(&mut self, left: f32, right: f32) -> (f32, f32) {
-        (self.left.process(left), self.right.process(right))
+        // Feed both independent tanks without changing their feedback or decay.
+        let wet_l = self.left.process(0.75 * left + 0.25 * right);
+        let wet_r = self.right.process(0.25 * left + 0.75 * right);
+        let delta = self.width_target - self.width;
+        let next_width = self.width + self.width_coefficient * delta;
+        // Snap when f32 rounding prevents further progress, including at high sample rates.
+        if delta.abs() < 1e-6 || next_width == self.width {
+            self.width = self.width_target;
+        } else {
+            self.width = next_width;
+        }
+        // Width acts only on the allpass outputs, before the caller's dry/wet mix.
+        if self.width == 1.0 {
+            return (wet_l, wet_r);
+        }
+        let mid = 0.5 * wet_l + 0.5 * wet_r;
+        let side = (0.5 * wet_l - 0.5 * wet_r) * self.width;
+        (mid + side, mid - side)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reverb_width_automation_smooths_and_rejects_nonfinite_controls() {
+        for sr in [44_100.0, 48_000.0, 96_000.0] {
+            let mut reverb = BusReverb::new(sr);
+            reverb.set_width(0.0);
+            reverb.set_width(150.0);
+            let _ = reverb.process_lr(1.0, 0.0);
+            assert!(reverb.width > 0.0 && reverb.width < 0.01);
+            for _ in 0..96_000 {
+                let _ = reverb.process_lr(0.0, 0.0);
+            }
+            assert_eq!(reverb.width, 1.5);
+            for invalid in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+                reverb.set_width(invalid);
+                assert_eq!(reverb.width_target, 1.0);
+                let (l, r) = reverb.process_lr(0.0, 0.0);
+                assert!(l.is_finite() && r.is_finite());
+            }
+        }
+    }
+
+    #[test]
+    fn reverb_hard_panned_input_excites_both_tanks() {
+        for left_input in [true, false] {
+            let mut reverb = BusReverb::new(48_000.0);
+            let mut energy = [0.0; 2];
+            for index in 0..8000 {
+                let impulse = if index == 0 { 1.0 } else { 0.0 };
+                let (l, r) = if left_input {
+                    (impulse, 0.0)
+                } else {
+                    (0.0, impulse)
+                };
+                let (l, r) = reverb.process_lr(l, r);
+                energy[0] += l * l;
+                energy[1] += r * r;
+            }
+            assert!(energy[0] > 1e-6 && energy[1] > 1e-6, "{energy:?}");
+        }
+    }
+
+    #[test]
+    fn reverb_centered_input_preserves_previous_tank_response() {
+        let mut reverb = BusReverb::new(48_000.0);
+        let mut left = Channel::new(48_000.0, 0.0);
+        let mut right = Channel::new(48_000.0, 0.73);
+        for channel in [&mut left, &mut right] {
+            channel.set_size(1.0);
+            channel.set_damping(0.5);
+            channel.set_time(2.73, 48_000.0);
+        }
+        for index in 0..8000 {
+            let input = if index == 0 { 1.0 } else { 0.0 };
+            let (l, r) = reverb.process_lr(input, input);
+            assert!((l - left.process(input)).abs() < 1e-7);
+            assert!((r - right.process(input)).abs() < 1e-7);
+        }
+    }
 
     #[test]
     fn comb_flushes_denormal_filter_state() {

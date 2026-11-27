@@ -55,6 +55,32 @@ mod tests {
     }
 
     #[test]
+    fn independent_delay_times_roundtrip_native_v3() {
+        let params = HelmiraParams::default();
+        let mut preset = parse_native(include_bytes!("../presets/factory/Init.helmira"), &params)
+            .expect("Init factory");
+        for (id, value) in [(168, 4.0), (170, 9.0), (217, 3.0), (218, 8.0)] {
+            preset.values.insert(id, value);
+        }
+        let bytes = serialize_native(&preset, &params).unwrap();
+        let restored = parse_native(&bytes, &params).unwrap();
+        for id in [168, 170, 217, 218] {
+            assert_eq!(restored.values[&id], preset.values[&id]);
+        }
+    }
+
+    #[test]
+    fn reverb_width_roundtrips_native_v3() {
+        let params = HelmiraParams::default();
+        let mut preset =
+            parse_native(include_bytes!("../presets/factory/Init.helmira"), &params).unwrap();
+        assert_eq!(preset.values.get(&219), Some(&100.0));
+        preset.values.insert(219, 135.0);
+        let restored = parse_native(&serialize_native(&preset, &params).unwrap(), &params).unwrap();
+        assert_eq!(restored.values.get(&219), Some(&135.0));
+    }
+
+    #[test]
     fn invalid_native_file_is_rejected_without_applying_values() {
         let params = HelmiraParams::default();
         assert!(parse_native(br#"{"format":"helmira","version":99}"#, &params).is_err());

@@ -336,6 +336,12 @@ fn apply_delay(
         helm_tempo_hz(bpm, params.delay_tempo.value(), params.delay_sync.value())
     };
     let base_delay = (sample_rate / frequency).clamp(1.0, MAX_DELAY_SAMPLES_F);
+    let frequency_r = if sync_mode(params.delay_sync.value()) == 0 {
+        helm_exp_hz(params.delay_frequency_r.value())
+    } else {
+        helm_tempo_hz(bpm, params.delay_tempo_r.value(), params.delay_sync.value())
+    };
+    let base_delay_r = (sample_rate / frequency_r).clamp(1.0, MAX_DELAY_SAMPLES_F);
     let spread = if params.delay_spread.value().is_finite() {
         (params.delay_spread.value() + routes.amount(73)).clamp(-1.0, 1.0)
     } else {
@@ -364,7 +370,7 @@ fn apply_delay(
     // One-pole lowpass in the feedback loop. damp 0 = bypass, damp 1 = heavy rolloff.
     let coeff = 1.0 - damp * damp;
     let delay_l_samples = (base_delay * (1.0 - spread * 0.5)).clamp(1.0, MAX_DELAY_SAMPLES_F);
-    let delay_r_samples = (base_delay * (1.0 + spread * 0.5)).clamp(1.0, MAX_DELAY_SAMPLES_F);
+    let delay_r_samples = (base_delay_r * (1.0 + spread * 0.5)).clamp(1.0, MAX_DELAY_SAMPLES_F);
     let (dry, wet) = equal_power_mix(mix);
     let smoothing = 1.0 - (-1.0 / (sample_rate.max(1.0) * 0.01)).exp();
 
@@ -524,6 +530,7 @@ fn apply_reverb(
         params.reverb_size.value() + routes.amount(79),
     ));
     reverb.set_time(params.reverb_feedback.value() + routes.amount(77));
+    reverb.set_width(params.reverb_width.value());
     let pre_delay_samples = map_pre_delay_samples(
         params.reverb_pre_delay.value() + routes.amount(78),
         sample_rate,
@@ -5690,6 +5697,7 @@ mod fx_pimp_delay_tests {
         params.set_plain(166, 0.5); // feedback
         params.set_plain(167, 1.0); // wet only
         params.set_plain(168, 4.0); // 16 Hz -> 3000 samples @48k
+        params.set_plain(217, 4.0);
         params.set_plain(169, 0.0); // free
         params.set_plain(196, f64::from(spread));
         params.set_plain(197, f64::from(damp));
@@ -5733,6 +5741,58 @@ mod fx_pimp_delay_tests {
     }
 
     #[test]
+    fn delay_independent_channel_times_and_spread() {
+        for (sync, spread, expected_l, expected_r) in [
+            (0.0, 0.0, 3000, 6000),
+            (0.0, 0.5, 2250, 7500),
+            (0.0, -0.5, 3750, 4500),
+            (1.0, 0.0, 6000, 12000),
+            (2.0, 0.0, 9000, 18000),
+            (3.0, 0.0, 4000, 8000),
+        ] {
+            let params = HelmiraParams::default();
+            for (id, value) in [
+                (165, 1.0),
+                (166, 0.0),
+                (167, 1.0),
+                (168, 4.0),
+                (217, 3.0),
+                (169, sync),
+                (170, 9.0),
+                (218, 8.0),
+                (196, spread),
+            ] {
+                params.set_plain(id, value);
+            }
+            let frames = 20002;
+            let mut left = vec![0.0; frames];
+            let mut right = vec![0.0; frames];
+            left[0] = 1.0;
+            right[0] = 1.0;
+            let mut outputs = [&mut left[..], &mut right[..]];
+            let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, frames);
+            let mut dl = DelayLine::new(MAX_DELAY_SAMPLES);
+            let mut dr = DelayLine::new(MAX_DELAY_SAMPLES);
+            apply_delay(
+                &params,
+                &SparseModAccum::default(),
+                &mut buffer,
+                0..frames,
+                48_000.0,
+                120.0,
+                &mut dl,
+                &mut dr,
+                &mut 0.0,
+                &mut 0.0,
+                &mut DelaySmoother::default(),
+            );
+            // DelayLine reads before writing: first echo follows the delay by one sample.
+            assert_eq!(argmax_abs(&left), expected_l + 1);
+            assert_eq!(argmax_abs(&right), expected_r + 1);
+        }
+    }
+
+    #[test]
     fn delay_spread_zero_matches_linked_times() {
         let (l, r) = render_delay_stereo(0.0, 0.0, 0.0, 8000, false);
         let peak_l = argmax_abs(&l[1..]) + 1;
@@ -5760,6 +5820,7 @@ mod fx_pimp_delay_tests {
         params.set_plain(167, 1.0);
         params.set_plain(169, 1.0);
         params.set_plain(170, 4.0);
+        params.set_plain(218, 4.0);
         params.set_plain(196, 1.0);
         let frames = 288_002;
         let mut left = vec![0.0; frames];
@@ -5907,6 +5968,61 @@ mod fx_pimp_reverb_tests {
             tail_energy > 0.0001,
             "tail energy {tail_energy} should beat pre-slice 0.00005896"
         );
+    }
+
+    fn render_reverb_width(width: f64, mix: f64, mono: bool) -> (Vec<f32>, Vec<f32>) {
+        let params = HelmiraParams::default();
+        params.set_plain(171, 1.0);
+        params.set_plain(173, mix);
+        params.set_plain(219, width);
+        let frames = 8000;
+        let mut left = vec![0.0; frames];
+        let mut right = vec![0.0; frames];
+        left[0] = 1.0;
+        right[0] = -0.3;
+        let mut outputs = vec![&mut left[..]];
+        if !mono {
+            outputs.push(&mut right[..]);
+        }
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, frames);
+        apply_reverb(
+            &params,
+            &SparseModAccum::default(),
+            &mut buffer,
+            0..frames,
+            48_000.0,
+            &mut BusReverb::new(48_000.0),
+            &mut DelayLine::new(MAX_PRE_DELAY_SAMPLES),
+            &mut DelayLine::new(MAX_PRE_DELAY_SAMPLES),
+        );
+        (left, right)
+    }
+
+    #[test]
+    fn reverb_width_scales_only_wet_side_and_preserves_mono() {
+        let (narrow_l, narrow_r) = render_reverb_width(0.0, 1.0, false);
+        let (normal_l, normal_r) = render_reverb_width(100.0, 1.0, false);
+        let (wide_l, wide_r) = render_reverb_width(150.0, 1.0, false);
+        assert!(
+            normal_l
+                .iter()
+                .zip(&normal_r)
+                .any(|(l, r)| (l - r).abs() > 1e-4)
+        );
+        for i in 0..normal_l.len() {
+            assert!((narrow_l[i] - narrow_r[i]).abs() < 1e-7);
+            assert!((wide_l[i] + wide_r[i] - normal_l[i] - normal_r[i]).abs() < 1e-6);
+            assert!((wide_l[i] - wide_r[i] - 1.5 * (normal_l[i] - normal_r[i])).abs() < 1e-6);
+        }
+        assert_eq!(
+            render_reverb_width(0.0, 0.0, false),
+            render_reverb_width(150.0, 0.0, false)
+        );
+        let (mono_narrow, _) = render_reverb_width(0.0, 1.0, true);
+        let (mono_wide, _) = render_reverb_width(150.0, 1.0, true);
+        for (a, b) in mono_narrow.iter().zip(mono_wide) {
+            assert!((a - b).abs() < 1e-7);
+        }
     }
 
     #[test]

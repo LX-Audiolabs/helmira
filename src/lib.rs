@@ -958,6 +958,20 @@ pub struct HelmiraParams {
     #[param(id = 170, name = "Delay Tempo", range = "linear(0, 11)", default = 9.0)]
     pub delay_tempo: FloatParam,
     #[param(
+        id = 217,
+        name = "Delay Right Frequency",
+        range = "linear(-2, 5)",
+        default = 2.0
+    )]
+    pub delay_frequency_r: FloatParam,
+    #[param(
+        id = 218,
+        name = "Delay Right Tempo",
+        range = "linear(0, 11)",
+        default = 9.0
+    )]
+    pub delay_tempo_r: FloatParam,
+    #[param(
         id = 196,
         name = "Delay Spread",
         range = "linear(-1, 1)",
@@ -991,6 +1005,14 @@ pub struct HelmiraParams {
     pub reverb_pre_delay: FloatParam,
     #[param(id = 200, name = "Reverb Size", range = "linear(0, 1)", default = 0.5)]
     pub reverb_size: FloatParam,
+    #[param(
+        id = 219,
+        name = "Reverb Width",
+        range = "linear(0, 150)",
+        default = 100.0,
+        unit = "%"
+    )]
+    pub reverb_width: FloatParam,
 
     #[param(id = 201, name = "Polyphony", range = "linear(1, 32)", default = 4.0)]
     pub polyphony: FloatParam,

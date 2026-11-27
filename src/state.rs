@@ -93,6 +93,22 @@ pub(crate) fn load(params: &HelmiraParams, blob: &[u8]) -> bool {
     if !decode_state(&staged, payload) {
         return false;
     }
+    // Host sessions predating independent delay times used the left rate for both sides.
+    let entries = if payload.starts_with(b"AURA") {
+        &payload[16..12 + read_u32(payload, 8).expect("validated payload") as usize]
+    } else {
+        &payload[4..]
+    };
+    for (right, left) in [(217, 168), (218, 170)] {
+        if !entries
+            .as_chunks::<12>()
+            .0
+            .iter()
+            .any(|entry| u32::from_le_bytes(entry[..4].try_into().expect("entry length")) == right)
+        {
+            staged.set_plain(right, staged.get_plain(left).expect("delay parameter"));
+        }
+    }
     let (ids, plains) = staged.collect_values();
     params.restore_values(&ids.into_iter().zip(plains).collect::<Vec<_>>());
     params.legacy_modulation.store(legacy, Ordering::Relaxed);
@@ -141,6 +157,36 @@ mod tests {
     }
 
     #[test]
+    fn delay_right_times_roundtrip_and_old_host_state_follows_left() {
+        let params = HelmiraParams::default();
+        params.set_plain(217, 3.0);
+        params.set_plain(218, 8.0);
+        let restored = HelmiraParams::default();
+        assert!(load(&restored, &save(&params)));
+        assert_eq!(restored.get_plain(217), Some(3.0));
+        assert_eq!(restored.get_plain(218), Some(8.0));
+        let mut old = 2_u32.to_le_bytes().to_vec();
+        for (id, value) in [(168_u32, 4.0_f64), (170, 7.0)] {
+            old.extend_from_slice(&id.to_le_bytes());
+            old.extend_from_slice(&value.to_le_bytes());
+        }
+        let mut aura_v2 = b"AURA".to_vec();
+        aura_v2.extend_from_slice(&2_u32.to_le_bytes());
+        aura_v2.extend_from_slice(&28_u32.to_le_bytes());
+        aura_v2.extend_from_slice(&old);
+        aura_v2.extend_from_slice(&0_u32.to_le_bytes());
+        let mut host_v2 = b"HMIR".to_vec();
+        host_v2.extend_from_slice(&2_u32.to_le_bytes());
+        host_v2.push(0);
+        host_v2.extend_from_slice(&aura_v2);
+        for blob in [&old, &aura_v2, &host_v2] {
+            assert!(load(&restored, blob));
+            assert_eq!(restored.get_plain(217), Some(4.0));
+            assert_eq!(restored.get_plain(218), Some(7.0));
+        }
+    }
+
+    #[test]
     fn malformed_state_rejects_atomically() {
         let params = HelmiraParams::default();
         let original = save(&params);
@@ -159,5 +205,16 @@ mod tests {
         let mut invalid = original.clone();
         invalid.push(0);
         assert!(!load(&params, &invalid));
+    }
+
+    #[test]
+    fn reverb_width_roundtrips_and_missing_host_value_defaults_to_stereo() {
+        let params = HelmiraParams::default();
+        params.set_plain(219, 135.0);
+        let restored = HelmiraParams::default();
+        assert!(load(&restored, &save(&params)));
+        assert_eq!(restored.get_plain(219), Some(135.0));
+        assert!(load(&restored, &0_u32.to_le_bytes()));
+        assert_eq!(restored.get_plain(219), Some(100.0));
     }
 }
