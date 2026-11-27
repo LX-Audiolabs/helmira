@@ -12,7 +12,6 @@ use aura::dsp::envelope::Adsr;
 use aura::dsp::filter::{
     BiquadFilter, FilterType, MoogLadder, StateVariableFilter, SteinerParkerFilter, SvfOutput,
 };
-use aura::dsp::flush_denormal;
 use aura::dsp::mod_route_table::{ModRoute, ModRouteTable};
 use aura::dsp::modulation::{Lfo, LfoShape};
 use aura::dsp::oscillator::{Oscillator, Waveform};
@@ -429,16 +428,16 @@ fn apply_delay(
     let (dry, wet) = equal_power_mix(mix);
     let smoothing = 1.0 - (-1.0 / (sample_rate.max(1.0) * 0.01)).exp();
 
+    // shortcut: denorm flush relies on AURA FtzDazGuard at process edge; keep write sanitize so a NaN cannot poison the delay line.
     if buffer.num_outputs() == 1 {
         for sample in &mut buffer.output(0)[range] {
             smoother.advance(smoothing, feedback, dry, wet, base_delay, base_delay);
             let input = if sample.is_finite() { *sample } else { 0.0 };
-            let delayed = flush_denormal(delay_l.read(smoother.delay_l_samples));
-            *damp_l = flush_denormal(*damp_l + coeff * (delayed - *damp_l));
+            let delayed = delay_l.read(smoother.delay_l_samples);
+            *damp_l += coeff * (delayed - *damp_l);
             let written = input + *damp_l * smoother.feedback;
             delay_l.write(if written.is_finite() { written } else { 0.0 });
-            let output = input * smoother.dry + delayed * smoother.wet;
-            *sample = if output.is_finite() { output } else { 0.0 };
+            *sample = input * smoother.dry + delayed * smoother.wet;
         }
         return;
     }
@@ -462,10 +461,10 @@ fn apply_delay(
         } else {
             0.0
         };
-        let d_l = flush_denormal(delay_l.read(smoother.delay_l_samples));
-        let d_r = flush_denormal(delay_r.read(smoother.delay_r_samples));
-        *damp_l = flush_denormal(*damp_l + coeff * (d_l - *damp_l));
-        *damp_r = flush_denormal(*damp_r + coeff * (d_r - *damp_r));
+        let d_l = delay_l.read(smoother.delay_l_samples);
+        let d_r = delay_r.read(smoother.delay_r_samples);
+        *damp_l += coeff * (d_l - *damp_l);
+        *damp_r += coeff * (d_r - *damp_r);
         let (w_l, w_r) = if style == 1.0 {
             (
                 in_l + *damp_r * smoother.feedback,
@@ -479,10 +478,8 @@ fn apply_delay(
         };
         delay_l.write(if w_l.is_finite() { w_l } else { 0.0 });
         delay_r.write(if w_r.is_finite() { w_r } else { 0.0 });
-        let out_l = in_l * smoother.dry + d_l * smoother.wet;
-        let out_r = in_r * smoother.dry + d_r * smoother.wet;
-        buffer.output(0)[index] = if out_l.is_finite() { out_l } else { 0.0 };
-        buffer.output(1)[index] = if out_r.is_finite() { out_r } else { 0.0 };
+        buffer.output(0)[index] = in_l * smoother.dry + d_l * smoother.wet;
+        buffer.output(1)[index] = in_r * smoother.dry + d_r * smoother.wet;
     }
 }
 

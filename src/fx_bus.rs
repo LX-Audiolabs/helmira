@@ -1,5 +1,4 @@
 use aura::dsp::delay::DelayLine;
-use aura::dsp::flush_denormal;
 
 const COMB_MS: [f32; 8] = [29.7, 31.1, 33.7, 35.3, 37.9, 40.1, 42.7, 44.3];
 const ALLPASS_MS: [f32; 4] = [4.7, 6.1, 7.3, 9.1];
@@ -38,10 +37,9 @@ impl Comb {
     }
 
     fn process(&mut self, input: f32) -> f32 {
-        let delayed = flush_denormal(self.delay.read(self.delay_samples));
-        self.filter_state = flush_denormal(
-            self.filter_state + (1.0 - self.damping) * (delayed - self.filter_state),
-        );
+        // shortcut: denorm flush relies on AURA CLAP/VST3/LV2 FtzDazGuard at callback edge.
+        let delayed = self.delay.read(self.delay_samples);
+        self.filter_state += (1.0 - self.damping) * (delayed - self.filter_state);
         self.delay.write(input + self.filter_state * self.feedback);
         delayed
     }
@@ -71,7 +69,7 @@ impl Allpass {
 
     fn process(&mut self, input: f32) -> f32 {
         const FEEDBACK: f32 = 0.5;
-        let delayed = flush_denormal(self.delay.read(self.delay_samples));
+        let delayed = self.delay.read(self.delay_samples);
         let output = delayed - FEEDBACK * input;
         self.delay.write(input + FEEDBACK * output);
         output
@@ -136,6 +134,10 @@ pub(crate) struct BusReverb {
     width_target: f32,
     width_coefficient: f32,
     width_initialized: bool,
+    /// Last applied UI/map values; skip powdery set_* work when unchanged.
+    cached_size: f32,
+    cached_time: f32,
+    cached_damping: f32,
 }
 
 impl BusReverb {
@@ -153,6 +155,10 @@ impl BusReverb {
             width_target: 1.0,
             width_coefficient: 1.0 - (-1.0 / (sample_rate * 0.01)).exp(),
             width_initialized: false,
+            // Force first set_* to apply.
+            cached_size: f32::NAN,
+            cached_time: f32::NAN,
+            cached_damping: f32::NAN,
         };
         reverb.set_damping(0.5);
         reverb.set_size(0.5);
@@ -166,9 +172,19 @@ impl BusReverb {
         } else {
             0.5
         };
+        if self.cached_size == size {
+            return;
+        }
+        self.cached_size = size;
         let scale = 0.5 + size;
         self.left.set_size(scale);
         self.right.set_size(scale);
+        // Size changes delay lengths → time coeffs must refresh.
+        if self.cached_time.is_finite() {
+            let decay_seconds = 0.3 + 2.7 * self.cached_time;
+            self.left.set_time(decay_seconds, self.sample_rate);
+            self.right.set_time(decay_seconds, self.sample_rate);
+        }
     }
 
     pub(crate) fn set_time(&mut self, value: f32) {
@@ -177,6 +193,10 @@ impl BusReverb {
         } else {
             0.85
         };
+        if self.cached_time == value {
+            return;
+        }
+        self.cached_time = value;
         // ID 174 maps 0…1 to a 0.3…3.0 s T60 range.
         let decay_seconds = 0.3 + 2.7 * value;
         self.left.set_time(decay_seconds, self.sample_rate);
@@ -189,6 +209,10 @@ impl BusReverb {
         } else {
             0.5
         };
+        if self.cached_damping == damping {
+            return;
+        }
+        self.cached_damping = damping;
         self.left.set_damping(damping);
         self.right.set_damping(damping);
     }
@@ -230,6 +254,7 @@ impl BusReverb {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use aura::dsp::fx::FtzDazGuard;
 
     #[test]
     fn reverb_width_automation_smooths_and_rejects_nonfinite_controls() {
@@ -291,11 +316,49 @@ mod tests {
     }
 
     #[test]
-    fn comb_flushes_denormal_filter_state() {
+    fn comb_filter_state_clears_under_ftz_guard() {
+        // Host CLAP path enables FTZ/DAZ once per callback; product no longer soft-flushes.
+        let _ftz = FtzDazGuard::new();
         let mut comb = Comb::new(44_100.0, 29.7);
         comb.damping = 0.5;
         comb.filter_state = 1.0e-40;
         let _ = comb.process(0.0);
         assert_eq!(comb.filter_state, 0.0);
+    }
+
+    #[test]
+    fn reverb_param_setters_skip_when_unchanged() {
+        let mut reverb = BusReverb::new(48_000.0);
+        reverb.set_size(0.5);
+        reverb.set_time(0.9);
+        reverb.set_damping(0.5);
+        let fb_before = reverb.left.combs[0].feedback;
+        let damp_before = reverb.left.combs[0].damping;
+        let delay_before = reverb.left.combs[0].delay_samples;
+        reverb.set_size(0.5);
+        reverb.set_time(0.9);
+        reverb.set_damping(0.5);
+        assert_eq!(reverb.left.combs[0].feedback.to_bits(), fb_before.to_bits());
+        assert_eq!(
+            reverb.left.combs[0].damping.to_bits(),
+            damp_before.to_bits()
+        );
+        assert_eq!(
+            reverb.left.combs[0].delay_samples.to_bits(),
+            delay_before.to_bits()
+        );
+        reverb.set_time(0.5);
+        assert_ne!(reverb.left.combs[0].feedback.to_bits(), fb_before.to_bits());
+    }
+
+    #[test]
+    fn reverb_size_change_refreshes_time_coeffs() {
+        let mut reverb = BusReverb::new(48_000.0);
+        reverb.set_time(0.9);
+        let fb_small = reverb.left.combs[0].feedback;
+        reverb.set_size(1.0);
+        let fb_large = reverb.left.combs[0].feedback;
+        assert_ne!(fb_small.to_bits(), fb_large.to_bits());
+        assert!(reverb.left.combs[0].delay_samples > reverb.left.combs[0].base_samples);
     }
 }

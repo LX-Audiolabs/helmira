@@ -152,7 +152,8 @@ GPL-3.0-or-later.
 | CLAP remote + playhead | Remote pages Osc/Filter/Env/Mod/FX; per-note 37/38/146; LFO needles + seq highlight | no new IDs | on `main` |
 | Filter OS gate | 2× only when nonlinear | no new IDs | #27 on `main` |
 | Filter ADAA | 1st-order ADAA on Drive/Tanh + cascade interstage @ host rate | no new IDs | #28 on `main` |
-| Filter host-rate + hoist | Drop Moog 2× FIR (AURA ADAA); hoist coeffs; brightness cache | no new IDs | branch `perf/dsp-host-rate-and-hoist` |
+| Filter host-rate + hoist | Drop Moog 2× FIR (AURA ADAA); hoist coeffs; brightness cache | no new IDs | #29 on `main` |
+| FX flush + reverb cache | No per-sample flush_denormal; reverb param skip-if-same | no new IDs | branch `perf/fx-flush-and-reverb-cache` |
 
 **Closed 2026-11-24 (host):** ADSR graph; Width→Floor; preset save overlay+overwrite; Porta OFF/AUTO/ON (AUTO=overlap); Arp no hang; palette OK; Supersaw row align OK; mod uni/bi better. Soft still open: B5 dest-depth, B10 reverb mosquito, B12 soft-clip+graph, B13 cross-mod/unison A/B. ADSR curve shapes: IDs 208–216 on `feat/adsr-curve-shapes`.
 
