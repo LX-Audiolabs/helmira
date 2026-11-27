@@ -390,6 +390,57 @@ mod mod_route_editor_tests {
         assert_eq!(ui.get_version().as_str(), env!("CARGO_PKG_VERSION"));
     }
 
+    fn click_logo_menu(ui: &AppWindow, x: f32, y: f32) {
+        let position = slint::LogicalPosition::new(x, y);
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::PointerMoved { position });
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::PointerPressed {
+                position,
+                button: slint::platform::PointerEventButton::Left,
+            });
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::PointerReleased {
+                position,
+                button: slint::platform::PointerEventButton::Left,
+            });
+    }
+
+    #[test]
+    fn logo_credit_click_requests_website_and_closes_without_changing_zoom() {
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = AppWindow::new().unwrap();
+        ui.show().unwrap();
+        let requests = Rc::new(Cell::new(0));
+        let callback_requests = requests.clone();
+        ui.on_helm_website_requested(move || callback_requests.set(callback_requests.get() + 1));
+        click_logo_menu(&ui, 84.0, 28.0);
+        assert_eq!(requests.get(), 0);
+        click_logo_menu(&ui, 90.0, 188.0);
+        assert_eq!(requests.get(), 1);
+        assert_eq!(ui.get_ui_zoom_percent(), 100);
+        click_logo_menu(&ui, 90.0, 188.0);
+        assert_eq!(requests.get(), 1, "link menu closes after click");
+    }
+
+    #[test]
+    fn logo_credit_keeps_zoom_selection_separate_from_website() {
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = AppWindow::new().unwrap();
+        ui.show().unwrap();
+        let requests = Rc::new(Cell::new(0));
+        let callback_requests = requests.clone();
+        ui.on_helm_website_requested(move || callback_requests.set(callback_requests.get() + 1));
+        let zoom = Rc::new(Cell::new(100));
+        let callback_zoom = zoom.clone();
+        ui.on_ui_zoom_changed(move |value| callback_zoom.set(value));
+        click_logo_menu(&ui, 84.0, 28.0);
+        click_logo_menu(&ui, 80.0, 77.0);
+        assert_eq!(ui.get_ui_zoom_percent(), 75);
+        assert_eq!(zoom.get(), 75);
+        assert_eq!(requests.get(), 0);
+    }
+
     #[test]
     fn delay_steps_unit_control_links_bases_and_selects_straight_tempo() {
         i_slint_backend_testing::init_no_event_loop();
@@ -823,6 +874,52 @@ slint::include_modules!();
 const WINDOW_W: u32 = 1104;
 const WINDOW_H: u32 = 688;
 
+const HELM_WEBSITE: &str = "https://tytel.org/helm/";
+
+#[cfg(windows)]
+fn open_helm_website() -> bool {
+    use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+    let url: Vec<u16> = HELM_WEBSITE
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+    // SAFETY: ShellExecuteW borrows the live, NUL-terminated UTF-16 URL for this call.
+    // Null operation uses the default verb; the remaining optional pointers are null.
+    let result = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            url.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    result as isize > 32
+}
+
+#[cfg(not(windows))]
+fn open_helm_website() -> bool {
+    let launcher = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    match std::process::Command::new(launcher)
+        .arg(HELM_WEBSITE)
+        .spawn()
+    {
+        Ok(mut child) => {
+            // Reap the launcher without blocking the editor event loop.
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+            true
+        }
+        Err(_) => false,
+    }
+}
+
 pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
     let ui_zoom = UiZoom::new(WINDOW_W, WINDOW_H);
     let zoom_build = ui_zoom.clone();
@@ -840,6 +937,14 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
         ui_zoom,
         move |ctx| {
             let ui = AppWindow::new().expect("create Helmira window");
+            let weak_ui = ui.as_weak();
+            ui.on_helm_website_requested(move || {
+                if !open_helm_website()
+                    && let Some(ui) = weak_ui.upgrade()
+                {
+                    ui.set_preset_status("Could not open https://tytel.org/helm/".into());
+                }
+            });
             ui.set_version(env!("CARGO_PKG_VERSION").into());
             sync_modulation_display(&ui, &ctx.params);
             ui.set_ui_zoom_percent(zoom_build.percent() as i32);

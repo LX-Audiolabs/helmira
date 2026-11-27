@@ -149,8 +149,17 @@ export component LxBrandLogo inherits Rectangle {
     /// When false, logo is display-only (no menu) — compact plugins.
     in property <bool> enable-zoom: true;
     callback ui-zoom-changed(int);
+    /// Optional product credit below zoom choices; caller owns link handling.
+    in property <string> credit-text: "";
+    in property <string> credit-link-text: "";
+    callback credit-clicked;
 
     property <bool> menu-open: false;
+    property <bool> has-credit: root.credit-text != "" || root.credit-link-text != "";
+    function activate-credit() {
+        root.menu-open = false;
+        root.credit-clicked();
+    }
 
     width: 148px;
     height: 28px;
@@ -191,8 +200,8 @@ export component LxBrandLogo inherits Rectangle {
     if root.enable-zoom && root.menu-open: Rectangle {
         x: 0px;
         y: parent.height + 4px;
-        width: 112px;
-        height: 102px;
+        width: root.has-credit ? 236px : 112px;
+        height: root.has-credit ? 162px : 102px;
         z: 200;
         border-radius: Lx.radius-md;
         background: @linear-gradient(180deg, Lx.section 0%, Lx.panel 100%);
@@ -202,6 +211,9 @@ export component LxBrandLogo inherits Rectangle {
         drop-shadow-offset-y: 3px;
         drop-shadow-blur: 8px;
         drop-shadow-color: Lx.shadow-hard;
+
+        // Keep empty menu space from clicking controls behind the dropdown.
+        TouchArea { }
 
         VerticalLayout {
             padding: 4px;
@@ -253,6 +265,57 @@ export component LxBrandLogo inherits Rectangle {
                     }
                 }
             }
+
+            if root.has-credit: Rectangle {
+                height: 1px;
+                vertical-stretch: 0;
+                background: Lx.edge-dark;
+            }
+            if root.has-credit: VerticalLayout {
+                padding-top: 4px;
+                padding-bottom: 2px;
+                spacing: 2px;
+                vertical-stretch: 0;
+                if root.credit-text != "": Text {
+                    text: root.credit-text;
+                    font-size: 11px;
+                    color: Lx.text-muted;
+                    horizontal-alignment: center;
+                    vertical-stretch: 0;
+                }
+                if root.credit-link-text != "": Rectangle {
+                    height: 26px;
+                    vertical-stretch: 0;
+                    border-radius: Lx.radius-sm;
+                    background: credit-hit.has-hover || credit-focus.has-focus ? Lx.control-hover : transparent;
+                    accessible-role: button;
+                    accessible-label: root.credit-link-text;
+                    accessible-action-default => { root.activate-credit(); }
+                    forward-focus: credit-focus;
+                    Text {
+                        width: 100%; height: 100%;
+                        text: root.credit-link-text;
+                        font-size: 11px;
+                        font-weight: 600;
+                        color: Lx.amber-hot;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    credit-focus := FocusScope {
+                        key-pressed(event) => {
+                            if event.text == "\n" || event.text == " " {
+                                root.activate-credit();
+                                return accept;
+                            }
+                            return reject;
+                        }
+                    }
+                    credit-hit := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { root.activate-credit(); }
+                    }
+                }
+            }
         }
     }
 }
@@ -279,6 +342,9 @@ export component LxShellHeader inherits Rectangle {
     in-out property <int> ui-zoom-percent: 100;
     in property <bool> enable-ui-zoom: true;
     callback ui-zoom-changed(int);
+    in property <string> credit-text: "";
+    in property <string> credit-link-text: "";
+    callback credit-clicked;
 
     // Optional centered instance/name field (Lucent). Layout-owned — never
     // absolute-overlay: free-geometry LineEdit defaults width:100% and paints
@@ -337,6 +403,9 @@ export component LxShellHeader inherits Rectangle {
 
                 LxBrandLogo {
                     enable-zoom: root.enable-ui-zoom;
+                    credit-text: root.credit-text;
+                    credit-link-text: root.credit-link-text;
+                    credit-clicked => { root.credit-clicked(); }
                     ui-zoom-percent <=> root.ui-zoom-percent;
                     ui-zoom-changed(p) => { root.ui-zoom-changed(p); }
                 }

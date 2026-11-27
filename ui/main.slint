@@ -58,6 +58,7 @@ export component AppWindow inherits Window {
     // Product UI zoom (75/100/125%) — logo menu in LxShellHeader
     in-out property <int> ui_zoom_percent: 100;
     callback ui_zoom_changed(int);
+    callback helm_website_requested;
 
     in property <[string]> preset_items: [];
     in-out property <string> preset_name: "Init";
@@ -826,6 +827,9 @@ export component AppWindow inherits Window {
             status-text: Lx.hover-text != "" ? Lx.hover-text : root.preset_status;
             version: root.version;
             bar-height: 58px;
+            credit-text: "An independent CLAP homage to";
+            credit-link-text: "Helm by Matt Tytel";
+            credit-clicked => { root.helm_website_requested(); }
             ui-zoom-percent <=> root.ui_zoom_percent;
             ui-zoom-changed(p) => { root.ui_zoom_changed(p); }
 

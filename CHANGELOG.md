@@ -16,6 +16,7 @@ against the versions distributed by the maintainer. Release dates are omitted.
 
 ### Added
 
+- Credit Matt Tytel's Helm below the logo-menu zoom choices, with a link to the original Helm website.
 - Delay L/R step counts (1–16) with a shared musical unit, including odd ratios such as 3:4 and 5:7. Existing patches retain their times with default count 1; Free mode remains independent Hz. The compact delay menu offers Free (Hz) and Tempo.
 - Independent left/right delay rates with compact L/R time fields and shared sync. Spread fine-tunes each channel's time; older host sessions initialize the right time from the left.
 - Reverb Width (0–150%, default 100%) controls only the wet stereo image with smoothing. Fixed 75/25 input crossfeed excites both hall tanks from either side; centered input retains the existing response, while hard-panned and wide stereo patches gain cross-channel hall reflections.
