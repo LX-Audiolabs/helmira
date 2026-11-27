@@ -3016,12 +3016,13 @@ mod tests {
     }
 
     #[test]
-    fn moog_uses_oversampler_latency() {
+    fn moog_has_no_oversampler_latency() {
         let wet_params = open_filter_params();
         wet_params.set_plain(207, 1.0);
         let dry = render_filter_case(&dry_filter_params());
         let wet = render_filter_case(&wet_params);
-        assert_oversampler_latency(&wet, &dry, true);
+        // AURA Moog stage-3 ADAA @ host rate; no 2× FIR.
+        assert_oversampler_latency(&wet, &dry, false);
     }
 
     #[test]

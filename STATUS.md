@@ -151,9 +151,8 @@ GPL-3.0-or-later.
 | SAL engine | Steiner-Parker beside SVF/MG | 207 (0–2) | on `main` |
 | CLAP remote + playhead | Remote pages Osc/Filter/Env/Mod/FX; per-note 37/38/146; LFO needles + seq highlight | no new IDs | on `main` |
 | Filter OS gate | 2× only when nonlinear | no new IDs | #27 on `main` |
-| Filter ADAA | 1st-order ADAA on Drive/Tanh + cascade interstage @ host rate; Moog still 2× | no new IDs | branch `perf/filter-adaa-tanh` |
-| Slice 2 hoist/FTZ | coeffs 1×/sample, drop inner finite | no new IDs | next |
-| AURA converter | IIR halfband / Moog ADAA report | AURA | parallel |
+| Filter ADAA | 1st-order ADAA on Drive/Tanh + cascade interstage @ host rate | no new IDs | #28 on `main` |
+| Filter host-rate + hoist | Drop Moog 2× FIR (AURA ADAA); hoist coeffs; brightness cache | no new IDs | branch `perf/dsp-host-rate-and-hoist` |
 
 **Closed 2026-11-24 (host):** ADSR graph; Width→Floor; preset save overlay+overwrite; Porta OFF/AUTO/ON (AUTO=overlap); Arp no hang; palette OK; Supersaw row align OK; mod uni/bi better. Soft still open: B5 dest-depth, B10 reverb mosquito, B12 soft-clip+graph, B13 cross-mod/unison A/B. ADSR curve shapes: IDs 208–216 on `feat/adsr-curve-shapes`.
 

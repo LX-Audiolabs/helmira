@@ -8,7 +8,7 @@ against the versions distributed by the maintainer. Release dates are omitted.
 
 ### Changed
 
-- Oversample the voice filter 2× only for Moog. Drive/Tanh and 24 dB cascade interstage use 1st-order ADAA at host rate. Linear SVF, shelves, Steiner/SAL, and MPE brightness at filter-off stay at host rate.
+- Run every voice filter path at host rate. Drive/Tanh and cascade interstage use Helmira 1st-order ADAA; Moog uses AURA stage-3 ADAA. Drop the 2× FIR oversampler. Hoist filter coefficients once per sample and cache brightness shelf coeffs.
 
 ## 0.1.4
 
