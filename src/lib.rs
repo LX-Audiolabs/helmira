@@ -2996,21 +2996,23 @@ mod tests {
     }
 
     #[test]
-    fn tanh_on_still_delays_by_oversampler_latency() {
+    fn tanh_on_has_no_oversampler_latency() {
         let wet_params = open_filter_params();
         wet_params.set_plain(186, 1.0);
         let dry = render_filter_case(&dry_filter_params());
         let wet = render_filter_case(&wet_params);
-        assert_oversampler_latency(&wet, &dry, true);
+        // Slice 1b: Drive/Tanh uses 1st-order ADAA at host rate, not 2× FIR.
+        assert_oversampler_latency(&wet, &dry, false);
     }
 
     #[test]
-    fn cascade_24db_uses_oversampler_latency() {
+    fn cascade_24db_has_no_oversampler_latency() {
         let wet_params = open_filter_params();
         wet_params.set_plain(148, 1.0);
         let dry = render_filter_case(&dry_filter_params());
         let wet = render_filter_case(&wet_params);
-        assert_oversampler_latency(&wet, &dry, true);
+        // Slice 1b: cascade interstage tanh is ADAA'd at host rate.
+        assert_oversampler_latency(&wet, &dry, false);
     }
 
     #[test]
