@@ -94,6 +94,18 @@ fn filter_process_rate(host_rate: f32) -> f32 {
     host_rate * 2.0
 }
 
+fn filter_needs_oversample(filter_on: bool, tanh_on: bool, style: usize) -> bool {
+    filter_on && (tanh_on || style == 1 || style == 3)
+}
+
+fn filter_dsp_rate(host_rate: f32, oversample: bool) -> f32 {
+    if oversample {
+        filter_process_rate(host_rate)
+    } else {
+        host_rate
+    }
+}
+
 fn make_filter(sample_rate: f32) -> StateVariableFilter {
     let frequency = (sample_rate * 0.1).min(1000.0);
     StateVariableFilter::new(frequency, 0.707, sample_rate)
@@ -1122,6 +1134,7 @@ struct Voice {
     steiner: [SteinerParkerFilter; 2],
     shelves: [[BiquadFilter; 3]; 2],
     filter_os: Box<[Oversampler2x; 2]>,
+    filter_os_active: bool,
     filter_cache: FilterCoeffCache,
     stutter: [StutterState; 2],
     formant_filters: [[BiquadFilter; 3]; 2],
@@ -1191,18 +1204,19 @@ impl Voice {
             mod_env_shape: EnvShapeTrack::default(),
             fil_env: make_env(sample_rate),
             fil_env_shape: EnvShapeTrack::default(),
-            filter: std::array::from_fn(|_| make_filter(filter_process_rate(sample_rate))),
-            filter2: std::array::from_fn(|_| make_filter(filter_process_rate(sample_rate))),
-            ladder: std::array::from_fn(|_| make_ladder(filter_process_rate(sample_rate))),
-            steiner: std::array::from_fn(|_| make_steiner(filter_process_rate(sample_rate))),
+            filter: std::array::from_fn(|_| make_filter(sample_rate)),
+            filter2: std::array::from_fn(|_| make_filter(sample_rate)),
+            ladder: std::array::from_fn(|_| make_ladder(sample_rate)),
+            steiner: std::array::from_fn(|_| make_steiner(sample_rate)),
             shelves: std::array::from_fn(|_| {
                 [
-                    make_shelf_type(FilterType::LowShelf, filter_process_rate(sample_rate)),
-                    make_shelf_type(FilterType::Peak, filter_process_rate(sample_rate)),
-                    make_shelf_type(FilterType::HighShelf, filter_process_rate(sample_rate)),
+                    make_shelf_type(FilterType::LowShelf, sample_rate),
+                    make_shelf_type(FilterType::Peak, sample_rate),
+                    make_shelf_type(FilterType::HighShelf, sample_rate),
                 ]
             }),
             filter_os: Box::new(std::array::from_fn(|_| Oversampler2x::new())),
+            filter_os_active: false,
             filter_cache: FilterCoeffCache::default(),
             stutter: std::array::from_fn(|_| StutterState::new()),
             formant_filters,
@@ -1255,6 +1269,22 @@ impl Voice {
         for oversampler in &mut self.filter_os {
             oversampler.reset();
         }
+    }
+
+    fn rebuild_driven_filters(&mut self, sample_rate: f32) {
+        self.filter = std::array::from_fn(|_| make_filter(sample_rate));
+        self.filter2 = std::array::from_fn(|_| make_filter(sample_rate));
+        self.ladder = std::array::from_fn(|_| make_ladder(sample_rate));
+        self.steiner = std::array::from_fn(|_| make_steiner(sample_rate));
+        self.shelves = std::array::from_fn(|_| {
+            [
+                make_shelf_type(FilterType::LowShelf, sample_rate),
+                make_shelf_type(FilterType::Peak, sample_rate),
+                make_shelf_type(FilterType::HighShelf, sample_rate),
+            ]
+        });
+        self.filter_cache.invalidate();
+        self.reset_filter_oversamplers();
     }
 
     fn reset_stutter_and_formant(&mut self) {
@@ -3311,20 +3341,9 @@ impl DspState {
             voice.mod_env_shape = EnvShapeTrack::default();
             voice.fil_env = make_env(sr);
             voice.fil_env_shape = EnvShapeTrack::default();
-            voice.filter = std::array::from_fn(|_| make_filter(filter_process_rate(sr)));
-            voice.filter2 = std::array::from_fn(|_| make_filter(filter_process_rate(sr)));
-            voice.ladder = std::array::from_fn(|_| make_ladder(filter_process_rate(sr)));
-            voice.steiner = std::array::from_fn(|_| make_steiner(filter_process_rate(sr)));
-            voice.filter_cache.invalidate();
+            voice.rebuild_driven_filters(sr);
+            voice.filter_os_active = false;
             voice.formant_cache.invalidate();
-            voice.shelves = std::array::from_fn(|_| {
-                [
-                    make_shelf_type(FilterType::LowShelf, filter_process_rate(sr)),
-                    make_shelf_type(FilterType::Peak, filter_process_rate(sr)),
-                    make_shelf_type(FilterType::HighShelf, filter_process_rate(sr)),
-                ]
-            });
-            voice.reset_filter_oversamplers();
             voice.reset_stutter_and_formant();
             (voice.formant_filters, voice.formant_amps) = make_formant_filters(sr);
             voice.poly_lfo = make_poly_lfo(sr);
@@ -4037,6 +4056,11 @@ impl DspState {
                         2 => 4,
                         _ => usize::from(style_index(controls.filter_style)),
                     };
+                    let oversample = filter_needs_oversample(true, controls.filter_tanh, style);
+                    if voice.filter_os_active != oversample {
+                        voice.rebuild_driven_filters(filter_dsp_rate(sr, oversample));
+                        voice.filter_os_active = oversample;
+                    }
                     let shelf_index = usize::from(shelf_index(controls.filter_shelf));
                     let filter_dirty = voice.filter_cache.update(FilterCoeffInput {
                         cutoff,
@@ -4060,34 +4084,40 @@ impl DspState {
                     };
                     for (channel, sample) in filtered.iter_mut().enumerate() {
                         let input = if sample.is_finite() { *sample } else { 0.0 };
-                        let oversampler = &mut voice.filter_os[channel];
                         let svf = &mut voice.filter[channel];
                         let svf2 = &mut voice.filter2[channel];
                         let ladder = &mut voice.ladder[channel];
                         let steiner = &mut voice.steiner[channel];
                         let shelves = &mut voice.shelves[channel];
-                        *sample = oversampler.process_sample(input, |x| {
+                        *sample = if oversample {
+                            voice.filter_os[channel].process_sample(input, |x| {
+                                process_driven_filter_sample(
+                                    x, driven, svf, svf2, ladder, steiner, shelves,
+                                )
+                            })
+                        } else {
                             process_driven_filter_sample(
-                                x, driven, svf, svf2, ladder, steiner, shelves,
+                                input, driven, svf, svf2, ladder, steiner, shelves,
                             )
-                        });
+                        };
                     }
                 } else if voice.brightness.abs() > 1e-6 {
                     // Filter off: map brightness onto high shelf so MPE still changes timbre.
+                    if voice.filter_os_active {
+                        voice.rebuild_driven_filters(sr);
+                        voice.filter_os_active = false;
+                    }
                     for (channel, sample) in filtered.iter_mut().enumerate() {
                         let input = if sample.is_finite() { *sample } else { 0.0 };
                         let brightness_n = (finite_mod(voice.brightness) / 48.0).clamp(0.0, 1.0);
-                        let oversampler = &mut voice.filter_os[channel];
                         let shelf = &mut voice.shelves[channel][2];
-                        *sample = oversampler.process_sample(input, |x| {
-                            let _ = shelf.set_params(
-                                2_000.0_f32.min(sr * 0.45).max(200.0),
-                                std::f32::consts::FRAC_1_SQRT_2,
-                                brightness_n * 12.0,
-                            );
-                            let out = shelf.process_sample(x);
-                            if out.is_finite() { out } else { 0.0 }
-                        });
+                        let _ = shelf.set_params(
+                            2_000.0_f32.min(sr * 0.45).max(200.0),
+                            std::f32::consts::FRAC_1_SQRT_2,
+                            brightness_n * 12.0,
+                        );
+                        let out = shelf.process_sample(input);
+                        *sample = if out.is_finite() { out } else { 0.0 };
                     }
                 }
                 if controls.stutter_on {
@@ -7832,9 +7862,71 @@ mod control_smoothing_tests {
         assert_eq!(single.control_smoothing.values[0].current(), 127.0);
         for voice in &single.voices {
             for filter in &voice.filter {
-                assert_eq!(filter.sample_rate(), filter_process_rate(96000.0));
+                assert_eq!(filter.sample_rate(), 96000.0);
             }
         }
+    }
+
+    #[test]
+    fn linear_filter_on_runs_at_host_rate() {
+        let params = HelmiraParams::default();
+        params.set_plain(142, 1.0);
+        params.set_plain(186, 0.0);
+        params.set_plain(148, 0.0);
+        params.set_plain(207, 0.0);
+        let mut state = DspState::new(48000.0);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        render_smoothing_probe(&mut state, &params, 8);
+        assert_eq!(state.voices[0].filter[0].sample_rate(), 48000.0);
+    }
+
+    #[test]
+    fn tanh_and_moog_run_at_double_host_rate() {
+        let params = HelmiraParams::default();
+        params.set_plain(142, 1.0);
+        params.set_plain(186, 1.0);
+        let mut state = DspState::new(48000.0);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        render_smoothing_probe(&mut state, &params, 8);
+        assert_eq!(state.voices[0].filter[0].sample_rate(), 96000.0);
+
+        params.set_plain(186, 0.0);
+        params.set_plain(207, 1.0);
+        render_smoothing_probe(&mut state, &params, 8);
+        assert_eq!(state.voices[0].filter[0].sample_rate(), 96000.0);
+    }
+
+    #[test]
+    fn tanh_toggle_retargets_filter_sample_rate() {
+        let params = HelmiraParams::default();
+        params.set_plain(142, 1.0);
+        let mut state = DspState::new(48000.0);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        render_smoothing_probe(&mut state, &params, 8);
+        assert_eq!(state.voices[0].filter[0].sample_rate(), 48000.0);
+        params.set_plain(186, 1.0);
+        render_smoothing_probe(&mut state, &params, 8);
+        assert_eq!(state.voices[0].filter[0].sample_rate(), 96000.0);
+        params.set_plain(186, 0.0);
+        render_smoothing_probe(&mut state, &params, 8);
+        assert_eq!(state.voices[0].filter[0].sample_rate(), 48000.0);
+    }
+
+    fn render_smoothing_probe(state: &mut DspState, params: &HelmiraParams, frames: usize) {
+        let mut l = vec![0.0; frames];
+        let mut r = vec![0.0; frames];
+        let mut outputs = [&mut l[..], &mut r[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, frames);
+        state.render_range(
+            params,
+            &mut buffer,
+            0,
+            frames,
+            TempoContext {
+                bpm: 120.0,
+                position_beats: None,
+            },
+        );
     }
 
     #[test]

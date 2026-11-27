@@ -4,7 +4,13 @@ User-visible changes are recorded here, newest version first.
 Entries for 0.1.1 and 0.1.2 were reconstructed from Git history and corrected
 against the versions distributed by the maintainer. Release dates are omitted.
 
-## 0.1.4 — Unreleased
+## 0.1.5 — Unreleased
+
+### Changed
+
+- Oversample the voice filter 2× only when the path is nonlinear (Tanh, 24 dB cascade, or Moog). Linear SVF, shelves, Steiner/SAL, and MPE brightness at filter-off stay at host rate.
+
+## 0.1.4
 
 ### Fixed
 
