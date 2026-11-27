@@ -231,6 +231,35 @@ export component AppWindow inherits Window {
     in-out property <float> delay_tempo: 9;
     in-out property <float> delay_freq_r: 2;
     in-out property <float> delay_tempo_r: 9;
+    in-out property <float> delay_steps_l: 1;
+    in-out property <float> delay_steps_r: 1;
+    property <[string]> delay_units: ["32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
+    property <bool> delay_split_units: round(root.delay_tempo) != round(root.delay_tempo_r);
+
+    public function set_delay_grid_unit(v: float) {
+        root.delay_tempo = v;
+        root.delay_tempo_r = v;
+        root.delay_tempo_changed(v);
+        root.delay_tempo_r_changed(v);
+        if root.ui_delay_sync != 1 {
+            root.ui_delay_sync = 1;
+            root.delay_sync = 1;
+            root.delay_sync_changed(1);
+        }
+    }
+
+    public function set_delay_grid_steps(right: bool, v: float) {
+        if root.delay_split_units || root.ui_delay_sync != 1 {
+            root.set_delay_grid_unit(root.delay_tempo);
+        }
+        if right {
+            root.delay_steps_r = v;
+            root.delay_steps_r_changed(v);
+        } else {
+            root.delay_steps_l = v;
+            root.delay_steps_l_changed(v);
+        }
+    }
     in-out property <float> delay_spread: 0;
     in-out property <float> delay_damp: 0;
     in-out property <float> delay_style: 0;
@@ -653,6 +682,8 @@ export component AppWindow inherits Window {
     callback delay_tempo_changed(float);
     callback delay_freq_r_changed(float);
     callback delay_tempo_r_changed(float);
+    callback delay_steps_l_changed(float);
+    callback delay_steps_r_changed(float);
     callback delay_spread_changed(float);
     callback delay_damp_changed(float);
     callback delay_style_changed(float);
@@ -2455,10 +2486,13 @@ export component AppWindow inherits Window {
                                                             changed(v) => { root.delay_freq_changed(v); }
                                                         }
                                                         if root.ui_delay_sync != 0: DragValue {
-                                                            hover-label: "Delay Left Tempo"; field-width: 46px; field-height: 18px;
-                                                            choices: ["32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
-                                                            value <=> root.delay_tempo; minimum: 0; maximum: 11; step: 1; default-value: 9;
-                                                            changed(v) => { root.delay_tempo_changed(v); }
+                                                            hover-label: "Delay Left Steps"; field-width: 24px; field-height: 18px;
+                                                            value <=> root.delay_steps_l; minimum: 1; maximum: 16; step: 1; default-value: 1;
+                                                            changed(v) => { root.set_delay_grid_steps(false, v); }
+                                                        }
+                                                        if root.ui_delay_sync != 0 && root.delay_split_units: Text {
+                                                            text: "×" + root.delay_units[clamp(round(root.delay_tempo), 0, 11)];
+                                                            font-size: 9px; color: Lx.text-muted; vertical-alignment: center;
                                                         }
                                                     }
                                                     HorizontalLayout {
@@ -2470,19 +2504,33 @@ export component AppWindow inherits Window {
                                                             changed(v) => { root.delay_freq_r_changed(v); }
                                                         }
                                                         if root.ui_delay_sync != 0: DragValue {
-                                                            hover-label: "Delay Right Tempo"; field-width: 46px; field-height: 18px;
-                                                            choices: ["32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
-                                                            value <=> root.delay_tempo_r; minimum: 0; maximum: 11; step: 1; default-value: 9;
-                                                            changed(v) => { root.delay_tempo_r_changed(v); }
+                                                            hover-label: "Delay Right Steps"; field-width: 24px; field-height: 18px;
+                                                            value <=> root.delay_steps_r; minimum: 1; maximum: 16; step: 1; default-value: 1;
+                                                            changed(v) => { root.set_delay_grid_steps(true, v); }
+                                                        }
+                                                        if root.ui_delay_sync != 0 && root.delay_split_units: Text {
+                                                            text: "×" + root.delay_units[clamp(round(root.delay_tempo_r), 0, 11)];
+                                                            font-size: 9px; color: Lx.text-muted; vertical-alignment: center;
                                                         }
                                                     }
                                                 }
-                                                LfoModeButton {
-                                                    hover-label: "Delay Sync"; mode: root.ui_delay_sync;
-                                                    opened(x, y) => { root.lfo_menu = 8; root.lfo_menu_x = x; root.lfo_menu_y = y; }
+                                                VerticalLayout {
+                                                    spacing: 2px;
+                                                    alignment: center;
+                                                    if root.ui_delay_sync != 0: DragValue {
+                                                        hover-label: root.delay_split_units ? "Apply Common Delay Unit" : "Delay Unit";
+                                                        field-width: 46px; field-height: 18px;
+                                                        choices: root.delay_units;
+                                                        value <=> root.delay_tempo; minimum: 0; maximum: 11; step: 1; default-value: 9;
+                                                        changed(v) => { root.set_delay_grid_unit(v); }
+                                                    }
+                                                    LfoModeButton {
+                                                        hover-label: "Delay Sync"; mode: root.ui_delay_sync;
+                                                        opened(x, y) => { root.lfo_menu = 8; root.lfo_menu_x = x; root.lfo_menu_y = y; }
+                                                    }
                                                 }
                                             }
-                                            Text { text: "FREQUENCY"; font-size: 9px; color: Lx.text-label; horizontal-alignment: center; }
+                                            Text { text: root.ui_delay_sync == 0 ? "FREQUENCY" : "TIME"; font-size: 9px; color: Lx.text-label; horizontal-alignment: center; }
                                         }
                                         LxKnob {
                                     mod-armed-source: root.armed_mod_src;
@@ -2809,7 +2857,7 @@ export component AppWindow inherits Window {
             x: min(root.lfo_menu_x, root.width - self.width - 4px);
             y: min(root.lfo_menu_y + 22px, root.height - self.height - 4px);
             width: 160px;
-            height: root.lfo_menu == 2 || root.lfo_menu == 4 || root.lfo_menu == 6 ? 78px : 102px;
+            height: root.lfo_menu == 8 ? 54px : root.lfo_menu == 2 || root.lfo_menu == 4 || root.lfo_menu == 6 ? 78px : 102px;
             border-radius: Lx.radius-sm;
             border-width: 1px;
             border-color: Lx.stage-rim;
@@ -2823,6 +2871,7 @@ export component AppWindow inherits Window {
                 spacing: 0px;
                 for option[i] in root.lfo_menu == 2 || root.lfo_menu == 4 || root.lfo_menu == 6
                     ? ["Free", "Retrigger", "Sync to Playhead"]
+                    : root.lfo_menu == 8 ? ["Seconds", "Tempo"]
                     : ["Seconds", "Tempo", "Tempo Dotted", "Tempo Triplets"]: Rectangle {
                     height: 24px;
                     background: choice-hit.has-hover ? Lx.control-hover : transparent;

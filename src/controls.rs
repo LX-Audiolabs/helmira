@@ -128,6 +128,8 @@ macro_rules! helmira_controls {
         (delay_tempo, 170, none);
         (delay_freq_r, 217, none);
         (delay_tempo_r, 218, none);
+        (delay_steps_l, 220, none);
+        (delay_steps_r, 221, none);
         (delay_spread, 196, none);
         (delay_damp, 197, none);
         (delay_style, 198, bool);

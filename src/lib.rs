@@ -972,6 +972,20 @@ pub struct HelmiraParams {
     )]
     pub delay_tempo_r: FloatParam,
     #[param(
+        id = 220,
+        name = "Delay Left Steps",
+        range = "linear(1, 16)",
+        default = 1.0
+    )]
+    pub delay_steps_l: FloatParam,
+    #[param(
+        id = 221,
+        name = "Delay Right Steps",
+        range = "linear(1, 16)",
+        default = 1.0
+    )]
+    pub delay_steps_r: FloatParam,
+    #[param(
         id = 196,
         name = "Delay Spread",
         range = "linear(-1, 1)",

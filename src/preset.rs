@@ -81,6 +81,20 @@ mod tests {
     }
 
     #[test]
+    fn delay_steps_roundtrip_native_v3_and_missing_counts_default_to_one() {
+        let params = HelmiraParams::default();
+        let mut preset =
+            parse_native(include_bytes!("../presets/factory/Init.helmira"), &params).unwrap();
+        assert_eq!(preset.values.get(&220), Some(&1.0));
+        assert_eq!(preset.values.get(&221), Some(&1.0));
+        preset.values.insert(220, 3.0);
+        preset.values.insert(221, 4.0);
+        let restored = parse_native(&serialize_native(&preset, &params).unwrap(), &params).unwrap();
+        assert_eq!(restored.values[&220], 3.0);
+        assert_eq!(restored.values[&221], 4.0);
+    }
+
+    #[test]
     fn invalid_native_file_is_rejected_without_applying_values() {
         let params = HelmiraParams::default();
         assert!(parse_native(br#"{"format":"helmira","version":99}"#, &params).is_err());

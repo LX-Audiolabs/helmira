@@ -312,6 +312,14 @@ impl DelaySmoother {
     }
 }
 
+fn delay_step_count(raw: f32) -> f32 {
+    if raw.is_finite() {
+        raw.round().clamp(1.0, 16.0)
+    } else {
+        1.0
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn apply_delay(
     params: &HelmiraParams,
@@ -330,18 +338,29 @@ fn apply_delay(
         return;
     }
     let delay_frequency = params.delay_frequency.value() + routes.amount(72);
-    let frequency = if sync_mode(params.delay_sync.value()) == 0 {
+    let synced = sync_mode(params.delay_sync.value()) != 0;
+    let frequency = if !synced {
         helm_exp_hz(delay_frequency)
     } else {
         helm_tempo_hz(bpm, params.delay_tempo.value(), params.delay_sync.value())
     };
-    let base_delay = (sample_rate / frequency).clamp(1.0, MAX_DELAY_SAMPLES_F);
-    let frequency_r = if sync_mode(params.delay_sync.value()) == 0 {
+    let steps_l = if synced {
+        delay_step_count(params.delay_steps_l.value())
+    } else {
+        1.0
+    };
+    let base_delay = (sample_rate / frequency * steps_l).clamp(1.0, MAX_DELAY_SAMPLES_F);
+    let frequency_r = if !synced {
         helm_exp_hz(params.delay_frequency_r.value())
     } else {
         helm_tempo_hz(bpm, params.delay_tempo_r.value(), params.delay_sync.value())
     };
-    let base_delay_r = (sample_rate / frequency_r).clamp(1.0, MAX_DELAY_SAMPLES_F);
+    let steps_r = if synced {
+        delay_step_count(params.delay_steps_r.value())
+    } else {
+        1.0
+    };
+    let base_delay_r = (sample_rate / frequency_r * steps_r).clamp(1.0, MAX_DELAY_SAMPLES_F);
     let spread = if params.delay_spread.value().is_finite() {
         (params.delay_spread.value() + routes.amount(73)).clamp(-1.0, 1.0)
     } else {
@@ -5874,6 +5893,106 @@ mod fx_pimp_delay_tests {
             // DelayLine reads before writing: first echo follows the delay by one sample.
             assert_eq!(argmax_abs(&left), expected_l + 1);
             assert_eq!(argmax_abs(&right), expected_r + 1);
+        }
+    }
+
+    fn step_delay_case(
+        sync: f64,
+        left_steps: f64,
+        right_steps: f64,
+        unit: f64,
+        bpm: f32,
+        spread: f64,
+        mono: bool,
+    ) -> (usize, usize, DelaySmoother) {
+        let params = HelmiraParams::default();
+        for (id, value) in [
+            (165, 1.0),
+            (166, 0.0),
+            (167, 1.0),
+            (168, 4.0),
+            (217, 3.0),
+            (169, sync),
+            (170, unit),
+            (218, unit),
+            (220, left_steps),
+            (221, right_steps),
+            (196, spread),
+        ] {
+            params.set_plain(id, value);
+        }
+        let frames = 300002;
+        let mut left = vec![0.0; frames];
+        let mut right = vec![0.0; frames];
+        left[0] = 1.0;
+        right[0] = 1.0;
+        let mut outputs = vec![&mut left[..]];
+        if !mono {
+            outputs.push(&mut right[..]);
+        }
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, frames);
+        let mut smoother = DelaySmoother::default();
+        apply_delay(
+            &params,
+            &SparseModAccum::default(),
+            &mut buffer,
+            0..frames,
+            48000.0,
+            bpm,
+            &mut DelayLine::new(MAX_DELAY_SAMPLES),
+            &mut DelayLine::new(MAX_DELAY_SAMPLES),
+            &mut 0.0,
+            &mut 0.0,
+            &mut smoother,
+        );
+        (argmax_abs(&left), argmax_abs(&right), smoother)
+    }
+
+    #[test]
+    fn delay_steps_support_three_four_and_odd_counts_at_shared_unit() {
+        for (l, r, unit, bpm, spread, expected) in [
+            (3.0, 4.0, 9.0, 120.0, 0.0, (18001, 24001)),
+            (5.0, 7.0, 9.0, 120.0, 0.0, (30001, 42001)),
+            (3.0, 4.0, 10.0, 120.0, 0.0, (9001, 12001)),
+            (3.0, 4.0, 9.0, 60.0, 0.0, (36001, 48001)),
+            (3.0, 4.0, 9.0, 120.0, 0.5, (13501, 30001)),
+            (3.4, 3.6, 9.0, 120.0, 0.0, (18001, 24001)),
+        ] {
+            let (actual_l, actual_r, _) = step_delay_case(1.0, l, r, unit, bpm, spread, false);
+            assert_eq!((actual_l, actual_r), expected);
+        }
+    }
+
+    #[test]
+    fn delay_steps_free_mode_ignores_counts_and_mono_uses_left() {
+        let (l, r, _) = step_delay_case(0.0, 3.0, 4.0, 9.0, 120.0, 0.0, false);
+        assert_eq!((l, r), (3001, 6001));
+        let (l, _, _) = step_delay_case(1.0, 3.0, 4.0, 9.0, 120.0, 0.5, true);
+        assert_eq!(l, 18001);
+    }
+
+    #[test]
+    fn delay_steps_multiply_before_clamping_to_buffer_limits() {
+        let (_, _, smoother) = step_delay_case(1.0, 3.0, 4.0, 9.0, 1_440_000.0, 0.0, false);
+        assert_eq!(smoother.delay_l_samples, 1.5);
+        assert_eq!(smoother.delay_r_samples, 2.0);
+        let (_, _, smoother) = step_delay_case(1.0, 16.0, 16.0, 7.0, 60.0, 0.0, false);
+        assert_eq!(smoother.delay_l_samples, MAX_DELAY_SAMPLES_F);
+        assert_eq!(smoother.delay_r_samples, MAX_DELAY_SAMPLES_F);
+    }
+
+    #[test]
+    fn delay_steps_sanitize_non_finite_and_fractional_counts() {
+        for (raw, expected) in [
+            (f32::NAN, 1.0),
+            (f32::INFINITY, 1.0),
+            (-4.0, 1.0),
+            (1.49, 1.0),
+            (1.5, 2.0),
+            (15.6, 16.0),
+            (100.0, 16.0),
+        ] {
+            assert_eq!(delay_step_count(raw), expected);
         }
     }
 

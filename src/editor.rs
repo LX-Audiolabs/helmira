@@ -391,6 +391,40 @@ mod mod_route_editor_tests {
     }
 
     #[test]
+    fn delay_steps_unit_control_links_bases_and_selects_straight_tempo() {
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = AppWindow::new().unwrap();
+        ui.set_delay_tempo(9.0);
+        ui.set_delay_tempo_r(8.0);
+        ui.set_delay_sync(2.0);
+        ui.set_ui_delay_sync(2);
+        let edits = Rc::new(RefCell::new(Vec::new()));
+        for (id, right) in [(170, false), (218, true)] {
+            let edits = edits.clone();
+            let callback = move |value| edits.borrow_mut().push((id, value));
+            if right {
+                ui.on_delay_tempo_r_changed(callback);
+            } else {
+                ui.on_delay_tempo_changed(callback);
+            }
+        }
+        let sync_edits = edits.clone();
+        ui.on_delay_sync_changed(move |value| sync_edits.borrow_mut().push((169, value)));
+        ui.invoke_set_delay_grid_unit(10.0);
+        assert_eq!(ui.get_delay_tempo(), 10.0);
+        assert_eq!(ui.get_delay_tempo_r(), 10.0);
+        assert_eq!(ui.get_delay_sync(), 1.0);
+        assert_eq!(ui.get_ui_delay_sync(), 1);
+        assert_eq!(*edits.borrow(), vec![(170, 10.0), (218, 10.0), (169, 1.0)]);
+        edits.borrow_mut().clear();
+        let steps_edits = edits.clone();
+        ui.on_delay_steps_r_changed(move |value| steps_edits.borrow_mut().push((221, value)));
+        ui.invoke_set_delay_grid_steps(true, 7.0);
+        assert_eq!(ui.get_delay_steps_r(), 7.0);
+        assert_eq!(*edits.borrow(), vec![(221, 7.0)]);
+    }
+
+    #[test]
     fn modulation_span_uses_destination_units_instead_of_the_full_control_range() {
         i_slint_backend_testing::init_no_event_loop();
         let ui = SpanProbe::new().unwrap();

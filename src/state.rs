@@ -217,4 +217,25 @@ mod tests {
         assert!(load(&restored, &0_u32.to_le_bytes()));
         assert_eq!(restored.get_plain(219), Some(100.0));
     }
+
+    #[test]
+    fn delay_steps_host_roundtrip_and_missing_counts_default_to_one() {
+        let params = HelmiraParams::default();
+        assert_eq!(params.get_plain(220), Some(1.0));
+        params.set_plain(220, 3.0);
+        params.set_plain(221, 4.0);
+        let restored = HelmiraParams::default();
+        assert!(load(&restored, &save(&params)));
+        assert_eq!(restored.get_plain(220), Some(3.0));
+        assert_eq!(restored.get_plain(221), Some(4.0));
+        let mut old = 2_u32.to_le_bytes().to_vec();
+        for (id, value) in [(170_u32, 9.0_f64), (218, 8.0)] {
+            old.extend_from_slice(&id.to_le_bytes());
+            old.extend_from_slice(&value.to_le_bytes());
+        }
+        assert!(load(&restored, &old));
+        assert_eq!(restored.get_plain(220), Some(1.0));
+        assert_eq!(restored.get_plain(221), Some(1.0));
+        assert_eq!(restored.get_plain(218), Some(8.0));
+    }
 }
