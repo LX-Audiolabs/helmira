@@ -16,6 +16,7 @@ pub struct ArpEvent {
     pub sample_offset: u32,
     pub on: bool,
     pub key: i16,
+    pub source_key: i16,
     pub velocity: f32,
     pub note_id: i32,
 }
@@ -58,9 +59,34 @@ struct HeldNote {
     velocity: f32,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ArpInputAddress {
+    pub note_id: i32,
+    pub port_index: i16,
+    pub channel: i16,
+    pub key: i16,
+}
+
+impl ArpInputAddress {
+    fn matches(self, other: Self) -> bool {
+        (self.note_id < 0 || self.note_id == other.note_id)
+            && (self.port_index < 0 || self.port_index == other.port_index)
+            && (self.channel < 0 || self.channel == other.channel)
+            && (self.key < 0 || self.key == other.key)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct HeldInput {
+    address: ArpInputAddress,
+    down: bool,
+}
+
 pub struct ArpEngine {
     phase: f32,
     note_index: isize,
+    cursor_key: Option<i16>,
+    last_pattern: Option<ArpPattern>,
     current_octave: u8,
     octave_up: bool,
     played: [HeldNote; ARP_MAX_HELD],
@@ -72,6 +98,10 @@ pub struct ArpEngine {
     /// Last emitted random MIDI key (post octave). -1 = none yet.
     last_random_key: i16,
     latch: bool,
+    inputs: [Option<HeldInput>; ARP_MAX_HELD],
+    sustain: bool,
+    ended_inputs: [ArpInputAddress; ARP_MAX_HELD],
+    ended_count: usize,
 }
 
 impl Default for ArpEngine {
@@ -85,6 +115,8 @@ impl ArpEngine {
         Self {
             phase: 1.0,
             note_index: -1,
+            cursor_key: None,
+            last_pattern: None,
             current_octave: 0,
             octave_up: true,
             played: [HeldNote::default(); ARP_MAX_HELD],
@@ -95,31 +127,116 @@ impl ArpEngine {
             note_counter: 0,
             last_random_key: -1,
             latch: false,
+            inputs: [None; ARP_MAX_HELD],
+            sustain: false,
+            ended_inputs: [ArpInputAddress::default(); ARP_MAX_HELD],
+            ended_count: 0,
         }
     }
 
     pub fn clear(&mut self) {
+        for index in 0..self.inputs.len() {
+            if let Some(input) = self.inputs[index] {
+                self.queue_input_end(input.address);
+            }
+        }
         self.phase = 1.0;
         self.note_index = -1;
+        self.cursor_key = None;
+        self.last_pattern = None;
         self.current_octave = 0;
         self.octave_up = true;
         self.held_count = 0;
         self.current_note = None;
         self.gate_closed = true;
         self.last_random_key = -1;
+        self.inputs.fill(None);
     }
 
+    fn queue_input_end(&mut self, address: ArpInputAddress) {
+        // Drained after each input/control change; one change removes at most 32 owners.
+        if self.ended_count < self.ended_inputs.len() {
+            self.ended_inputs[self.ended_count] = address;
+            self.ended_count += 1;
+        }
+    }
+
+    pub fn pop_ended_input(&mut self) -> Option<ArpInputAddress> {
+        if self.ended_count == 0 {
+            return None;
+        }
+        self.ended_count -= 1;
+        Some(self.ended_inputs[self.ended_count])
+    }
+
+    pub fn contains_key(&self, key: i16) -> bool {
+        self.played[..self.held_count]
+            .iter()
+            .any(|note| note.key == key)
+    }
+
+    #[cfg(test)]
     pub fn note_on(&mut self, key: i16, velocity: f32) {
-        if !(0..=127).contains(&key)
-            || self.held_count >= ARP_MAX_HELD
-            || self.played[..self.held_count]
-                .iter()
-                .any(|note| note.key == key)
-        {
+        self.note_on_addressed(
+            ArpInputAddress {
+                note_id: i32::from(key),
+                port_index: 0,
+                channel: 0,
+                key,
+            },
+            velocity,
+        );
+    }
+
+    pub fn note_on_addressed(&mut self, address: ArpInputAddress, velocity: f32) {
+        let key = address.key;
+        if !(0..=127).contains(&key) {
             return;
         }
+        if let Some(input) = self
+            .inputs
+            .iter_mut()
+            .flatten()
+            .find(|input| input.address == address)
+        {
+            input.down = true;
+            return;
+        }
+        // A new strike replaces released owners of the same latched pitch.
+        if self.latch {
+            for index in 0..self.inputs.len() {
+                if let Some(input) = self.inputs[index]
+                    && !input.down
+                    && input.address.key == key
+                {
+                    self.queue_input_end(input.address);
+                    self.inputs[index] = None;
+                }
+            }
+        }
+        let present = self.played[..self.held_count]
+            .iter()
+            .any(|note| note.key == key);
+        if !present && self.held_count == ARP_MAX_HELD {
+            return;
+        }
+        let Some(slot) = self.inputs.iter_mut().find(|input| input.is_none()) else {
+            return;
+        };
+        *slot = Some(HeldInput {
+            address,
+            down: true,
+        });
+        if !present {
+            self.insert_key(key, velocity);
+        }
+    }
+
+    fn insert_key(&mut self, key: i16, velocity: f32) {
         if self.held_count == 0 {
             self.note_index = -1;
+            self.cursor_key = None;
+            self.last_pattern = None;
             self.current_octave = 0;
             self.octave_up = true;
             self.phase = 1.0;
@@ -143,8 +260,65 @@ impl ArpEngine {
         self.held_count += 1;
     }
 
+    #[cfg(test)]
     pub fn note_off(&mut self, key: i16) {
-        if self.latch {
+        self.note_off_addressed(ArpInputAddress {
+            note_id: -1,
+            port_index: -1,
+            channel: -1,
+            key,
+        });
+    }
+
+    pub fn note_off_addressed(&mut self, address: ArpInputAddress) {
+        self.release_inputs(address, false);
+    }
+
+    pub fn choke(&mut self, address: ArpInputAddress) {
+        self.release_inputs(address, true);
+    }
+
+    fn release_inputs(&mut self, address: ArpInputAddress, choke: bool) {
+        for index in 0..self.inputs.len() {
+            let Some(mut input) = self.inputs[index] else {
+                continue;
+            };
+            if !address.matches(input.address) {
+                continue;
+            }
+            input.down = false;
+            if !choke && (self.latch || self.sustain) {
+                self.inputs[index] = Some(input);
+            } else {
+                self.inputs[index] = None;
+                self.queue_input_end(input.address);
+                self.remove_unowned_key(input.address.key);
+            }
+        }
+    }
+
+    pub fn set_sustain(&mut self, on: bool) {
+        self.sustain = on;
+        if !on && !self.latch {
+            for index in 0..self.inputs.len() {
+                if let Some(input) = self.inputs[index]
+                    && !input.down
+                {
+                    self.inputs[index] = None;
+                    self.queue_input_end(input.address);
+                    self.remove_unowned_key(input.address.key);
+                }
+            }
+        }
+    }
+
+    fn remove_unowned_key(&mut self, key: i16) {
+        if self
+            .inputs
+            .iter()
+            .flatten()
+            .any(|input| input.address.key == key)
+        {
             return;
         }
         let Some(played_index) = self.played[..self.held_count]
@@ -162,11 +336,13 @@ impl ArpEngine {
         self.sorted
             .copy_within(sorted_index + 1..self.held_count, sorted_index);
         self.held_count -= 1;
+        if self.last_pattern == Some(ArpPattern::AsPlayed)
+            && played_index as isize <= self.note_index
+        {
+            self.note_index -= 1;
+        }
         if self.held_count == 0 {
             self.last_random_key = -1;
-        }
-        if self.note_index >= self.held_count as isize {
-            self.note_index = -1;
         }
     }
 
@@ -186,6 +362,8 @@ impl ArpEngine {
         self.latch = on;
     }
 
+    /// Generate one bounded batch and return the number of consumed frames.
+    /// Drain `out` and resume unconsumed frames before accepting another input event.
     #[allow(clippy::too_many_arguments)]
     pub fn process_block(
         &mut self,
@@ -197,14 +375,14 @@ impl ArpEngine {
         pattern: ArpPattern,
         rng: &mut u32,
         out: &mut ArpOutBuf,
-    ) {
+    ) -> usize {
         out.clear();
         if frames == 0 || !sample_rate.is_finite() || sample_rate <= 0.0 || !hz.is_finite() {
-            return;
+            return frames;
         }
         let hz = hz.clamp(0.0, sample_rate * 8.0);
         if hz <= 0.0 {
-            return;
+            return frames;
         }
         let increment = hz / sample_rate;
         let octaves = octaves.clamp(1, 4);
@@ -217,6 +395,12 @@ impl ArpEngine {
         let gate_phase = min_gate + (1.0 - min_gate) * gate;
 
         for sample in 0..frames {
+            // Leave this sample untouched when its Off/On pairs cannot fit.
+            // The caller drains the batch and resumes at the returned frame.
+            let required = 2 * (self.phase + 1e-6).floor() as usize + 1;
+            if out.len + required > ARP_OUT_CAPACITY {
+                return sample;
+            }
             while self.phase >= 1.0 - 1e-6 {
                 if let Some(note) = self.current_note.take()
                     && !self.gate_closed
@@ -244,6 +428,7 @@ impl ArpEngine {
                         sample_offset: sample_offset(sample),
                         on: true,
                         key,
+                        source_key: note.key,
                         velocity: note.velocity,
                         note_id,
                     };
@@ -264,11 +449,29 @@ impl ArpEngine {
             }
             self.phase += increment;
         }
+        frames
     }
 
     fn next_note(&mut self, pattern: ArpPattern, octaves: u8, rng: &mut u32) -> HeldNote {
+        if self.last_pattern != Some(pattern) {
+            self.note_index = -1;
+            self.cursor_key = None;
+            self.current_octave = 0;
+            self.octave_up = true;
+            self.last_pattern = Some(pattern);
+        }
+        self.current_octave %= octaves;
         let count = self.held_count;
-        match pattern {
+        let notes = &self.sorted[..count];
+        let higher = self
+            .cursor_key
+            .and_then(|key| notes.iter().find(|note| note.key > key))
+            .copied();
+        let lower = self
+            .cursor_key
+            .and_then(|key| notes.iter().rev().find(|note| note.key < key))
+            .copied();
+        let note = match pattern {
             ArpPattern::Random => {
                 // Pick held index + octave until final MIDI key differs from last emit
                 // (index-only anti-repeat misses 48@oct1 == 60@oct0).
@@ -286,60 +489,74 @@ impl ArpEngine {
                 }
                 note
             }
-            ArpPattern::Up | ArpPattern::AsPlayed => {
-                if pattern == ArpPattern::Up {
-                    self.octave_up = true;
-                }
+            ArpPattern::AsPlayed => {
                 self.note_index += 1;
                 if self.note_index >= count as isize {
                     self.note_index = 0;
                     self.current_octave = (self.current_octave + 1) % octaves;
                 }
-                let notes = if pattern == ArpPattern::Up {
-                    &self.sorted
+                self.played[self.note_index as usize]
+            }
+            ArpPattern::Up => {
+                if self.cursor_key.is_none() {
+                    notes[0]
+                } else if let Some(note) = higher {
+                    note
                 } else {
-                    &self.played
-                };
-                notes[self.note_index as usize]
+                    self.current_octave = (self.current_octave + 1) % octaves;
+                    notes[0]
+                }
             }
             ArpPattern::Down => {
-                self.octave_up = false;
-                self.note_index += 1;
-                if self.note_index >= count as isize {
-                    self.note_index = 0;
+                if self.cursor_key.is_none() {
+                    notes[count - 1]
+                } else if let Some(note) = lower {
+                    note
+                } else {
                     self.current_octave = (self.current_octave + octaves - 1) % octaves;
+                    notes[count - 1]
                 }
-                self.sorted[count - 1 - self.note_index as usize]
             }
             ArpPattern::UpDown => {
-                if self.note_index < 0 {
-                    self.note_index = 0;
-                } else if self.octave_up && self.note_index + 1 < count as isize {
-                    self.note_index += 1;
-                } else if !self.octave_up && self.note_index > 0 {
-                    self.note_index -= 1;
-                } else if self.octave_up && self.current_octave + 1 < octaves {
-                    self.current_octave += 1;
-                    self.note_index = 0;
-                } else if !self.octave_up && self.current_octave > 0 {
-                    self.current_octave -= 1;
-                    self.note_index = count as isize - 1;
-                } else {
-                    self.octave_up = !self.octave_up;
-                    self.note_index = if self.octave_up {
-                        1_isize.min(isize::try_from(count - 1).unwrap_or(0))
+                if self.cursor_key.is_none() {
+                    notes[0]
+                } else if self.octave_up {
+                    if let Some(note) = higher {
+                        note
+                    } else if self.current_octave + 1 < octaves {
+                        self.current_octave += 1;
+                        notes[0]
                     } else {
-                        (count as isize - 2).max(0)
-                    };
-                }
-                let index = if self.octave_up {
-                    self.note_index as usize
+                        self.octave_up = false;
+                        if let Some(note) = lower {
+                            note
+                        } else if self.current_octave > 0 {
+                            self.current_octave -= 1;
+                            notes[count - 1]
+                        } else {
+                            notes[0]
+                        }
+                    }
+                } else if let Some(note) = lower {
+                    note
+                } else if self.current_octave > 0 {
+                    self.current_octave -= 1;
+                    notes[count - 1]
                 } else {
-                    count - 1 - self.note_index as usize
-                };
-                self.sorted[index]
+                    self.octave_up = true;
+                    if let Some(note) = higher {
+                        note
+                    } else if self.current_octave + 1 < octaves {
+                        self.current_octave += 1;
+                        notes[0]
+                    } else {
+                        notes[0]
+                    }
+                }
             }
-        }
+        };
+        self.cursor_key = Some(note.key);
+        note
     }
 }
 
@@ -383,6 +600,182 @@ mod tests {
             )),
             [(0, 60), (100, 64), (200, 67)]
         );
+    }
+
+    #[test]
+    fn arp_regression_up_down_returns_to_lowest_without_repeating_endpoints() {
+        let actual = ons(&run(
+            ArpPattern::UpDown,
+            &[(60, 1.0), (64, 1.0), (67, 1.0)],
+            1,
+            900,
+        ));
+        assert_eq!(
+            actual.iter().map(|(_, key)| *key).collect::<Vec<_>>(),
+            [60, 64, 67, 64, 60, 64, 67, 64, 60]
+        );
+    }
+
+    #[test]
+    fn arp_regression_up_down_crosses_octaves_in_both_directions() {
+        let actual = ons(&run(
+            ArpPattern::UpDown,
+            &[(60, 1.0), (64, 1.0), (67, 1.0)],
+            2,
+            1200,
+        ));
+        assert_eq!(
+            actual.iter().map(|(_, key)| *key).collect::<Vec<_>>(),
+            [60, 64, 67, 72, 76, 79, 76, 72, 67, 64, 60, 64]
+        );
+    }
+
+    #[test]
+    fn arp_regression_chord_edits_preserve_up_cursor() {
+        let mut engine = ArpEngine::new();
+        for key in [60, 64, 67] {
+            engine.note_on(key, 1.0);
+        }
+        let mut rng = 1;
+        assert_eq!(engine.next_note(ArpPattern::Up, 1, &mut rng).key, 60);
+        assert_eq!(engine.next_note(ArpPattern::Up, 1, &mut rng).key, 64);
+        engine.note_off(60);
+        assert_eq!(engine.next_note(ArpPattern::Up, 1, &mut rng).key, 67);
+        engine.note_on(60, 1.0);
+        assert_eq!(engine.next_note(ArpPattern::Up, 1, &mut rng).key, 60);
+    }
+
+    #[test]
+    fn chord_edits_preserve_down_and_as_played_successors() {
+        for pattern in [ArpPattern::Down, ArpPattern::AsPlayed] {
+            let mut engine = ArpEngine::new();
+            for key in [67, 64, 60] {
+                engine.note_on(key, 1.0);
+            }
+            let mut rng = 1;
+            assert_eq!(engine.next_note(pattern, 1, &mut rng).key, 67);
+            assert_eq!(engine.next_note(pattern, 1, &mut rng).key, 64);
+            engine.note_off(67);
+            assert_eq!(engine.next_note(pattern, 1, &mut rng).key, 60);
+        }
+    }
+
+    #[test]
+    fn up_down_one_pitch_bounces_across_octaves_and_survives_removing_peak() {
+        let events = ons(&run(ArpPattern::UpDown, &[(60, 1.0)], 2, 500));
+        assert_eq!(
+            events.iter().map(|(_, key)| *key).collect::<Vec<_>>(),
+            [60, 72, 60, 72, 60]
+        );
+        let mut engine = ArpEngine::new();
+        for key in [60, 64, 67] {
+            engine.note_on(key, 1.0);
+        }
+        let mut rng = 1;
+        for expected in [60, 64, 67] {
+            assert_eq!(
+                engine.next_note(ArpPattern::UpDown, 1, &mut rng).key,
+                expected
+            );
+        }
+        engine.note_off(67);
+        for expected in [64, 60, 64, 60] {
+            assert_eq!(
+                engine.next_note(ArpPattern::UpDown, 1, &mut rng).key,
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn addressed_owners_match_port_channel_and_wildcards_under_latch_and_pedal() {
+        let mut engine = ArpEngine::new();
+        let first = ArpInputAddress {
+            note_id: 1,
+            key: 60,
+            port_index: 0,
+            channel: 0,
+        };
+        let second = ArpInputAddress {
+            port_index: 1,
+            channel: 2,
+            ..first
+        };
+        engine.note_on_addressed(first, 1.0);
+        engine.note_on_addressed(second, 1.0);
+        engine.note_off_addressed(first);
+        assert_eq!(engine.held_count(), 1);
+        assert_eq!(engine.pop_ended_input(), Some(first));
+        engine.set_sustain(true);
+        engine.note_off_addressed(second);
+        assert!(engine.pop_ended_input().is_none());
+        engine.set_latch(true);
+        engine.set_sustain(false);
+        assert_eq!(engine.held_count(), 1);
+        engine.choke(ArpInputAddress {
+            note_id: -1,
+            key: -1,
+            ..second
+        });
+        assert_eq!(engine.held_count(), 0);
+        assert_eq!(engine.pop_ended_input(), Some(second));
+        assert!(engine.pop_ended_input().is_none());
+    }
+
+    #[test]
+    fn resumed_batches_preserve_every_event_across_block_sizes_and_rates() {
+        fn trace(block_size: usize, sr: f32, hz: f32, gate: f32, frames: usize) -> Vec<ArpEvent> {
+            let mut engine = ArpEngine::new();
+            for key in [60, 64, 67] {
+                engine.note_on(key, 1.0);
+            }
+            let mut rng = 1;
+            let mut out = ArpOutBuf::default();
+            let mut events = Vec::new();
+            let mut offset = 0;
+            while offset < frames {
+                let consumed = engine.process_block(
+                    (frames - offset).min(block_size),
+                    sr,
+                    hz,
+                    gate,
+                    2,
+                    ArpPattern::UpDown,
+                    &mut rng,
+                    &mut out,
+                );
+                assert!(consumed > 0);
+                for &event in out.events() {
+                    events.push(ArpEvent {
+                        sample_offset: event.sample_offset + offset as u32,
+                        ..event
+                    });
+                }
+                offset += consumed;
+            }
+            events
+        }
+        for (sr, hz, frames) in [
+            (48000.0, 48.0, 48000),
+            (44100.0, 16.0, 44100),
+            (100.0, 800.0, 100),
+        ] {
+            for gate in [0.0, 0.5, 1.0] {
+                let reference = trace(1, sr, hz, gate, frames);
+                assert!(!reference.is_empty());
+                for block in [7, 128, frames] {
+                    assert_eq!(trace(block, sr, hz, gate, frames), reference);
+                }
+                let mut active = None;
+                for event in reference {
+                    if event.on {
+                        assert!(active.replace(event.note_id).is_none());
+                    } else {
+                        assert_eq!(active.take(), Some(event.note_id));
+                    }
+                }
+            }
+        }
     }
 
     #[test]

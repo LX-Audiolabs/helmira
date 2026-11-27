@@ -27,7 +27,7 @@ use aura::prelude::*;
 
 use crate::HelmiraParams;
 use crate::adsr_shape::{EnvShapeTrack, StageShapes, next_shaped};
-use crate::arp::{ArpEngine, ArpEvent, ArpOutBuf, ArpPattern};
+use crate::arp::{ArpEngine, ArpEvent, ArpInputAddress, ArpOutBuf, ArpPattern};
 use crate::fx_bus::BusReverb;
 
 const MAX_VOICES: usize = 32;
@@ -1136,6 +1136,10 @@ struct Voice {
     expression: f32,
     velocity: f32,
     arp_owned: bool,
+    // Also retained by a direct release tail after its input transfers to ARP.
+    arp_source_key: i16,
+    // ARP input ownership emits the host End for generated/delegated voices.
+    host_note_end: bool,
     pn_amp_mod: f32,
     pn_pitch_mod: f32,
     pn_cutoff_mod: f32,
@@ -1212,6 +1216,8 @@ impl Voice {
             expression: 1.0,
             velocity: 0.0,
             arp_owned: false,
+            arp_source_key: -1,
+            host_note_end: true,
             pn_amp_mod: 0.0,
             pn_pitch_mod: 0.0,
             pn_cutoff_mod: 0.0,
@@ -2280,9 +2286,7 @@ fn trim_polyphony(state: &mut DspState, limit: usize, sample_offset: u32) {
             break;
         };
         let voice = &mut state.voices[victim];
-        state
-            .pending_ends
-            .push(NoteEvent::end(sample_offset, voice.note_id, voice.key));
+        queue_host_note_end(voice, &mut state.pending_ends, sample_offset);
         voice.assigned = false;
         voice.gated = false;
         voice.sustained = false;
@@ -2332,9 +2336,7 @@ fn retarget_legato(
     let age = state.voice_age;
     let voice = &mut state.voices[slot];
     if voice.note_id != ev.note_id {
-        state
-            .pending_ends
-            .push(NoteEvent::end(ev.sample_offset, voice.note_id, voice.key));
+        queue_host_note_end(voice, &mut state.pending_ends, ev.sample_offset);
     }
     voice.note_id = ev.note_id;
     voice.key = ev.key;
@@ -2357,6 +2359,8 @@ fn retarget_legato(
     voice.pn_poly_lfo_freq_mod = 0.0;
     voice.note_random = note_random;
     voice.arp_owned = false;
+    voice.arp_source_key = -1;
+    voice.host_note_end = true;
     if params.portamento_type.value() < 0.5 {
         voice.glide_note = f32::from(ev.key);
     }
@@ -2736,6 +2740,8 @@ fn start_note(
     voice.glide_note = glide_note;
     voice.velocity = sanitize_velocity(velocity);
     voice.arp_owned = false;
+    voice.arp_source_key = -1;
+    voice.host_note_end = true;
     voice.assigned = true;
     voice.gated = true;
     voice.age = age;
@@ -2812,8 +2818,40 @@ fn release_voice(params: &HelmiraParams, voice: &mut Voice) {
     voice.sustained = false;
 }
 
-fn clear_sustain(state: &mut DspState, params: &HelmiraParams) {
+fn queue_host_note_end(voice: &Voice, out: &mut NoteBuffer, sample_offset: u32) {
+    if voice.host_note_end {
+        out.push(NoteEvent {
+            port_index: voice.port_index,
+            channel: voice.channel,
+            ..NoteEvent::end(sample_offset, voice.note_id, voice.key)
+        });
+    }
+}
+
+fn flush_arp_input_ends(state: &mut DspState, sample_offset: u32) -> [bool; 128] {
+    let mut removed_keys = [false; 128];
+    while let Some(address) = state.arp.pop_ended_input() {
+        state.pending_ends.push(NoteEvent {
+            sample_offset,
+            note_id: address.note_id,
+            port_index: address.port_index,
+            channel: address.channel,
+            key: address.key,
+            kind: NoteEventKind::End,
+        });
+        removed_keys[address.key as usize] = !state.arp.contains_key(address.key);
+    }
+    removed_keys
+}
+
+fn clear_sustain(state: &mut DspState, params: &HelmiraParams, sample_offset: u32) {
     state.sustain_pedal = false;
+    state.arp.set_sustain(false);
+    if state.arp_was_on && state.arp.held_count() == 0 {
+        state.arp.clear();
+        release_arp_voices(state, params);
+    }
+    flush_arp_input_ends(state, sample_offset);
     for voice in &mut state.voices {
         if voice.sustained {
             release_voice(params, voice);
@@ -2847,9 +2885,7 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
             let slot = alloc_slot(state, &ev, limit);
             let old = &state.voices[slot];
             if old.assigned && old.note_id != ev.note_id {
-                state
-                    .pending_ends
-                    .push(NoteEvent::end(ev.sample_offset, old.note_id, old.key));
+                queue_host_note_end(old, &mut state.pending_ends, ev.sample_offset);
             }
             start_note(state, params, slot, ev.note_id, ev.key, velocity);
             state.voices[slot].port_index = ev.port_index;
@@ -2868,9 +2904,10 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
             }
         }
         NoteEventKind::Choke => {
-            clear_sustain(state, params);
+            clear_sustain(state, params, ev.sample_offset);
             for voice in &mut state.voices {
                 if voice.assigned && ev.matches_voice(voice.note_id, voice.key) {
+                    queue_host_note_end(voice, &mut state.pending_ends, ev.sample_offset);
                     voice.env = make_env(state.sr);
                     voice.env_shape = EnvShapeTrack::default();
                     voice.mod_env = make_env(state.sr);
@@ -2901,11 +2938,6 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                     voice.gated = false;
                     voice.sustained = false;
                     voice.arp_owned = false;
-                    state.pending_ends.push(NoteEvent::end(
-                        ev.sample_offset,
-                        voice.note_id,
-                        voice.key,
-                    ));
                 }
             }
         }
@@ -3232,7 +3264,7 @@ impl DspState {
         self.dc_r.reset();
         self.reverb = make_reverb(sr, damping, feedback, size);
         self.mono_floor = MonoFloor::new(sr);
-        self.arp.clear();
+        self.arp = ArpEngine::new();
         self.arp_rng = 0x4a7f_31d2;
         self.arp_was_on = false;
         self.arp_active_note_id = -1;
@@ -3292,6 +3324,8 @@ impl DspState {
             voice.sustained = false;
             voice.velocity = 0.0;
             voice.arp_owned = false;
+            voice.arp_source_key = -1;
+            voice.host_note_end = true;
             voice.reset_expressions();
         }
         self.pending_ends.clear();
@@ -4092,11 +4126,7 @@ impl DspState {
                 }
                 if !voice.env.is_active() {
                     #[allow(clippy::cast_possible_truncation)]
-                    self.pending_ends.push(NoteEvent::end(
-                        sample_index as u32,
-                        voice.note_id,
-                        voice.key,
-                    ));
+                    queue_host_note_end(voice, &mut self.pending_ends, sample_index as u32);
                     voice.assigned = false;
                     voice.gated = false;
                     voice.arp_owned = false;
@@ -4299,14 +4329,19 @@ fn release_arp_voices(state: &mut DspState, params: &HelmiraParams) {
     state.arp_active_note_id = -1;
 }
 
-fn choke_arp_voices(state: &mut DspState, sample_offset: u32) {
+fn choke_arp_voices(state: &mut DspState, sample_offset: u32, removed_keys: &[bool; 128]) {
     for voice in &mut state.voices {
-        if !voice.assigned || !voice.arp_owned {
+        if !voice.assigned
+            || voice.host_note_end
+            || !usize::try_from(voice.arp_source_key)
+                .ok()
+                .and_then(|key| removed_keys.get(key))
+                .copied()
+                .unwrap_or(false)
+        {
             continue;
         }
-        state
-            .pending_ends
-            .push(NoteEvent::end(sample_offset, voice.note_id, voice.key));
+        queue_host_note_end(voice, &mut state.pending_ends, sample_offset);
         voice.env = make_env(state.sr);
         voice.env_shape = EnvShapeTrack::default();
         voice.mod_env = make_env(state.sr);
@@ -4336,8 +4371,10 @@ fn choke_arp_voices(state: &mut DspState, sample_offset: u32) {
         voice.assigned = false;
         voice.gated = false;
         voice.arp_owned = false;
+        if state.arp_active_note_id == voice.note_id {
+            state.arp_active_note_id = -1;
+        }
     }
-    state.arp_active_note_id = -1;
 }
 
 fn apply_arp_event(state: &mut DspState, params: &HelmiraParams, event: ArpEvent) {
@@ -4350,6 +4387,8 @@ fn apply_arp_event(state: &mut DspState, params: &HelmiraParams, event: ArpEvent
         for voice in &mut state.voices {
             if voice.assigned && voice.note_id == note_id && voice.key == event.key {
                 voice.arp_owned = true;
+                voice.arp_source_key = event.source_key;
+                voice.host_note_end = false;
                 break;
             }
         }
@@ -4357,11 +4396,16 @@ fn apply_arp_event(state: &mut DspState, params: &HelmiraParams, event: ArpEvent
         state.arp_active_key = event.key;
     } else {
         // Off carries the same synthetic id/key the engine emitted on the matching On.
-        apply_event(
-            state,
-            params,
-            NoteEvent::off(sample_offset, event.note_id, event.key, 0.0),
-        );
+        // Sustain holds physical inputs, never the generated step gates.
+        for voice in &mut state.voices {
+            if voice.assigned
+                && voice.arp_owned
+                && voice.note_id == event.note_id
+                && voice.key == event.key
+            {
+                release_voice(params, voice);
+            }
+        }
         if state.arp_active_note_id == event.note_id {
             state.arp_active_note_id = -1;
         }
@@ -4372,7 +4416,7 @@ fn render_arp_range(
     state: &mut DspState,
     params: &HelmiraParams,
     buffer: &mut AudioBuffer<'_, f32>,
-    from: usize,
+    mut from: usize,
     to: usize,
     clock: TempoContext,
 ) {
@@ -4380,30 +4424,43 @@ fn render_arp_range(
         return;
     }
     let mut out = ArpOutBuf::default();
-    state.arp.process_block(
-        to - from,
-        state.sr,
-        arp_hz(params, clock.bpm, state.mono_routes.amount(80)),
-        (params.arp_gate.value() + state.mono_routes.amount(81)).clamp(0.0, 1.0),
-        arp_octaves(params.arp_octaves.value() + state.mono_routes.amount(82)),
-        arp_pattern(params.arp_pattern.value() + state.mono_routes.amount(83)),
-        &mut state.arp_rng,
-        &mut out,
-    );
-    let mut cursor = from;
-    for event in out.events() {
-        let relative = usize::try_from(event.sample_offset).unwrap_or(to - from);
-        let offset = from + relative.min(to - from);
-        if offset > cursor {
-            state.render_range(params, buffer, cursor, offset, clock);
+    while from < to {
+        let consumed = state.arp.process_block(
+            to - from,
+            state.sr,
+            arp_hz(params, clock.bpm, state.mono_routes.amount(80)),
+            (params.arp_gate.value() + state.mono_routes.amount(81)).clamp(0.0, 1.0),
+            arp_octaves(params.arp_octaves.value() + state.mono_routes.amount(82)),
+            arp_pattern(params.arp_pattern.value() + state.mono_routes.amount(83)),
+            &mut state.arp_rng,
+            &mut out,
+        );
+        let end = from + consumed;
+        let mut cursor = from;
+        for event in out.events() {
+            let relative = usize::try_from(event.sample_offset).unwrap_or(to - from);
+            let offset = from + relative.min(to - from);
+            if offset > cursor {
+                state.render_range(params, buffer, cursor, offset, clock);
+            }
+            let mut event = *event;
+            event.sample_offset = u32::try_from(offset).unwrap_or(u32::MAX);
+            apply_arp_event(state, params, event);
+            cursor = offset;
         }
-        let mut event = *event;
-        event.sample_offset = u32::try_from(offset).unwrap_or(u32::MAX);
-        apply_arp_event(state, params, event);
-        cursor = offset;
+        if cursor < end {
+            state.render_range(params, buffer, cursor, end, clock);
+        }
+        from = end;
     }
-    if cursor < to {
-        state.render_range(params, buffer, cursor, to, clock);
+}
+
+fn arp_address(event: NoteEvent) -> ArpInputAddress {
+    ArpInputAddress {
+        note_id: event.note_id,
+        port_index: event.port_index,
+        channel: event.channel,
+        key: event.key,
     }
 }
 
@@ -4415,7 +4472,12 @@ fn is_midi_control(event: &aura::MidiEvent) -> bool {
         && matches!(event.message.data1, 1 | 64))
 }
 
-fn apply_midi_control(state: &mut DspState, params: &HelmiraParams, message: MidiMessage) {
+fn apply_midi_control(
+    state: &mut DspState,
+    params: &HelmiraParams,
+    message: MidiMessage,
+    sample_offset: u32,
+) {
     match message.status {
         MidiStatus::PitchBend => {
             if let Some(value) = message.pitch_bend_value() {
@@ -4428,8 +4490,9 @@ fn apply_midi_control(state: &mut DspState, params: &HelmiraParams, message: Mid
         MidiStatus::ControlChange if message.data1 == 64 => {
             if message.data2 >= 64 {
                 state.sustain_pedal = true;
+                state.arp.set_sustain(true);
             } else {
-                clear_sustain(state, params);
+                clear_sustain(state, params, sample_offset);
             }
         }
         MidiStatus::ChannelPressure => {
@@ -4537,7 +4600,7 @@ fn process_arp_notes(
             .is_some_and(|event| (event.sample_offset as usize).min(n) == offset)
         {
             if let Some(event) = controls.next() {
-                apply_midi_control(state, params, event.message);
+                apply_midi_control(state, params, event.message, event.sample_offset);
             }
         }
         while events
@@ -4560,18 +4623,24 @@ fn process_arp_notes(
                         0.0
                     };
                     #[allow(clippy::cast_possible_truncation)]
-                    state.arp.note_on(event.key, velocity as f32);
+                    state
+                        .arp
+                        .note_on_addressed(arp_address(event), velocity as f32);
                 }
                 NoteEventKind::Off { .. } => {
-                    state.arp.note_off(event.key);
+                    state.arp.note_off_addressed(arp_address(event));
                     if state.arp.held_count() == 0 {
                         state.arp.clear();
                         release_arp_voices(state, params);
                     }
                 }
                 NoteEventKind::Choke => {
-                    state.arp.clear();
-                    choke_arp_voices(state, event.sample_offset);
+                    state.arp.choke(arp_address(event));
+                    let removed_keys = flush_arp_input_ends(state, event.sample_offset);
+                    choke_arp_voices(state, event.sample_offset, &removed_keys);
+                    if state.arp.held_count() == 0 {
+                        state.arp.clear();
+                    }
                 }
                 NoteEventKind::Expression { .. }
                 | NoteEventKind::ParamMod { .. }
@@ -4581,6 +4650,7 @@ fn process_arp_notes(
                 }
                 NoteEventKind::End => {}
             }
+            flush_arp_input_ends(state, event.sample_offset);
         }
         while ump_controls
             .peek()
@@ -4610,9 +4680,11 @@ pub fn process(
         position_beats: transport.and_then(|transport| transport.position_beats),
     };
     state.pending_ends.clear();
+    state.arp.set_sustain(state.sustain_pedal);
     let latch_on = params.arp_latch.value() > 0.5;
     let latch_was_on = state.arp.latch();
     state.arp.set_latch(latch_on);
+    flush_arp_input_ends(state, 0);
     if latch_was_on && !latch_on {
         // Latch 1->0 edge: engine cleared held; release latched arp voices.
         release_arp_voices(state, params);
@@ -4622,8 +4694,19 @@ pub fn process(
         if !state.arp_was_on {
             for voice in &mut state.voices {
                 if voice.assigned && (voice.gated || voice.sustained) && !voice.arp_owned {
-                    state.arp.note_on(voice.key, voice.velocity);
+                    let address = ArpInputAddress {
+                        note_id: voice.note_id,
+                        port_index: voice.port_index,
+                        channel: voice.channel,
+                        key: voice.key,
+                    };
+                    state.arp.note_on_addressed(address, voice.velocity);
+                    if voice.sustained {
+                        state.arp.note_off_addressed(address);
+                    }
                     release_voice(params, voice);
+                    voice.arp_source_key = voice.key;
+                    voice.host_note_end = false;
                 }
             }
         }
@@ -4658,6 +4741,7 @@ pub fn process(
         if state.arp_was_on {
             release_arp_voices(state, params);
             state.arp.clear();
+            flush_arp_input_ends(state, 0);
             state.arp_active_note_id = -1;
         }
         state.arp_was_on = false;
@@ -4700,6 +4784,7 @@ pub fn process(
         context.notes_out.push(ev);
     }
     if !state.voices.iter().any(|voice| voice.assigned)
+        && !(state.arp_was_on && state.arp.held_count() > 0)
         && !state.delay_on_cached
         && !state.reverb_on_cached
     {
@@ -4751,7 +4836,7 @@ fn apply_notes(
             .is_some_and(|event| (event.sample_offset as usize).min(n) == offset)
         {
             if let Some(event) = controls.next() {
-                apply_midi_control(state, params, event.message);
+                apply_midi_control(state, params, event.message, event.sample_offset);
             }
         }
         while events
@@ -7840,6 +7925,370 @@ mod route_fingerprint_tests {
         params.set_plain(59, -0.25);
 
         assert_ne!(routes_fingerprint(&params), positive);
+    }
+}
+
+#[cfg(test)]
+mod arp_regression_tests {
+    use super::*;
+
+    fn params() -> HelmiraParams {
+        let params = HelmiraParams::default();
+        for (id, value) in [
+            (178, 1.0),
+            (180, 0.0),
+            (179, 2.0),
+            (182, 0.0),
+            (2, 0.0),
+            (3, 0.0),
+            (4, 1.0),
+            (5, 0.0),
+            (165, 0.0),
+            (171, 0.0),
+        ] {
+            params.set_plain(id, value);
+        }
+        params
+    }
+
+    fn render(
+        state: &mut DspState,
+        params: &HelmiraParams,
+        frames: usize,
+        notes: &[NoteEvent],
+        midi: &[(u32, MidiMessage)],
+    ) -> ProcessStatus {
+        let mut left = vec![0.0; frames];
+        let mut right = vec![0.0; frames];
+        let mut outputs = [&mut left[..], &mut right[..]];
+        let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, frames);
+        let mut context = ProcessContext::new(48_000.0, frames);
+        for &event in notes {
+            context.notes.push(event);
+        }
+        for &(offset, message) in midi {
+            context.midi.push(offset, message);
+        }
+        process(state, params, &mut buffer, &mut context)
+    }
+
+    #[test]
+    fn arp_regression_synthetic_gate_ignores_pedal() {
+        let params = params();
+        let mut state = DspState::new(48_000.0);
+        state.sustain_pedal = true;
+        let event = ArpEvent {
+            on: true,
+            key: 60,
+            source_key: 60,
+            velocity: 1.0,
+            note_id: crate::arp::ARP_NOTE_ID_BASE,
+            sample_offset: 0,
+        };
+        apply_arp_event(&mut state, &params, event);
+        apply_arp_event(&mut state, &params, ArpEvent { on: false, ..event });
+        assert!(!state.voices[0].sustained);
+        assert!(!state.voices[0].gated);
+    }
+
+    #[test]
+    fn arp_regression_pedal_holds_input_until_pedal_up() {
+        let params = params();
+        let mut state = DspState::new(48_000.0);
+        render(
+            &mut state,
+            &params,
+            8,
+            &[NoteEvent::on(0, 1, 60, 1.0), NoteEvent::off(1, 1, 60, 0.0)],
+            &[(0, MidiMessage::control_change(0, 64, 127))],
+        );
+        assert_eq!(state.arp.held_count(), 1);
+        render(
+            &mut state,
+            &params,
+            8,
+            &[],
+            &[(0, MidiMessage::control_change(0, 64, 0))],
+        );
+        assert_eq!(state.arp.held_count(), 0);
+    }
+
+    #[test]
+    fn arp_regression_overlapping_ids_keep_pitch_until_last_off() {
+        let params = params();
+        let mut state = DspState::new(48_000.0);
+        render(
+            &mut state,
+            &params,
+            8,
+            &[
+                NoteEvent::on(0, 1, 60, 1.0),
+                NoteEvent::on(0, 2, 60, 1.0),
+                NoteEvent::off(1, 1, 60, 0.0),
+            ],
+            &[],
+        );
+        assert_eq!(state.arp.held_count(), 1);
+        render(
+            &mut state,
+            &params,
+            8,
+            &[NoteEvent::off(0, 2, 60, 0.0)],
+            &[],
+        );
+        assert_eq!(state.arp.held_count(), 0);
+    }
+
+    #[test]
+    fn arp_regression_wildcard_off_and_addressed_choke() {
+        let params = params();
+        let mut state = DspState::new(48_000.0);
+        let choke = NoteEvent {
+            kind: NoteEventKind::Choke,
+            ..NoteEvent::off(1, 1, 60, 0.0)
+        };
+        render(
+            &mut state,
+            &params,
+            8,
+            &[
+                NoteEvent::on(0, 1, 60, 1.0),
+                NoteEvent::on(0, 2, 64, 1.0),
+                choke,
+            ],
+            &[],
+        );
+        assert_eq!(state.arp.held_count(), 1);
+        render(
+            &mut state,
+            &params,
+            8,
+            &[NoteEvent::off(0, -1, -1, 0.0)],
+            &[],
+        );
+        assert_eq!(state.arp.held_count(), 0);
+    }
+
+    #[test]
+    fn arp_regression_gate_gap_stays_awake() {
+        let params = params();
+        let mut state = DspState::new(48_000.0);
+        let status = render(
+            &mut state,
+            &params,
+            6000,
+            &[NoteEvent::on(0, 1, 60, 1.0)],
+            &[],
+        );
+        assert_eq!(state.arp.held_count(), 1);
+        assert!(!state.voices.iter().any(|voice| voice.assigned));
+        assert!(matches!(status, ProcessStatus::Continue));
+    }
+
+    #[test]
+    fn arp_regression_large_block_matches_small_blocks() {
+        let params = params();
+        params.set_plain(180, 3.0);
+        params.set_plain(181, 11.0);
+        let mut large = DspState::new(48_000.0);
+        render(
+            &mut large,
+            &params,
+            48000,
+            &[NoteEvent::on(0, 1, 60, 1.0)],
+            &[],
+        );
+        let mut small = DspState::new(48_000.0);
+        render(
+            &mut small,
+            &params,
+            128,
+            &[NoteEvent::on(0, 1, 60, 1.0)],
+            &[],
+        );
+        for _ in 1..375 {
+            render(&mut small, &params, 128, &[], &[]);
+        }
+        assert_eq!(small.voice_age, 48);
+        assert_eq!(large.voice_age, small.voice_age);
+    }
+
+    #[test]
+    fn arp_regression_generated_steps_do_not_emit_host_note_ends() {
+        let params = params();
+        let mut state = DspState::new(48_000.0);
+        render(
+            &mut state,
+            &params,
+            24000,
+            &[NoteEvent::on(0, 1, 60, 1.0)],
+            &[],
+        );
+        assert!(
+            state.pending_ends.is_empty(),
+            "synthetic step IDs do not belong to the host"
+        );
+    }
+
+    #[test]
+    fn arp_regression_addressed_choke_stops_only_its_source_pitch() {
+        let params = params();
+        params.set_plain(183, 2.0);
+        let mut state = DspState::new(48_000.0);
+        render(
+            &mut state,
+            &params,
+            8,
+            &[NoteEvent::on(0, 1, 60, 1.0), NoteEvent::on(0, 2, 64, 1.0)],
+            &[],
+        );
+        assert!(
+            state
+                .voices
+                .iter()
+                .any(|voice| voice.assigned && voice.key == 60)
+        );
+        for (key, source_key, id) in [(72, 60, 99), (64, 64, 100)] {
+            apply_arp_event(
+                &mut state,
+                &params,
+                ArpEvent {
+                    on: true,
+                    key,
+                    source_key,
+                    note_id: crate::arp::ARP_NOTE_ID_BASE + id,
+                    velocity: 1.0,
+                    sample_offset: 0,
+                },
+            );
+        }
+        let choke = NoteEvent {
+            kind: NoteEventKind::Choke,
+            ..NoteEvent::off(0, 1, 60, 0.0)
+        };
+        render(&mut state, &params, 8, &[choke], &[]);
+        assert_eq!(state.arp.held_count(), 1);
+        assert!(
+            !state
+                .voices
+                .iter()
+                .any(|voice| voice.assigned && voice.key == 60)
+        );
+        assert!(
+            !state
+                .voices
+                .iter()
+                .any(|voice| voice.assigned && voice.key == 72)
+        );
+        assert!(
+            state
+                .voices
+                .iter()
+                .any(|voice| voice.assigned && voice.key == 64)
+        );
+    }
+
+    #[test]
+    fn arp_input_host_ends_follow_owner_release_with_original_address() {
+        let params = params();
+        let mut state = DspState::new(48000.0);
+        let on = NoteEvent {
+            port_index: 2,
+            channel: 3,
+            ..NoteEvent::on(0, 17, 60, 1.0)
+        };
+        render(&mut state, &params, 8, &[on], &[]);
+        assert!(state.pending_ends.is_empty());
+        let off = NoteEvent {
+            sample_offset: 3,
+            kind: NoteEventKind::Off { velocity: 0.0 },
+            ..on
+        };
+        render(&mut state, &params, 8, &[off], &[]);
+        assert_eq!(
+            state.pending_ends.iter().collect::<Vec<_>>(),
+            vec![NoteEvent {
+                sample_offset: 3,
+                note_id: 17,
+                port_index: 2,
+                channel: 3,
+                key: 60,
+                kind: NoteEventKind::End
+            }]
+        );
+        render(&mut state, &params, 8, &[], &[]);
+        assert!(state.pending_ends.is_empty());
+    }
+
+    #[test]
+    fn arp_input_ends_on_pedal_latch_and_disable_edges_without_duplicates() {
+        for mode in 0..3 {
+            let params = params();
+            if mode == 1 {
+                params.set_plain(192, 1.0);
+            }
+            let mut state = DspState::new(48000.0);
+            let pedal = [(0, MidiMessage::control_change(0, 64, 127))];
+            render(
+                &mut state,
+                &params,
+                8,
+                &[NoteEvent::on(0, 7, 60, 1.0)],
+                if mode == 0 { &pedal } else { &[] },
+            );
+            if mode < 2 {
+                render(
+                    &mut state,
+                    &params,
+                    8,
+                    &[NoteEvent::off(0, 7, 60, 0.0)],
+                    &[],
+                );
+                assert!(state.pending_ends.is_empty());
+            }
+            let pedal_up = [(2, MidiMessage::control_change(0, 64, 0))];
+            if mode == 1 {
+                params.set_plain(192, 0.0);
+            }
+            if mode == 2 {
+                params.set_plain(178, 0.0);
+            }
+            render(
+                &mut state,
+                &params,
+                8,
+                &[],
+                if mode == 0 { &pedal_up } else { &[] },
+            );
+            let ends: Vec<_> = state.pending_ends.iter().collect();
+            assert_eq!(ends.len(), 1, "mode {mode}");
+            assert_eq!(ends[0].note_id, 7);
+            render(&mut state, &params, 8, &[], &[]);
+            assert!(state.pending_ends.is_empty());
+        }
+    }
+
+    #[test]
+    fn arp_regression_choke_also_stops_original_tail_transferred_on_enable() {
+        let params = params();
+        params.set_plain(178, 0.0);
+        params.set_plain(5, 2.0);
+        let mut state = DspState::new(48000.0);
+        render(&mut state, &params, 8, &[NoteEvent::on(0, 1, 60, 1.0)], &[]);
+        params.set_plain(178, 1.0);
+        render(&mut state, &params, 8, &[NoteEvent::on(0, 2, 64, 1.0)], &[]);
+        let choke = NoteEvent {
+            kind: NoteEventKind::Choke,
+            ..NoteEvent::off(0, 1, 60, 0.0)
+        };
+        render(&mut state, &params, 8, &[choke], &[]);
+        assert_eq!(state.arp.held_count(), 1);
+        assert!(
+            !state
+                .voices
+                .iter()
+                .any(|voice| voice.assigned && voice.key == 60)
+        );
     }
 }
 

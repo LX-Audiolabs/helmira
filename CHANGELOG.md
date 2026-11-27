@@ -6,6 +6,13 @@ against the versions distributed by the maintainer. Release dates are omitted.
 
 ## 0.1.4 — Unreleased
 
+### Fixed
+
+- Correct ARP Up/Down traversal and preserve the next step while editing held chords.
+- Apply sustain to ARP input notes while generated steps retain their gate lengths. Preserve overlapping CLAP note owners, scoped choke and wildcard note-offs.
+- Keep ARP processing awake during gate gaps and drain bounded event batches without dropping steps in large audio blocks.
+- Report ARP NOTE_END only for original host input owners; stop scoped steps and their octave-transposed release tails immediately on choke.
+
 ### Added
 
 - Independent left/right delay rates with compact L/R time fields and shared sync. Spread fine-tunes each channel's time; older host sessions initialize the right time from the left.
