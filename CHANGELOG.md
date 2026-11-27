@@ -8,7 +8,7 @@ against the versions distributed by the maintainer. Release dates are omitted.
 
 ### Changed
 
-- Oversample the voice filter 2× only when the path is nonlinear (Tanh, 24 dB cascade, or Moog). Linear SVF, shelves, Steiner/SAL, and MPE brightness at filter-off stay at host rate.
+- Oversample the voice filter 2× only for Moog. Drive/Tanh and 24 dB cascade interstage use 1st-order ADAA at host rate. Linear SVF, shelves, Steiner/SAL, and MPE brightness at filter-off stay at host rate.
 
 ## 0.1.4
 

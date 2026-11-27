@@ -2484,6 +2484,7 @@ dependencies = [
  "atomic_float",
  "ebur128",
  "hisab",
+ "lx-aura-core",
  "lx-aura-params",
  "realfft",
  "serde",

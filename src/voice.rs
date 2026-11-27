@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use aura::Tuning;
 use aura::dsp::dc_blocker::DcBlocker;
 use aura::dsp::delay::DelayLine;
-use aura::dsp::dsp_util::{db_to_amplitude, soft_clip_tanh};
+use aura::dsp::dsp_util::db_to_amplitude;
 use aura::dsp::effects::{Distortion, DistortionType};
 use aura::dsp::envelope::Adsr;
 use aura::dsp::filter::{
@@ -94,8 +94,51 @@ fn filter_process_rate(host_rate: f32) -> f32 {
     host_rate * 2.0
 }
 
-fn filter_needs_oversample(filter_on: bool, tanh_on: bool, style: usize) -> bool {
-    filter_on && (tanh_on || style == 1 || style == 3)
+// After Slice 1b ADAA on Helmira tanh stages, only Moog still needs 2× FIR
+// (internal ladder saturator lives in AURA; Helmira does not fork it).
+fn filter_needs_oversample(filter_on: bool, _tanh_on: bool, style: usize) -> bool {
+    filter_on && style == 3
+}
+
+const ADAA_EPS: f32 = 1e-5;
+
+/// Stable antiderivative building block: ln(cosh(x)) without exp overflow.
+#[inline]
+fn ln_cosh(x: f32) -> f32 {
+    let ax = x.abs();
+    // ln(cosh(x)) = |x| + ln(1 + exp(-2|x|)) - ln(2)
+    ax + (-2.0 * ax).exp().ln_1p() - std::f32::consts::LN_2
+}
+
+/// Antiderivative of tanh(k * x): F(x) = (1/k) * ln(cosh(k * x)).
+#[inline]
+fn soft_clip_tanh_antideriv(x: f32, k: f32) -> f32 {
+    if k.abs() < 1e-8 {
+        // Series: tanh(k x) ≈ k x ⇒ F ≈ 0.5 k x²
+        0.5 * k * x * x
+    } else {
+        ln_cosh(k * x) / k
+    }
+}
+
+/// 1st-order ADAA of `soft_clip_tanh(sample, drive)` = tanh(drive * sample).
+/// Updates `x1` to the current sample. Epsilon branch falls back to endpoint mean.
+#[inline]
+fn soft_clip_tanh_adaa(sample: f32, drive: f32, x1: &mut f32) -> f32 {
+    let x = if sample.is_finite() { sample } else { 0.0 };
+    let k = if drive.is_finite() { drive } else { 0.0 };
+    if k == 0.0 {
+        *x1 = x;
+        return 0.0;
+    }
+    let x_prev = *x1;
+    *x1 = x;
+    let dx = x - x_prev;
+    if dx.abs() < ADAA_EPS {
+        return 0.5 * ((k * x).tanh() + (k * x_prev).tanh());
+    }
+    let y = (soft_clip_tanh_antideriv(x, k) - soft_clip_tanh_antideriv(x_prev, k)) / dx;
+    if y.is_finite() { y } else { (k * x).tanh() }
 }
 
 fn filter_dsp_rate(host_rate: f32, oversample: bool) -> f32 {
@@ -716,6 +759,14 @@ struct DrivenFilterParams {
     shelf_index: usize,
 }
 
+#[derive(Clone, Copy, Default)]
+struct FilterAdaaState {
+    drive: f32,
+    cascade: f32,
+}
+
+// Engine bank + ADAA state need distinct mut refs; packing them just to please the lint costs clarity.
+#[allow(clippy::too_many_arguments)]
 fn process_driven_filter_sample(
     input: f32,
     params: DrivenFilterParams,
@@ -724,11 +775,13 @@ fn process_driven_filter_sample(
     ladder: &mut MoogLadder,
     steiner: &mut SteinerParkerFilter,
     shelves: &mut [BiquadFilter; 3],
+    adaa: &mut FilterAdaaState,
 ) -> f32 {
     let input = if input.is_finite() { input } else { 0.0 };
     let pre = if params.tanh_on {
-        soft_clip_tanh(input, params.drive)
+        soft_clip_tanh_adaa(input, params.drive, &mut adaa.drive)
     } else {
+        adaa.drive = input;
         input * params.drive
     };
     match params.style {
@@ -761,7 +814,8 @@ fn process_driven_filter_sample(
                 let _ = svf2.set_params(params.cutoff, q);
             }
             let first = svf.process_sample(pre);
-            let middle = soft_clip_tanh(mix_svf_helm(&first, pre, params.blend), 1.0);
+            let mixed = mix_svf_helm(&first, pre, params.blend);
+            let middle = soft_clip_tanh_adaa(mixed, 1.0, &mut adaa.cascade);
             let second = svf2.process_sample(middle);
             mix_svf_helm(&second, middle, params.blend)
         }
@@ -1135,6 +1189,8 @@ struct Voice {
     shelves: [[BiquadFilter; 3]; 2],
     filter_os: Box<[Oversampler2x; 2]>,
     filter_os_active: bool,
+    /// ADAA x[n-1] for Drive/Tanh + cascade interstage (L/R).
+    filter_adaa: [FilterAdaaState; 2],
     filter_cache: FilterCoeffCache,
     stutter: [StutterState; 2],
     formant_filters: [[BiquadFilter; 3]; 2],
@@ -1217,6 +1273,7 @@ impl Voice {
             }),
             filter_os: Box::new(std::array::from_fn(|_| Oversampler2x::new())),
             filter_os_active: false,
+            filter_adaa: [FilterAdaaState::default(); 2],
             filter_cache: FilterCoeffCache::default(),
             stutter: std::array::from_fn(|_| StutterState::new()),
             formant_filters,
@@ -1285,6 +1342,7 @@ impl Voice {
         });
         self.filter_cache.invalidate();
         self.reset_filter_oversamplers();
+        self.filter_adaa = [FilterAdaaState::default(); 2];
     }
 
     fn reset_stutter_and_formant(&mut self) {
@@ -2826,6 +2884,7 @@ fn start_note(
     }
     voice.filter_cache.invalidate();
     voice.reset_filter_oversamplers();
+    voice.filter_adaa = [FilterAdaaState::default(); 2];
     voice.reset_stutter_and_formant();
     for shelf in voice.shelves.iter_mut().flatten() {
         shelf.reset();
@@ -4089,15 +4148,16 @@ impl DspState {
                         let ladder = &mut voice.ladder[channel];
                         let steiner = &mut voice.steiner[channel];
                         let shelves = &mut voice.shelves[channel];
+                        let adaa = &mut voice.filter_adaa[channel];
                         *sample = if oversample {
                             voice.filter_os[channel].process_sample(input, |x| {
                                 process_driven_filter_sample(
-                                    x, driven, svf, svf2, ladder, steiner, shelves,
+                                    x, driven, svf, svf2, ladder, steiner, shelves, adaa,
                                 )
                             })
                         } else {
                             process_driven_filter_sample(
-                                input, driven, svf, svf2, ladder, steiner, shelves,
+                                input, driven, svf, svf2, ladder, steiner, shelves, adaa,
                             )
                         };
                     }
@@ -7086,6 +7146,54 @@ mod filter_math_tests {
         assert!((last_mixed - last_mode).abs() < 1e-5);
         assert!(last_mixed.is_finite());
     }
+
+    #[test]
+    fn filter_needs_oversample_only_moog() {
+        assert!(!filter_needs_oversample(true, true, 0));
+        assert!(!filter_needs_oversample(true, false, 1));
+        assert!(!filter_needs_oversample(true, true, 1));
+        assert!(!filter_needs_oversample(true, true, 2));
+        assert!(!filter_needs_oversample(true, true, 4));
+        assert!(filter_needs_oversample(true, false, 3));
+        assert!(filter_needs_oversample(true, true, 3));
+        assert!(!filter_needs_oversample(false, true, 3));
+    }
+
+    #[test]
+    fn soft_clip_tanh_adaa_matches_direct_on_dc() {
+        let mut x1 = 0.0;
+        // First sample falls back toward endpoint mean; then settle.
+        let _ = soft_clip_tanh_adaa(0.5, 2.0, &mut x1);
+        let y = soft_clip_tanh_adaa(0.5, 2.0, &mut x1);
+        let direct = aura::dsp::dsp_util::soft_clip_tanh(0.5, 2.0);
+        assert!((y - direct).abs() < 1e-5, "adaa={y} direct={direct}");
+    }
+
+    #[test]
+    fn soft_clip_tanh_adaa_handles_tiny_delta_and_nan() {
+        let mut x1 = 0.0;
+        let y0 = soft_clip_tanh_adaa(1.0, 3.0, &mut x1);
+        let y1 = soft_clip_tanh_adaa(1.0 + 1e-8, 3.0, &mut x1);
+        let y_nan = soft_clip_tanh_adaa(f32::NAN, 2.0, &mut x1);
+        let y_k0 = soft_clip_tanh_adaa(1.0, 0.0, &mut x1);
+        assert!(y0.is_finite() && y1.is_finite() && y_nan.is_finite());
+        assert_eq!(y_k0, 0.0);
+        assert!(y1.abs() <= 1.0 + 1e-3);
+    }
+
+    #[test]
+    fn soft_clip_tanh_adaa_tracks_slew_without_blowup() {
+        let mut x1 = 0.0;
+        let mut prev = 0.0;
+        for n in 0..256 {
+            let x = (n as f32 * 0.37).sin() * 3.0;
+            let y = soft_clip_tanh_adaa(x, 4.0, &mut x1);
+            assert!(y.is_finite(), "n={n}");
+            assert!(y.abs() <= 1.05, "n={n} y={y}");
+            assert!((y - prev).abs() < 2.0, "n={n} jump {}", (y - prev).abs());
+            prev = y;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -7881,23 +7989,25 @@ mod control_smoothing_tests {
     }
 
     #[test]
-    fn tanh_and_moog_run_at_double_host_rate() {
+    fn tanh_stays_host_rate_moog_doubles() {
         let params = HelmiraParams::default();
         params.set_plain(142, 1.0);
         params.set_plain(186, 1.0);
         let mut state = DspState::new(48000.0);
         start_note(&mut state, &params, 0, 1, 60, 1.0);
         render_smoothing_probe(&mut state, &params, 8);
-        assert_eq!(state.voices[0].filter[0].sample_rate(), 96000.0);
+        // ADAA covers Drive/Tanh at host rate.
+        assert_eq!(state.voices[0].filter[0].sample_rate(), 48000.0);
 
         params.set_plain(186, 0.0);
         params.set_plain(207, 1.0);
         render_smoothing_probe(&mut state, &params, 8);
+        // Moog still needs 2× (ladder saturator is AURA-owned).
         assert_eq!(state.voices[0].filter[0].sample_rate(), 96000.0);
     }
 
     #[test]
-    fn tanh_toggle_retargets_filter_sample_rate() {
+    fn tanh_toggle_keeps_host_rate_after_adaa() {
         let params = HelmiraParams::default();
         params.set_plain(142, 1.0);
         let mut state = DspState::new(48000.0);
@@ -7906,7 +8016,7 @@ mod control_smoothing_tests {
         assert_eq!(state.voices[0].filter[0].sample_rate(), 48000.0);
         params.set_plain(186, 1.0);
         render_smoothing_probe(&mut state, &params, 8);
-        assert_eq!(state.voices[0].filter[0].sample_rate(), 96000.0);
+        assert_eq!(state.voices[0].filter[0].sample_rate(), 48000.0);
         params.set_plain(186, 0.0);
         render_smoothing_probe(&mut state, &params, 8);
         assert_eq!(state.voices[0].filter[0].sample_rate(), 48000.0);
