@@ -16,7 +16,6 @@ use aura::dsp::flush_denormal;
 use aura::dsp::mod_route_table::{ModRoute, ModRouteTable};
 use aura::dsp::modulation::{Lfo, LfoShape};
 use aura::dsp::oscillator::{Oscillator, Waveform};
-use aura::dsp::oversampling::Oversampler2x;
 use aura::dsp::panning::{PanLaw, unison_voice_pan_gains};
 use aura::dsp::smoothing::ParamSmoother;
 use aura::dsp::synth::formant::Vowel;
@@ -90,16 +89,6 @@ const D_MAX: u16 = 85;
 const MAX_POLY_ROUTE_DELTAS: usize = 16;
 const USER_ROUTE_COUNT: u32 = 16;
 
-fn filter_process_rate(host_rate: f32) -> f32 {
-    host_rate * 2.0
-}
-
-// After Slice 1b ADAA on Helmira tanh stages, only Moog still needs 2× FIR
-// (internal ladder saturator lives in AURA; Helmira does not fork it).
-fn filter_needs_oversample(filter_on: bool, _tanh_on: bool, style: usize) -> bool {
-    filter_on && style == 3
-}
-
 const ADAA_EPS: f32 = 1e-5;
 
 /// Stable antiderivative building block: ln(cosh(x)) without exp overflow.
@@ -139,14 +128,6 @@ fn soft_clip_tanh_adaa(sample: f32, drive: f32, x1: &mut f32) -> f32 {
     }
     let y = (soft_clip_tanh_antideriv(x, k) - soft_clip_tanh_antideriv(x_prev, k)) / dx;
     if y.is_finite() { y } else { (k * x).tanh() }
-}
-
-fn filter_dsp_rate(host_rate: f32, oversample: bool) -> f32 {
-    if oversample {
-        filter_process_rate(host_rate)
-    } else {
-        host_rate
-    }
 }
 
 fn make_filter(sample_rate: f32) -> StateVariableFilter {
@@ -755,14 +736,58 @@ struct DrivenFilterParams {
     q: f32,
     resonance: f32,
     blend: f32,
-    dirty: bool,
     shelf_index: usize,
+    /// Precomputed Moog makeup when style == 3.
+    moog_makeup: f32,
 }
 
 #[derive(Clone, Copy, Default)]
 struct FilterAdaaState {
     drive: f32,
     cascade: f32,
+}
+
+/// Apply coeffs once per host sample (both channels share values).
+fn apply_driven_filter_coeffs(
+    params: DrivenFilterParams,
+    filters: &mut [StateVariableFilter; 2],
+    filters2: &mut [StateVariableFilter; 2],
+    ladders: &mut [MoogLadder; 2],
+    steiners: &mut [SteinerParkerFilter; 2],
+    shelves: &mut [[BiquadFilter; 3]; 2],
+) {
+    match params.style {
+        3 => {
+            let q = params.resonance.clamp(0.0, 1.0) * 0.95;
+            for ladder in ladders.iter_mut() {
+                ladder.set_cutoff_q(params.cutoff, q);
+            }
+        }
+        4 => {
+            let res = steiner_resonance(params.resonance);
+            for steiner in steiners.iter_mut() {
+                let _ = steiner.set_params(params.cutoff, res);
+            }
+        }
+        0 => {
+            for svf in filters.iter_mut() {
+                let _ = svf.set_params(params.cutoff, params.q);
+            }
+        }
+        1 => {
+            let q = cascade_q(params.q);
+            for (svf, svf2) in filters.iter_mut().zip(filters2.iter_mut()) {
+                let _ = svf.set_params(params.cutoff, q);
+                let _ = svf2.set_params(params.cutoff, q);
+            }
+        }
+        _ => {
+            let shelf_gain_db = shelf_gain_db_from_resonance(params.resonance);
+            for channel in shelves.iter_mut() {
+                let _ = channel[params.shelf_index].set_params(params.cutoff, 1.0, shelf_gain_db);
+            }
+        }
+    }
 }
 
 // Engine bank + ADAA state need distinct mut refs; packing them just to please the lint costs clarity.
@@ -777,7 +802,7 @@ fn process_driven_filter_sample(
     shelves: &mut [BiquadFilter; 3],
     adaa: &mut FilterAdaaState,
 ) -> f32 {
-    let input = if input.is_finite() { input } else { 0.0 };
+    // Caller sanitizes input at the mix edge; trust finite on the hot path.
     let pre = if params.tanh_on {
         soft_clip_tanh_adaa(input, params.drive, &mut adaa.drive)
     } else {
@@ -785,48 +810,20 @@ fn process_driven_filter_sample(
         input * params.drive
     };
     match params.style {
-        3 => {
-            let q = params.resonance.clamp(0.0, 1.0) * 0.95;
-            if ladder.cutoff() != params.cutoff || ladder.q() != q {
-                ladder.set_cutoff_q(params.cutoff, q);
-            }
-            let makeup = 1.0 + 2.0 * (q / 0.95);
-            ladder.process_sample(pre) * makeup
-        }
-        4 => {
-            let res = steiner_resonance(params.resonance);
-            if steiner.cutoff() != params.cutoff || steiner.resonance() != res {
-                let _ = steiner.set_params(params.cutoff, res);
-            }
-            mix_steiner(steiner, pre, params.blend)
-        }
+        3 => ladder.process_sample(pre) * params.moog_makeup,
+        4 => mix_steiner(steiner, pre, params.blend),
         0 => {
-            if params.dirty {
-                let _ = svf.set_params(params.cutoff, params.q);
-            }
             let output = svf.process_sample(pre);
             mix_svf_helm(&output, pre, params.blend)
         }
         1 => {
-            let q = cascade_q(params.q);
-            if params.dirty {
-                let _ = svf.set_params(params.cutoff, q);
-                let _ = svf2.set_params(params.cutoff, q);
-            }
             let first = svf.process_sample(pre);
             let mixed = mix_svf_helm(&first, pre, params.blend);
             let middle = soft_clip_tanh_adaa(mixed, 1.0, &mut adaa.cascade);
             let second = svf2.process_sample(middle);
             mix_svf_helm(&second, middle, params.blend)
         }
-        _ => {
-            let shelf = &mut shelves[params.shelf_index];
-            let shelf_gain_db = shelf_gain_db_from_resonance(params.resonance);
-            if params.dirty {
-                let _ = shelf.set_params(params.cutoff, 1.0, shelf_gain_db);
-            }
-            shelf.process_sample(pre)
-        }
+        _ => shelves[params.shelf_index].process_sample(pre),
     }
 }
 
@@ -1187,11 +1184,11 @@ struct Voice {
     ladder: [MoogLadder; 2],
     steiner: [SteinerParkerFilter; 2],
     shelves: [[BiquadFilter; 3]; 2],
-    filter_os: Box<[Oversampler2x; 2]>,
-    filter_os_active: bool,
     /// ADAA x[n-1] for Drive/Tanh + cascade interstage (L/R).
     filter_adaa: [FilterAdaaState; 2],
     filter_cache: FilterCoeffCache,
+    /// Cached quantized brightness_n for filter-off shelf (NaN = invalid).
+    brightness_shelf_n: f32,
     stutter: [StutterState; 2],
     formant_filters: [[BiquadFilter; 3]; 2],
     formant_amps: [f32; 3],
@@ -1271,10 +1268,9 @@ impl Voice {
                     make_shelf_type(FilterType::HighShelf, sample_rate),
                 ]
             }),
-            filter_os: Box::new(std::array::from_fn(|_| Oversampler2x::new())),
-            filter_os_active: false,
             filter_adaa: [FilterAdaaState::default(); 2],
             filter_cache: FilterCoeffCache::default(),
+            brightness_shelf_n: f32::NAN,
             stutter: std::array::from_fn(|_| StutterState::new()),
             formant_filters,
             formant_amps,
@@ -1322,12 +1318,6 @@ impl Voice {
         }
     }
 
-    fn reset_filter_oversamplers(&mut self) {
-        for oversampler in &mut self.filter_os {
-            oversampler.reset();
-        }
-    }
-
     fn rebuild_driven_filters(&mut self, sample_rate: f32) {
         self.filter = std::array::from_fn(|_| make_filter(sample_rate));
         self.filter2 = std::array::from_fn(|_| make_filter(sample_rate));
@@ -1341,8 +1331,8 @@ impl Voice {
             ]
         });
         self.filter_cache.invalidate();
-        self.reset_filter_oversamplers();
         self.filter_adaa = [FilterAdaaState::default(); 2];
+        self.brightness_shelf_n = f32::NAN;
     }
 
     fn reset_stutter_and_formant(&mut self) {
@@ -2883,8 +2873,8 @@ fn start_note(
         filter.reset();
     }
     voice.filter_cache.invalidate();
-    voice.reset_filter_oversamplers();
     voice.filter_adaa = [FilterAdaaState::default(); 2];
+    voice.brightness_shelf_n = f32::NAN;
     voice.reset_stutter_and_formant();
     for shelf in voice.shelves.iter_mut().flatten() {
         shelf.reset();
@@ -3035,7 +3025,8 @@ fn apply_event(state: &mut DspState, params: &HelmiraParams, ev: NoteEvent) {
                         filter.reset();
                     }
                     voice.filter_cache.invalidate();
-                    voice.reset_filter_oversamplers();
+                    voice.filter_adaa = [FilterAdaaState::default(); 2];
+                    voice.brightness_shelf_n = f32::NAN;
                     voice.reset_stutter_and_formant();
                     for shelf in voice.shelves.iter_mut().flatten() {
                         shelf.reset();
@@ -3401,7 +3392,6 @@ impl DspState {
             voice.fil_env = make_env(sr);
             voice.fil_env_shape = EnvShapeTrack::default();
             voice.rebuild_driven_filters(sr);
-            voice.filter_os_active = false;
             voice.formant_cache.invalidate();
             voice.reset_stutter_and_formant();
             (voice.formant_filters, voice.formant_amps) = make_formant_filters(sr);
@@ -3594,6 +3584,9 @@ impl DspState {
         }
 
         let mut display_sources = [0.0_f32; 14];
+        // Param base is block-stable; route amount 84 still applies per sample.
+        #[allow(clippy::cast_precision_loss)]
+        let noise_color_base = params.noise_color.value() as f32;
         for sample_index in from..to {
             let controls = self.control_smoothing.next(controls);
             let mono_lfo_1_amp = self.mono_routes.amount(56);
@@ -4047,8 +4040,6 @@ impl DspState {
                 } else {
                     0.0
                 };
-                #[allow(clippy::cast_precision_loss)]
-                let noise_color_base = params.noise_color.value() as f32;
                 let noise_color_raw = (noise_color_base + self.mono_routes.amount(84))
                     .round()
                     .clamp(0.0, 2.0);
@@ -4115,12 +4106,8 @@ impl DspState {
                         2 => 4,
                         _ => usize::from(style_index(controls.filter_style)),
                     };
-                    let oversample = filter_needs_oversample(true, controls.filter_tanh, style);
-                    if voice.filter_os_active != oversample {
-                        voice.rebuild_driven_filters(filter_dsp_rate(sr, oversample));
-                        voice.filter_os_active = oversample;
-                    }
                     let shelf_index = usize::from(shelf_index(controls.filter_shelf));
+                    let res_mod = resonance + finite_mod(voice.pn_res_mod);
                     let filter_dirty = voice.filter_cache.update(FilterCoeffInput {
                         cutoff,
                         q,
@@ -4130,54 +4117,61 @@ impl DspState {
                         tanh_on: controls.filter_tanh,
                         blend,
                     });
+                    let moog_q = res_mod.clamp(0.0, 1.0) * 0.95;
                     let driven = DrivenFilterParams {
                         style,
                         drive,
                         tanh_on: controls.filter_tanh,
                         cutoff,
                         q,
-                        resonance: resonance + finite_mod(voice.pn_res_mod),
+                        resonance: res_mod,
                         blend,
-                        dirty: filter_dirty,
                         shelf_index,
+                        moog_makeup: 1.0 + 2.0 * (moog_q / 0.95),
                     };
+                    if filter_dirty {
+                        apply_driven_filter_coeffs(
+                            driven,
+                            &mut voice.filter,
+                            &mut voice.filter2,
+                            &mut voice.ladder,
+                            &mut voice.steiner,
+                            &mut voice.shelves,
+                        );
+                    }
                     for (channel, sample) in filtered.iter_mut().enumerate() {
                         let input = if sample.is_finite() { *sample } else { 0.0 };
-                        let svf = &mut voice.filter[channel];
-                        let svf2 = &mut voice.filter2[channel];
-                        let ladder = &mut voice.ladder[channel];
-                        let steiner = &mut voice.steiner[channel];
-                        let shelves = &mut voice.shelves[channel];
-                        let adaa = &mut voice.filter_adaa[channel];
-                        *sample = if oversample {
-                            voice.filter_os[channel].process_sample(input, |x| {
-                                process_driven_filter_sample(
-                                    x, driven, svf, svf2, ladder, steiner, shelves, adaa,
-                                )
-                            })
-                        } else {
-                            process_driven_filter_sample(
-                                input, driven, svf, svf2, ladder, steiner, shelves, adaa,
-                            )
-                        };
+                        *sample = process_driven_filter_sample(
+                            input,
+                            driven,
+                            &mut voice.filter[channel],
+                            &mut voice.filter2[channel],
+                            &mut voice.ladder[channel],
+                            &mut voice.steiner[channel],
+                            &mut voice.shelves[channel],
+                            &mut voice.filter_adaa[channel],
+                        );
                     }
                 } else if voice.brightness.abs() > 1e-6 {
                     // Filter off: map brightness onto high shelf so MPE still changes timbre.
-                    if voice.filter_os_active {
-                        voice.rebuild_driven_filters(sr);
-                        voice.filter_os_active = false;
+                    let brightness_n = (finite_mod(voice.brightness) / 48.0).clamp(0.0, 1.0);
+                    // Quantize so slow MPE motion does not recalc shelf coeffs every sample.
+                    let brightness_q = (brightness_n * 256.0).round() * (1.0 / 256.0);
+                    if voice.brightness_shelf_n != brightness_q {
+                        voice.brightness_shelf_n = brightness_q;
+                        let fc = 2_000.0_f32.min(sr * 0.45).max(200.0);
+                        let gain_db = brightness_q * 12.0;
+                        for channel in 0..2 {
+                            let _ = voice.shelves[channel][2].set_params(
+                                fc,
+                                std::f32::consts::FRAC_1_SQRT_2,
+                                gain_db,
+                            );
+                        }
                     }
                     for (channel, sample) in filtered.iter_mut().enumerate() {
                         let input = if sample.is_finite() { *sample } else { 0.0 };
-                        let brightness_n = (finite_mod(voice.brightness) / 48.0).clamp(0.0, 1.0);
-                        let shelf = &mut voice.shelves[channel][2];
-                        let _ = shelf.set_params(
-                            2_000.0_f32.min(sr * 0.45).max(200.0),
-                            std::f32::consts::FRAC_1_SQRT_2,
-                            brightness_n * 12.0,
-                        );
-                        let out = shelf.process_sample(input);
-                        *sample = if out.is_finite() { out } else { 0.0 };
+                        *sample = voice.shelves[channel][2].process_sample(input);
                     }
                 }
                 if controls.stutter_on {
@@ -4252,7 +4246,8 @@ impl DspState {
                         filter.reset();
                     }
                     voice.filter_cache.invalidate();
-                    voice.reset_filter_oversamplers();
+                    voice.filter_adaa = [FilterAdaaState::default(); 2];
+                    voice.brightness_shelf_n = f32::NAN;
                     voice.reset_stutter_and_formant();
                     for shelf in voice.shelves.iter_mut().flatten() {
                         shelf.reset();
@@ -4470,7 +4465,8 @@ fn choke_arp_voices(state: &mut DspState, sample_offset: u32, removed_keys: &[bo
             filter.reset();
         }
         voice.filter_cache.invalidate();
-        voice.reset_filter_oversamplers();
+        voice.filter_adaa = [FilterAdaaState::default(); 2];
+        voice.brightness_shelf_n = f32::NAN;
         voice.reset_stutter_and_formant();
         for shelf in voice.shelves.iter_mut().flatten() {
             shelf.reset();
@@ -7148,18 +7144,6 @@ mod filter_math_tests {
     }
 
     #[test]
-    fn filter_needs_oversample_only_moog() {
-        assert!(!filter_needs_oversample(true, true, 0));
-        assert!(!filter_needs_oversample(true, false, 1));
-        assert!(!filter_needs_oversample(true, true, 1));
-        assert!(!filter_needs_oversample(true, true, 2));
-        assert!(!filter_needs_oversample(true, true, 4));
-        assert!(filter_needs_oversample(true, false, 3));
-        assert!(filter_needs_oversample(true, true, 3));
-        assert!(!filter_needs_oversample(false, true, 3));
-    }
-
-    #[test]
     fn soft_clip_tanh_adaa_matches_direct_on_dc() {
         let mut x1 = 0.0;
         // First sample falls back toward endpoint mean; then settle.
@@ -7989,21 +7973,20 @@ mod control_smoothing_tests {
     }
 
     #[test]
-    fn tanh_stays_host_rate_moog_doubles() {
+    fn tanh_and_moog_stay_at_host_rate() {
         let params = HelmiraParams::default();
         params.set_plain(142, 1.0);
         params.set_plain(186, 1.0);
         let mut state = DspState::new(48000.0);
         start_note(&mut state, &params, 0, 1, 60, 1.0);
         render_smoothing_probe(&mut state, &params, 8);
-        // ADAA covers Drive/Tanh at host rate.
         assert_eq!(state.voices[0].filter[0].sample_rate(), 48000.0);
 
         params.set_plain(186, 0.0);
         params.set_plain(207, 1.0);
         render_smoothing_probe(&mut state, &params, 8);
-        // Moog still needs 2× (ladder saturator is AURA-owned).
-        assert_eq!(state.voices[0].filter[0].sample_rate(), 96000.0);
+        // AURA Moog ADAA keeps host rate; no OS retarget.
+        assert_eq!(state.voices[0].filter[0].sample_rate(), 48000.0);
     }
 
     #[test]
