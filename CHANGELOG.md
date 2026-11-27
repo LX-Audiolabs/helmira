@@ -9,6 +9,7 @@ against the versions distributed by the maintainer. Release dates are omitted.
 ### Changed
 
 - Run every voice filter path at host rate. Drive/Tanh and cascade interstage use Helmira 1st-order ADAA; Moog uses AURA stage-3 ADAA. Drop the 2× FIR oversampler. Hoist filter coefficients once per sample and cache brightness shelf coeffs.
+- Drop per-sample `flush_denormal` in delay/reverb (AURA FTZ/DAZ at callback edge) and cache reverb size/time/damping so steady patches skip comb coeff rebuilds.
 
 ## 0.1.4
 
