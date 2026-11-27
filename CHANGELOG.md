@@ -8,6 +8,7 @@ against the versions distributed by the maintainer. Release dates are omitted.
 
 ### Fixed
 
+- Label free-running rate controls consistently as Free (Hz), including mode buttons, displayed values and tooltips, so increasing frequency clearly means faster operation.
 - Correct ARP Up/Down traversal and preserve the next step while editing held chords.
 - Apply sustain to ARP input notes while generated steps retain their gate lengths. Preserve overlapping CLAP note owners, scoped choke and wildcard note-offs.
 - Keep ARP processing awake during gate gaps and drain bounded event batches without dropping steps in large audio blocks.
@@ -15,7 +16,7 @@ against the versions distributed by the maintainer. Release dates are omitted.
 
 ### Added
 
-- Delay L/R step counts (1–16) with a shared musical unit, including odd ratios such as 3:4 and 5:7. Existing patches retain their times with default count 1; Free mode remains independent Hz. The compact delay menu offers Seconds and Tempo.
+- Delay L/R step counts (1–16) with a shared musical unit, including odd ratios such as 3:4 and 5:7. Existing patches retain their times with default count 1; Free mode remains independent Hz. The compact delay menu offers Free (Hz) and Tempo.
 - Independent left/right delay rates with compact L/R time fields and shared sync. Spread fine-tunes each channel's time; older host sessions initialize the right time from the left.
 - Reverb Width (0–150%, default 100%) controls only the wet stereo image with smoothing. Fixed 75/25 input crossfeed excites both hall tanks from either side; centered input retains the existing response, while hard-panned and wide stereo patches gain cross-channel hall reflections.
 - Per-envelope Attack/Decay/Release shape controls (−1…+1, default linear) for Amp, Filter, and Mod. Convex starts slow; concave starts fast. Graph path follows DSP. Legacy state without the new IDs stays linear.

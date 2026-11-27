@@ -1568,7 +1568,7 @@ export component AppWindow inherits Window {
                                     mod-dest-id: 49;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 49); mod-source-unipolar: root.route_source_is_unipolar(49); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(49); mod-has-route: root.dest_has_mod_route(49);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Stutter Frequency";
-                                                            display-exp2: true; hover-unit: "Hz"; value <=> root.stutter_freq; minimum: 0; maximum: 7; default-value: 3;
+                                                            display-exp2: true; hover-unit: "Hz"; show-unit: true; value <=> root.stutter_freq; minimum: 0; maximum: 7; default-value: 3;
                                                             field-width: 48px; field-height: 20px;
                                                             changed(v) => { root.stutter_freq_changed(v); }
                                                         }
@@ -1597,7 +1597,7 @@ export component AppWindow inherits Window {
                                     mod-dest-id: 50;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 50); mod-source-unipolar: root.route_source_is_unipolar(50); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(50); mod-has-route: root.dest_has_mod_route(50);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Stutter Resample Frequency";
-                                                            display-exp2: true; hover-unit: "Hz"; value <=> root.stutter_resamp_freq; minimum: -7; maximum: 4; default-value: 1;
+                                                            display-exp2: true; hover-unit: "Hz"; show-unit: true; value <=> root.stutter_resamp_freq; minimum: -7; maximum: 4; default-value: 1;
                                                             field-width: 48px; field-height: 20px;
                                                             changed(v) => { root.stutter_resamp_freq_changed(v); }
                                                         }
@@ -1884,7 +1884,7 @@ export component AppWindow inherits Window {
                                     mod-dest-id: 45;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 45); mod-source-unipolar: root.route_source_is_unipolar(45); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(45); mod-has-route: root.dest_has_mod_route(45);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
-                                                    hover-label: "Poly LFO Frequency"; field-width: 54px; field-height: 20px;
+                                                    hover-label: "Poly LFO Frequency"; hover-unit: "Hz"; show-unit: true; field-width: 54px; field-height: 20px;
                                                     value <=> root.poly_lfo_freq; minimum: 0.0078125; maximum: 64; default-value: 2; logarithmic: true;
                                                     changed(v) => { root.poly_lfo_freq_changed(v); }
                                                 }
@@ -1957,7 +1957,7 @@ export component AppWindow inherits Window {
                                     mod-dest-id: 57;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 57); mod-source-unipolar: root.route_source_is_unipolar(57); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(57); mod-has-route: root.dest_has_mod_route(57);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
-                                                    hover-label: "Mono LFO 1 Frequency"; field-width: 54px; field-height: 20px;
+                                                    hover-label: "Mono LFO 1 Frequency"; hover-unit: "Hz"; show-unit: true; field-width: 54px; field-height: 20px;
                                                     value <=> root.mono_lfo1_freq; minimum: 0.0078125; maximum: 64; default-value: 2; logarithmic: true;
                                                     changed(v) => { root.mono_lfo1_freq_changed(v); }
                                                 }
@@ -2030,7 +2030,7 @@ export component AppWindow inherits Window {
                                     mod-dest-id: 60;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 60); mod-source-unipolar: root.route_source_is_unipolar(60); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(60); mod-has-route: root.dest_has_mod_route(60);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
-                                                    hover-label: "Mono LFO 2 Frequency"; field-width: 54px; field-height: 20px;
+                                                    hover-label: "Mono LFO 2 Frequency"; hover-unit: "Hz"; show-unit: true; field-width: 54px; field-height: 20px;
                                                     value <=> root.mono_lfo2_freq; minimum: 0.0078125; maximum: 64; default-value: 2; logarithmic: true;
                                                     changed(v) => { root.mono_lfo2_freq_changed(v); }
                                                 }
@@ -2089,7 +2089,7 @@ export component AppWindow inherits Window {
                                     mod-dest-id: 64;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 64); mod-source-unipolar: root.route_source_is_unipolar(64); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(64); mod-has-route: root.dest_has_mod_route(64);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
-                                                        hover-label: "Smooth Rnd Rate";
+                                                        hover-label: "Smooth Rnd Rate"; hover-unit: "Hz"; show-unit: true;
                                                         field-width: 54px; field-height: 20px;
                                                         value <=> root.smooth_rnd_rate; minimum: 0.01; maximum: 20; default-value: 1;
                                                         changed(v) => { root.smooth_rnd_rate_changed(v); }
@@ -2196,7 +2196,7 @@ export component AppWindow inherits Window {
                                     mod-dest-id: 65;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 65); mod-source-unipolar: root.route_source_is_unipolar(65); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(65); mod-has-route: root.dest_has_mod_route(65);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
-                                                        hover-label: "Step Rate"; field-width: 54px; field-height: 20px;
+                                                        hover-label: "Step Rate"; hover-unit: "Hz"; show-unit: true; field-width: 54px; field-height: 20px;
                                                         value <=> root.step_rate; minimum: 0.01; maximum: 64; default-value: 4; logarithmic: true;
                                                         changed(v) => { root.step_rate_changed(v); }
                                                     }
@@ -2341,7 +2341,7 @@ export component AppWindow inherits Window {
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 80); mod-source-unipolar: root.route_source_is_unipolar(80); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(80); mod-has-route: root.dest_has_mod_route(80);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                 hover-label: "Arpeggiator Frequency"; field-width: 54px; field-height: 20px;
-                                                display-exp2: true; hover-unit: "Hz"; value <=> root.arp_freq; minimum: -1; maximum: 4; default-value: 2;
+                                                display-exp2: true; hover-unit: "Hz"; show-unit: true; value <=> root.arp_freq; minimum: -1; maximum: 4; default-value: 2;
                                                 changed(v) => { root.arp_freq_changed(v); }
                                             }
                                             if root.ui_arp_sync != 0: DragValue {
@@ -2482,7 +2482,7 @@ export component AppWindow inherits Window {
                                                             mod-current-amount: root.route_amount_for(root.armed_mod_src, 72); mod-source-unipolar: root.route_source_is_unipolar(72); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(72); mod-has-route: root.dest_has_mod_route(72);
                                                             mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); };
                                                             hover-label: "Delay Left Frequency"; field-width: 46px; field-height: 18px;
-                                                            display-exp2: true; hover-unit: "Hz"; value <=> root.delay_freq; minimum: -2; maximum: 5; default-value: 2;
+                                                            display-exp2: true; hover-unit: "Hz"; show-unit: true; value <=> root.delay_freq; minimum: -2; maximum: 5; default-value: 2;
                                                             changed(v) => { root.delay_freq_changed(v); }
                                                         }
                                                         if root.ui_delay_sync != 0: DragValue {
@@ -2500,7 +2500,7 @@ export component AppWindow inherits Window {
                                                         Text { text: "R"; font-size: 9px; color: Lx.text-label; vertical-alignment: center; }
                                                         if root.ui_delay_sync == 0: DragValue {
                                                             hover-label: "Delay Right Frequency"; field-width: 46px; field-height: 18px;
-                                                            display-exp2: true; hover-unit: "Hz"; value <=> root.delay_freq_r; minimum: -2; maximum: 5; default-value: 2;
+                                                            display-exp2: true; hover-unit: "Hz"; show-unit: true; value <=> root.delay_freq_r; minimum: -2; maximum: 5; default-value: 2;
                                                             changed(v) => { root.delay_freq_r_changed(v); }
                                                         }
                                                         if root.ui_delay_sync != 0: DragValue {
@@ -2871,8 +2871,8 @@ export component AppWindow inherits Window {
                 spacing: 0px;
                 for option[i] in root.lfo_menu == 2 || root.lfo_menu == 4 || root.lfo_menu == 6
                     ? ["Free", "Retrigger", "Sync to Playhead"]
-                    : root.lfo_menu == 8 ? ["Seconds", "Tempo"]
-                    : ["Seconds", "Tempo", "Tempo Dotted", "Tempo Triplets"]: Rectangle {
+                    : root.lfo_menu == 8 ? ["Free (Hz)", "Tempo"]
+                    : ["Free (Hz)", "Tempo", "Tempo Dotted", "Tempo Triplets"]: Rectangle {
                     height: 24px;
                     background: choice-hit.has-hover ? Lx.control-hover : transparent;
                     Text {

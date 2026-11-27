@@ -6,6 +6,7 @@ export component DragValue inherits VerticalLayout {
     in property <string> label: "";
     in property <string> hover-label: root.label;
     in property <string> hover-unit: "";
+    in property <bool> show-unit: false;
     in-out property <float> value: 0.0;
     in property <float> minimum: 0.0;
     in property <float> maximum: 1.0;
@@ -119,7 +120,7 @@ export component DragValue inherits VerticalLayout {
         Text {
             width: 100%;
             height: 100%;
-            text: root.fmt(root.value);
+            text: root.fmt(root.value) + (root.show-unit && root.hover-unit != "" ? " " + root.hover-unit : "");
             font-size: 11px;
             font-weight: 600;
             color: Lx.text;
