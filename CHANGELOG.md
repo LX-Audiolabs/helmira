@@ -4,7 +4,13 @@ User-visible changes are recorded here, newest version first.
 Entries for 0.1.1 and 0.1.2 were reconstructed from Git history and corrected
 against the versions distributed by the maintainer. Release dates are omitted.
 
-## 0.1.5 — Unreleased
+## 0.1.6 — Unreleased
+
+### Changed
+
+- Adopt AURA 0.15.0 and raise the minimum Rust version to 1.95.
+
+## 0.1.5
 
 ### Changed
 

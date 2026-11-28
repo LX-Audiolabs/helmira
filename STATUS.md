@@ -4,7 +4,7 @@ Tracked on purpose. Local `docs/` and `AGENTS.md` are **gitignored** and do
 **not** survive disk loss unless you copy them. Prefer this file + git history
 + open PRs after a crash.
 
-Last update: **2026-11-27** (version **0.1.5**; filter OS gate + ADAA). Next free ID **222**
+Last update: **2026-11-28** (version **0.1.6**, in development; AURA 0.15.0). Next free ID **222**
 
 ## Mission (short)
 

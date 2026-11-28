@@ -65,7 +65,7 @@ Needs `cargo-aura` on PATH. Linux zip from Windows also needs Zig + `cargo-zigbu
 ```powershell
 .\build-local-zip.ps1 -Platform win
 .\build-local-zip.ps1                 # win + linux
-# → dist/Helmira-v0.1.5-win.zip
+# → dist/Helmira-v0.1.6-win.zip
 ```
 
 Optional host validation (`-j 1` always):
