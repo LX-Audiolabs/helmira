@@ -5843,6 +5843,8 @@ mod fx_pimp_delay_tests {
 
     #[test]
     fn delay_damp_flushes_denormal_state() {
+        // Direct DSP calls need the same denormal mode as AURA's CLAP callback.
+        let _ftz = aura::dsp::fx::FtzDazGuard::new();
         let params = HelmiraParams::default();
         params.set_plain(165, 1.0);
         params.set_plain(197, 0.5);

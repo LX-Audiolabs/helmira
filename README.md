@@ -42,7 +42,9 @@ Helmira is licensed under **GPL-3.0-or-later**. See [LICENSE](LICENSE).
 
 ## Build
 
-Rust 1.92+, Slint `=1.19.1`, and a working Windows native toolchain are required. Slint follows the AURA baseline. Clone AURA next to this repo as `../AURA`. `cargo build --workspace` checks the code; `cargo test --workspace` runs tests.
+Rust 1.95+, AURA 0.15, Slint `=1.19.1`, and a working Windows native toolchain are required. Slint follows the AURA baseline. Clone AURA next to this repo as `../AURA`. `cargo build --workspace` checks the code; `cargo test --workspace` runs tests.
+
+Windows debug tests need a larger test-thread stack for DSP-state render comparisons: set `$env:RUST_MIN_STACK = '8388608'` in PowerShell before `cargo test --workspace`.
 
 ### CLAP install (Windows)
 
