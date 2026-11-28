@@ -9,6 +9,13 @@ against the versions distributed by the maintainer. Release dates are omitted.
 ### Changed
 
 - Adopt AURA 0.15.0 and raise the minimum Rust version to 1.95.
+- Document the tested AURA revision and add Windows source checks for the public code mirror.
+- Include the original OFL license texts for the bundled Noto Sans and Selawik fonts.
+
+### Fixed
+
+- Save user presets through a complete temporary file before replacing an existing patch; failed replacement keeps the previous file intact.
+- Update the locked Slint build dependency `url` to 2.5.9 for RUSTSEC-2026-0592.
 
 ## 0.1.5
 
