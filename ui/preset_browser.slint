@@ -45,7 +45,7 @@ export component PresetBrowserPanel inherits Rectangle {
     callback dismiss();
 
     width: 300px;
-    height: 420px;
+    height: content.preferred-height;
     background: Lx.section;
     border-width: 1px;
     border-color: Lx.stage-rim;
@@ -58,14 +58,17 @@ export component PresetBrowserPanel inherits Rectangle {
     // Keep clicks on the panel from dismissing via backdrop.
     TouchArea { }
 
-    VerticalLayout {
+    content := VerticalLayout {
         padding: 8px;
         spacing: 5px;
+        alignment: start;
         Text { text: "PRESETS"; color: Lx.amber-hot; font-size: 10px; font-weight: 700; }
         ScrollView {
-            height: 174px;
+            height: min(174px, max(23px, root.items.length * 24px - 1px));
             vertical-stretch: 0;
             VerticalLayout {
+                y: 0px;
+                alignment: start;
                 spacing: 1px;
                 for item[index] in root.items: Rectangle {
                     height: 23px;
@@ -103,7 +106,7 @@ export component PresetBrowserPanel inherits Rectangle {
                 placeholder-text: "Kategorie";
             }
         }
-        ScrollView {
+        if root.report != "": ScrollView {
             height: 72px;
             vertical-stretch: 0;
             Text {
