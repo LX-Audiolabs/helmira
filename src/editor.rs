@@ -1622,9 +1622,15 @@ fn valid_preset_name(name: &str) -> bool {
 /// Always overwrite same-named user files. Duplicate guard blocked legitimate resaves
 /// after factory load (active_path = None) and hid the error inside the dropdown panel.
 fn write_user_preset(dir: &std::path::Path, name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+    use std::io::Write;
+
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let path = dir.join(format!("{name}.helmira"));
-    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    // Keep the previous patch intact until the complete replacement is ready.
+    let mut temporary = tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;
+    temporary.write_all(bytes).map_err(|e| e.to_string())?;
+    temporary.as_file().sync_all().map_err(|e| e.to_string())?;
+    temporary.persist(&path).map_err(|e| e.to_string())?;
     Ok(path)
 }
 
@@ -1643,6 +1649,28 @@ mod preset_save_tests {
         assert_eq!(first, second);
         assert_eq!(std::fs::read(&second).unwrap(), b"{v:2}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn failed_preset_replacement_preserves_existing_file_and_cleans_temp() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Test Pad.helmira");
+        std::fs::write(&path, b"original patch").unwrap();
+        // Permit the old in-place write, but prevent replacement while held open.
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0x1 | 0x2) // FILE_SHARE_READ | FILE_SHARE_WRITE; no FILE_SHARE_DELETE.
+            .open(&path)
+            .unwrap();
+
+        let result = write_user_preset(dir.path(), "Test Pad", b"new patch");
+        assert_eq!(std::fs::read(&path).unwrap(), b"original patch");
+        assert!(result.is_err());
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        drop(held);
     }
 
     #[test]

@@ -1,10 +1,18 @@
 # Helmira
 
-[Changelog](CHANGELOG.md)
+[![Source checks](https://github.com/LX-Audiolabs/Helmira/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/LX-Audiolabs/Helmira/actions/workflows/check.yml)
+[![Rust 1.95+](https://img.shields.io/badge/Rust-1.95%2B-dea584?logo=rust&logoColor=white)](#build)
+[![Format: CLAP](https://img.shields.io/badge/Format-CLAP-4c9f70)](https://github.com/free-audio/clap)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue)](LICENSE)
+[![Status: In development](https://img.shields.io/badge/Status-In%20development-e3b341)](STATUS.md)
+
+[Changelog](CHANGELOG.md) · [Development status](STATUS.md)
+
+**In development.** This repository shares the source code; it is not a release announcement. Further fixes, sound checks, and preset work are pending.
 
 Helmira is an independent **homage** to [Helm](https://github.com/mtytel/helm) by [Matt Tytel](https://github.com/mtytel) ([tytel.org/helm](http://tytel.org/helm)). It is a new Rust/CLAP instrument built with [AURA](https://github.com/LX-Audiolabs/aura) and LX Audiolabs' Slint components. It is **not** Helm, not a fork, and not a wrap of Helm's C++/JUCE plugin binary. The goal is Helm's voice model and recognizable section layout, with LX colors and widgets.
 
-**Current state: up to 32 voices with two main oscillators, sub oscillator, selectable white/pink/brown noise, and a selectable per-voice stereo SVF, Moog ladder, or Steiner-Parker filter.** When the filter is on, Drive, DSC, and the selected engine run at 2× host rate through AURA `Oversampler2x` (about 63 samples of conversion delay, not advertised as CLAP latency). Filter-off stays at host rate. Voice performance strip adds adjustable polyphony, MIDI pitch bend range, Helm-style portamento, legato, and sustain pedal support. Main oscillators use Helm quadratic volume, transpose, tune, Helm waveform indices 0–10 through AURA, plus Supersaw (11) and Pulse (12). Each main oscillator has independent unison with 1–15 voices (default 1), detune 0–100 cents (default 10), optional harmonize, and stereo spread. Osc1↔Osc2 cross-modulation ranges from 0 to 0.5 (default 0). Oscillator feedback ranges from −1 to 1 (default 0) and sets delay period from note pitch plus CLAP Tuning, feedback transpose, and tune. Per-voice Mod and Fil ADSRs use Helm defaults and advance alongside the amp envelope. Filter on/cutoff/resonance/keytrack/blend, `fil_env_depth`, and modulation route destination 2 are live. Sub runs two octaves below the key; `sub_octave` adds a third. Sub and noise volume use quadratic scaling and default to 0. `sub_shuffle` (ID 185) maps 0…1 → pulse-width on Square/Pulse (Square switches to Pulse when shuffle > 0); sine/tri/saw ignore it until a phase-distortion sub path exists.
+**Current state: up to 32 voices with two main oscillators, sub oscillator, selectable white/pink/brown noise, and a selectable per-voice stereo SVF, Moog ladder, or Steiner-Parker filter.** All voice filter paths run at host sample rate. Drive/Tanh and the cascade interstage use Helmira first-order ADAA; the Moog ladder uses AURA stage-3 ADAA. The former 2× FIR oversampler has been removed. Voice performance strip adds adjustable polyphony, MIDI pitch bend range, Helm-style portamento, legato, and sustain pedal support. Main oscillators use Helm quadratic volume, transpose, tune, Helm waveform indices 0–10 through AURA, plus Supersaw (11) and Pulse (12). Each main oscillator has independent unison with 1–15 voices (default 1), detune 0–100 cents (default 10), optional harmonize, and stereo spread. Osc1↔Osc2 cross-modulation ranges from 0 to 0.5 (default 0). Oscillator feedback ranges from −1 to 1 (default 0) and sets delay period from note pitch plus CLAP Tuning, feedback transpose, and tune. Per-voice Mod and Fil ADSRs use Helm defaults and advance alongside the amp envelope. Filter on/cutoff/resonance/keytrack/blend, `fil_env_depth`, and modulation route destination 2 are live. Sub runs two octaves below the key; `sub_octave` adds a third. Sub and noise volume use quadratic scaling and default to 0. `sub_shuffle` (ID 185) maps 0…1 → pulse-width on Square/Pulse (Square switches to Pulse when shuffle > 0); sine/tri/saw ignore it until a phase-distortion sub path exists.
 
 **LFOs and modulation:** Each voice has a poly LFO (IDs 37–41) with 1/128–64 Hz freerun, bipolar amplitude, and phase reset on note-on. Two global mono LFOs (IDs 42–53) support free Hz or transport tempo sync. Poly sync/tempo (IDs 40–41) now work too. Sync uses Helm’s division table, including dotted and triplet rates. Missing host tempo falls back to 120 BPM; mono retrigger can free-run, reset on note-on, or follow playhead phase. Wave indices 0–10 map to AURA's Helm shapes; 11–12 are sample-and-hold and sample-and-glide. A mono 32-step sequencer (IDs 104–141) outputs bipolar values at 0.01–64 steps/sec or tempo sync, with optional half-life smoothing and free/reset/playhead retrigger. Fourteen sources (IDs 0–13, including aftertouch, note, mod wheel, and raw pitch wheel) feed 16 host-automatable route slots (IDs 54–101). Destinations span IDs 0–85, covering voice, envelope, oscillator, formant, stutter, LFO, step, and FX controls; IDs 0–12 retain their original meanings. The editor arms a source from its badge and writes bipolar amounts by dragging mapped destinations without changing base values. Pitch routes span ±12 semitones; per-oscillator transpose routes span ±48 semitones; filter cutoff routes span ±64 MIDI notes. Smooth random uses IDs 102–103 (amplitude 1, smoothing 0.9).
 
@@ -30,11 +38,11 @@ Preset files use **`.helmira` v3 only**, for both factory and user patches. Vers
 
 Host state uses a separate versioned Helmira envelope around AURA state. Older AURA v1/v2 host state retains its plain seconds/Hz values and legacy modulation behavior when loaded or resaved as host state. Existing plain CLAP automation values retain their meaning. Hosts that store normalized automation independently must remap it for the changed ranges/tapers; state migration cannot rewrite those host-owned lanes. Older Helmira builds cannot open the new state/preset format.
 
-The `crates/lx-ui-slint/` copy is sourced from `L:\LX-Audiolabs\lx-audiolabs-dev\crates\lx-ui-slint`; update it deliberately when the shared library changes. AURA is a path dependency on a sibling `../AURA` checkout (not crates.io). `docs/planning/` is local, Git-ignored migration research.
+The `crates/lx-ui-slint/` directory is a deliberate copy of the LX Audiolabs shared UI library; update it explicitly when adopting shared UI changes. AURA is a path dependency on a sibling `../AURA` checkout (not crates.io). `docs/planning/` is local, Git-ignored migration research.
 
 ## License
 
-Helmira is licensed under **GPL-3.0-or-later**. See [LICENSE](LICENSE).
+Helmira code is licensed under **GPL-3.0-or-later**. See [LICENSE](LICENSE). Bundled Noto Sans and Selawik fonts retain their **SIL Open Font License 1.1** terms; see [font credits and license texts](crates/lx-ui-slint/ui/FONTS.md).
 
 [Helm](https://github.com/mtytel/helm) is copyright **Matt Tytel** and licensed under the **GNU General Public License v3.0** (`COPYING` in that repo; GitHub SPDX `GPL-3.0`). Helmira does not copy Helm's C++ sources or binary. If later slices take Helm algorithms or assets, they stay GPL-compatible and keep attribution.
 
@@ -42,9 +50,25 @@ Helmira is licensed under **GPL-3.0-or-later**. See [LICENSE](LICENSE).
 
 ## Build
 
-Rust 1.95+, AURA 0.15, Slint `=1.19.1`, and a working Windows native toolchain are required. Slint follows the AURA baseline. Clone AURA next to this repo as `../AURA`. `cargo build --workspace` checks the code; `cargo test --workspace` runs tests.
+Rust 1.95+, Slint `=1.19.1`, and the Windows MSVC native toolchain (Visual Studio Build Tools with Desktop development with C++) are required. `rust-toolchain.toml` selects stable Rust with rustfmt and Clippy.
 
-Windows debug tests need a larger test-thread stack for DSP-state render comparisons: set `$env:RUST_MIN_STACK = '8388608'` in PowerShell before `cargo test --workspace`.
+AURA 0.15 is a sibling path dependency. [AURA_REVISION](AURA_REVISION) records the exact public commit tested with this source tree; `Cargo.lock` does not pin local path dependencies. From a parent directory, use PowerShell:
+
+```powershell
+git clone https://github.com/LX-Audiolabs/Helmira.git Helmira
+git clone https://github.com/LX-Audiolabs/aura.git AURA
+git -C AURA checkout --detach (Get-Content Helmira/AURA_REVISION)
+Set-Location Helmira
+$env:RUST_MIN_STACK = '8388608'
+cargo fmt --all -- --check
+cargo build --workspace --locked
+cargo test --workspace --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+```
+
+Keep `Helmira/` and `AURA/` next to each other. When adopting an AURA update, update `AURA_REVISION`, refresh the consumer lockfile as needed, and compare audio renders before accepting sound changes. The Windows GitHub workflow uses the same revision file and commands; it does not publish releases or binaries.
+
+The larger test-thread stack is needed for DSP-state render comparisons. The workspace test command includes doctests; there are currently no executable Rust documentation examples. Linux cross-build tooling exists below, but native Linux/macOS runtime support is not covered by this Windows workflow. The native preset Open dialog is currently Windows-only.
 
 ### CLAP install (Windows)
 
@@ -78,4 +102,4 @@ Optional host validation (`-j 1` always):
 clap-validator validate -j 1 path/to/Helmira.clap
 ```
 
-**Note:** stock clap-validator 0.4.1 deadlocks on `preset-discovery-crawl` / `preset-discovery-load` when a plugin advertises **≥2 factory container presets** (Mutex re-lock in `begin_preset` → `flush_preset`). Helmira ships both Init and Basic Saw, so it hits this. AURA's discovery path is correct (confirmed with `aura-host` / direct crawl). Fix: apply `scripts/clap-validator-preset-discovery-mutex.patch` and rebuild the validator, or use a binary that includes that fix.
+**Note:** stock clap-validator 0.4.1 deadlocks on `preset-discovery-crawl` / `preset-discovery-load` when a plugin advertises **≥2 factory container presets** (Mutex re-lock in `begin_preset` → `flush_preset`). Helmira ships six factory presets, so it hits this. AURA's discovery path is correct (confirmed with `aura-host` / direct crawl). Fix: apply `scripts/clap-validator-preset-discovery-mutex.patch` and rebuild the validator, or use a binary that includes that fix.
