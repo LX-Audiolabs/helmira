@@ -1,6 +1,6 @@
 # Helmira development status
 
-Last updated: **2026-11-28**. Version **0.1.6 — Unreleased**.
+Last updated: **2026-11-30**. Version **0.1.6 — Unreleased**.
 
 Helmira is in active development. The GitHub mirror shares source code;
 it does not announce a release or a completed sound/preset library.
@@ -44,15 +44,22 @@ their respective historical versions, not the current baseline.
 ## Still open
 
 - Additional fixes and factory presets; this list does not freeze that work.
-- Host checks for modulation routing gestures, automation indication, and
-  sound/playability comparisons with Helm. Tests do not replace those checks.
-- Revisit subjective feedback on reverb character and cross-modulation/unison
-  sound before treating those areas as finished. Moog level compensation was
-  accepted in the 0.1.3 follow-up.
+- Expand the factory preset library; planning is the next step.
 - Deferred and unscheduled: oscillator Width/Pulse Mix and possible MS-20/
   Polivoks filter wiring through existing AURA primitives.
 - Native Linux/macOS runtime validation and native preset Open dialogs:
   the current dialog implementation is Windows-only.
+
+## Host acceptance — 2026-11-30
+
+User confirmed the previously listed host checks are complete:
+
+- [x] Cross-modulation and unison sound/playability checks (B13).
+- [x] Reverb character, stereo crossfeed and Width checks (B10).
+- [x] Modulation routing and host checks (B5).
+- [x] Post-ADAA performance checks: the user reports substantially lower
+  CPU/GPU load in the CLAP setup. This records host observations; it does
+  not attribute the GPU improvement specifically to ADAA.
 
 ## Source checks
 
