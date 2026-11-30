@@ -1,7 +1,7 @@
 import { Lx, LxShellHeader, LxPanel, LxKnob, LxTabs, LxToggleBtn, LxCycleBtn } from "../crates/lx-ui-slint/ui/lx.slint";
 import { PresetBrowser, PresetBrowserPanel } from "preset_browser.slint";
 import { OutputScope } from "output_scope.slint";
-import { ScrollView } from "std-widgets.slint";
+import { Palette, ScrollView } from "std-widgets.slint";
 import { AdsrDisplay, AdsrStageBar } from "adsr_display.slint";
 import { ModSourceBadge } from "mod_source_badge.slint";
 import { WaveDisplay } from "wave_display.slint";
@@ -54,6 +54,9 @@ export component AppWindow inherits Window {
     min-height: 688px;
     background: Lx.window;
     default-font-family: "Noto Sans";
+    init => {
+        Palette.color-scheme = ColorScheme.dark;
+    }
 
     // Product UI zoom (75/100/125%) — logo menu in LxShellHeader
     in-out property <int> ui_zoom_percent: 100;
