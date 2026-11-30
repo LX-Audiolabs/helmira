@@ -3,6 +3,6 @@
   "version": 3,
   "name": "Init",
   "author": "LX Audiolabs",
-  "category": "Factory",
+  "category": "Init",
   "parameters": {}
 }

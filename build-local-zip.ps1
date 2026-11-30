@@ -186,5 +186,11 @@ foreach ($plat in $platforms) {
         -OutDir $distDir
 }
 
+# Presets remain separate from the instrument binary and platform packages.
+$presetVersion = Get-PluginVersion -CargoToml (Join-Path $PSScriptRoot "Cargo.toml")
+$presetZip = Join-Path $distDir "Helmira-Starter-Presets-v$presetVersion.zip"
+Compress-Archive -LiteralPath (Join-Path $PSScriptRoot "presets/Starter Pack") -DestinationPath $presetZip -Force
+Write-Host "  $presetZip" -ForegroundColor Green
+
 $platLabel = $platforms -join "+"
 Write-Host "=== Done: $distDir  [$platLabel] ===" -ForegroundColor Cyan

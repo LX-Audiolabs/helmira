@@ -61,6 +61,11 @@ export component AppWindow inherits Window {
     callback helm_website_requested;
 
     in property <[string]> preset_items: [];
+    in property <[string]> preset_categories: [];
+    in-out property <string> preset_filter_category: "";
+    in-out property <string> preset_query: "";
+    in property <string> preset_folder: "";
+    in property <string> preset_scan_status: "";
     in-out property <string> preset_name: "Init";
     in-out property <string> preset_save_name: "Init";
     in-out property <string> preset_author: "";
@@ -91,6 +96,7 @@ export component AppWindow inherits Window {
     in-out property <float> playhead_mono_lfo2: -1;
     in-out property <int> playhead_step: -1;
     callback preset_refresh();
+    callback preset_filter_changed();
     callback preset_select(int);
     callback preset_open_file();
     callback preset_save(string);
@@ -2835,9 +2841,17 @@ export component AppWindow inherits Window {
 
         // Right header area: leave room for volume + scope on the far right.
         PresetBrowserPanel {
-            x: min(root.width - self.width - 260px, root.width - self.width - 8px);
+            x: max(8px, min(root.width - self.width - 260px, root.width - self.width - 8px));
             y: 54px;
+            width: min(640px, root.width - 16px);
+            height: min(490px, root.height - 62px);
             items: root.preset_items;
+            categories: root.preset_categories;
+            filter-category <=> root.preset_filter_category;
+            query <=> root.preset_query;
+            folder: root.preset_folder;
+            scan-status: root.preset_scan_status;
+            filter-changed => { root.preset_filter_changed(); }
             save-name <=> root.preset_save_name;
             author <=> root.preset_author;
             category <=> root.preset_category;

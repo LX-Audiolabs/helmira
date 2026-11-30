@@ -3,7 +3,7 @@
   "version": 3,
   "name": "Pluck",
   "author": "LX Audiolabs",
-  "category": "Factory",
+  "category": "Pluck",
   "parameters": {
     "2": 0.001,
     "3": 0.22,

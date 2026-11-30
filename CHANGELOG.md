@@ -6,8 +6,20 @@ against the versions distributed by the maintainer. Release dates are omitted.
 
 ## 0.1.6 — Unreleased
 
+### Added
+
+- Two-column preset browser with category navigation, case-insensitive name
+  search, an empty-result state, and independent category selection when saving.
+  Custom categories remain supported.
+- Recursive discovery of native v3 presets in the user preset directory,
+  including separate sound packs. Designer and relative path distinguish
+  duplicate names; unreadable or invalid files are counted and skipped.
+
 ### Changed
 
+- Embed only Init in the plugin and CLAP factory discovery. Move the five
+  existing example sounds into a separate Starter Pack with musical categories;
+  local packaging produces a separate preset zip. Host project state is unchanged.
 - Adopt AURA 0.15.0 and raise the minimum Rust version to 1.95.
 - Document the tested AURA revision and add Windows source checks for the public code mirror.
 - Include the original OFL license texts for the bundled Noto Sans and Selawik fonts.

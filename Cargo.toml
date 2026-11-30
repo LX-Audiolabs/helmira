@@ -38,4 +38,4 @@ windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_Co
 lx-aura-build = { workspace = true }
 
 [dev-dependencies]
-i-slint-backend-testing = "=1.19.1"
+i-slint-backend-testing = { version = "=1.19.1", features = ["renderer-software"] }

@@ -18,6 +18,7 @@ mod editor;
 mod file_dialog;
 mod fx_bus;
 mod preset;
+mod preset_browser;
 mod state;
 mod voice;
 
@@ -1385,7 +1386,7 @@ impl PluginLogic for Helmira {
     }
 
     fn factory_presets() -> &'static [FactoryPreset] {
-        static PRESETS: std::sync::OnceLock<[FactoryPreset; 6]> = std::sync::OnceLock::new();
+        static PRESETS: std::sync::OnceLock<[FactoryPreset; 1]> = std::sync::OnceLock::new();
         PRESETS
             .get_or_init(|| {
                 let load = |text: &str| {
@@ -1396,50 +1397,13 @@ impl PluginLogic for Helmira {
                     params.restore_values(&preset.values.into_iter().collect::<Vec<_>>());
                     Box::leak(state::save(&params).into_boxed_slice()) as &'static [u8]
                 };
-                [
-                    FactoryPreset {
-                        key: "init",
-                        name: "Init",
-                        state: FactoryPresetState::Blob(load(include_str!(
-                            "../presets/factory/Init.helmira"
-                        ))),
-                    },
-                    FactoryPreset {
-                        key: "basic-saw",
-                        name: "Basic Saw",
-                        state: FactoryPresetState::Blob(load(include_str!(
-                            "../presets/factory/Basic Saw.helmira"
-                        ))),
-                    },
-                    FactoryPreset {
-                        key: "warm-pad",
-                        name: "Warm Pad",
-                        state: FactoryPresetState::Blob(load(include_str!(
-                            "../presets/factory/Warm Pad.helmira"
-                        ))),
-                    },
-                    FactoryPreset {
-                        key: "mono-bass",
-                        name: "Mono Bass",
-                        state: FactoryPresetState::Blob(load(include_str!(
-                            "../presets/factory/Mono Bass.helmira"
-                        ))),
-                    },
-                    FactoryPreset {
-                        key: "pluck",
-                        name: "Pluck",
-                        state: FactoryPresetState::Blob(load(include_str!(
-                            "../presets/factory/Pluck.helmira"
-                        ))),
-                    },
-                    FactoryPreset {
-                        key: "noise-hit",
-                        name: "Noise Hit",
-                        state: FactoryPresetState::Blob(load(include_str!(
-                            "../presets/factory/Noise Hit.helmira"
-                        ))),
-                    },
-                ]
+                [FactoryPreset {
+                    key: "init",
+                    name: "Init",
+                    state: FactoryPresetState::Blob(load(include_str!(
+                        "../presets/factory/Init.helmira"
+                    ))),
+                }]
             })
             .as_slice()
     }
@@ -1658,11 +1622,12 @@ mod tests {
     #[test]
     fn basic_saw_factory_preset_sets_playable_values() {
         let params = HelmiraParams::default();
-        let preset = Helmira::factory_presets()
-            .iter()
-            .find(|preset| preset.key == "basic-saw")
-            .expect("Basic Saw preset");
-        assert!(Helmira::apply_factory_preset(&params, preset));
+        let preset = preset::parse_native(
+            include_bytes!("../presets/Starter Pack/Basic Saw.helmira"),
+            &params,
+        )
+        .expect("Basic Saw pack preset");
+        params.restore_values(&preset.values.into_iter().collect::<Vec<_>>());
         assert!(!params.legacy_modulation.load(Ordering::Relaxed));
         assert_eq!(params.get_plain(9), Some(4.0));
         assert_eq!(params.get_plain(6), Some(0.7));
@@ -1675,33 +1640,45 @@ mod tests {
     }
 
     #[test]
-    fn factory_presets_include_new_pack_keys() {
+    fn factory_presets_embed_only_init() {
         let keys: Vec<_> = Helmira::factory_presets()
             .iter()
             .map(|preset| preset.key)
             .collect();
-        for key in ["warm-pad", "mono-bass", "pluck", "noise-hit"] {
-            assert!(keys.contains(&key), "missing {key}");
-        }
+        assert_eq!(keys, ["init"]);
     }
 
     #[test]
     fn new_factory_presets_are_audible_and_differ_from_init() {
-        let render = |key: &str| {
+        let render = |bytes: &[u8]| {
             let params = HelmiraParams::default();
-            let preset = Helmira::factory_presets()
-                .iter()
-                .find(|preset| preset.key == key)
-                .expect("factory preset");
-            assert!(Helmira::apply_factory_preset(&params, preset));
+            let preset = preset::parse_native(bytes, &params).expect("pack preset");
+            params.restore_values(&preset.values.into_iter().collect::<Vec<_>>());
             let mut state = Helmira::init(&params, 48_000.0);
             let mut notes = NoteBuffer::new();
             notes.push(NoteEvent::on(0, 1, 60, 1.0));
             render_block(&mut state, &params, notes, 8192, 48_000.0).0
         };
-        let init = render("init");
-        for key in ["warm-pad", "mono-bass", "pluck", "noise-hit"] {
-            let samples = render(key);
+        let init = render(preset_browser::INIT);
+        for (key, bytes) in [
+            (
+                "warm-pad",
+                include_bytes!("../presets/Starter Pack/Warm Pad.helmira").as_slice(),
+            ),
+            (
+                "mono-bass",
+                include_bytes!("../presets/Starter Pack/Mono Bass.helmira").as_slice(),
+            ),
+            (
+                "pluck",
+                include_bytes!("../presets/Starter Pack/Pluck.helmira").as_slice(),
+            ),
+            (
+                "noise-hit",
+                include_bytes!("../presets/Starter Pack/Noise Hit.helmira").as_slice(),
+            ),
+        ] {
+            let samples = render(bytes);
             assert!(signal_energy(&samples) > 1e-4, "{key} is silent");
             assert!(
                 samples

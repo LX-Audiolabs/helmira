@@ -11,6 +11,7 @@ use aura::prelude::*;
 use aura_editor::typed::{LxPluginContext, LxSlintEditor};
 use aura_editor::ui_zoom::{UiZoom, apply_ui_zoom};
 
+use crate::preset_browser::{Catalog, Entry as PresetEntry};
 use crate::{HelmiraParams, load_mod_source_display, load_playhead};
 use crate::{file_dialog, preset};
 
@@ -990,14 +991,26 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
             let current = Rc::new(RefCell::new(initial));
             let active_path = Rc::new(RefCell::new(None::<PathBuf>));
             let entries = Rc::new(RefCell::new(Vec::<PresetEntry>::new()));
-            refresh_browser_ui(&ui, &ctx.params, &entries);
+            let catalog = Rc::new(RefCell::new(Catalog::init(&ctx.params)));
+            refresh_browser_ui(&ui, &ctx.params, &catalog, &entries);
             {
                 let weak = ui.as_weak();
                 let entries = entries.clone();
+                let catalog = catalog.clone();
                 let params = Arc::clone(&ctx.params);
                 ui.on_preset_refresh(move || {
                     if let Some(ui) = weak.upgrade() {
-                        refresh_browser_ui(&ui, &params, &entries);
+                        refresh_browser_ui(&ui, &params, &catalog, &entries);
+                    }
+                });
+            }
+            {
+                let weak = ui.as_weak();
+                let entries = entries.clone();
+                let catalog = catalog.clone();
+                ui.on_preset_filter_changed(move || {
+                    if let Some(ui) = weak.upgrade() {
+                        filter_browser_ui(&ui, &catalog.borrow(), &entries);
                     }
                 });
             }
@@ -1014,15 +1027,7 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
                     let Some(entry) = entries.borrow().get(index as usize).cloned() else {
                         return;
                     };
-                    let bytes = match entry {
-                        PresetEntry::Factory(key) => factory_text(key)
-                            .map(|s| s.as_bytes().to_vec())
-                            .ok_or("Factory-Preset fehlt".to_string())
-                            .map(|bytes| (bytes, None)),
-                        PresetEntry::User(path) => std::fs::read(&path)
-                            .map_err(|e| e.to_string())
-                            .map(|bytes| (bytes, Some(path))),
-                    };
+                    let bytes = entry.read();
                     match bytes.and_then(|(b, path)| {
                         preset::parse_native(&b, &*ctx.params).map(|preset| (preset, path))
                     }) {
@@ -1061,6 +1066,7 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
                 let current = current.clone();
                 let active_path = active_path.clone();
                 let entries = entries.clone();
+                let catalog = catalog.clone();
                 let ctx = ctx.clone();
                 ui.on_preset_save(move |name| {
                     let Some(ui) = weak.upgrade() else {
@@ -1088,7 +1094,7 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
                             ui.set_preset_menu_open(false);
                             *current.borrow_mut() = preset;
                             *active_path.borrow_mut() = Some(path);
-                            refresh_browser_ui(&ui, &ctx.params, &entries);
+                            refresh_browser_ui(&ui, &ctx.params, &catalog, &entries);
                         }
                         Err(error) => show_preset_error(&ui, "Speichern", &error),
                     }
@@ -1457,20 +1463,219 @@ fn plain_sync_required(current: f32, value: f32, id: u32) -> bool {
     (value - current).abs() > epsilon
 }
 
-#[derive(Clone)]
-enum PresetEntry {
-    Factory(&'static str),
-    User(PathBuf),
-}
-
 fn refresh_browser_ui(
     ui: &AppWindow,
     params: &HelmiraParams,
+    catalog: &Rc<RefCell<Catalog>>,
     entries: &Rc<RefCell<Vec<PresetEntry>>>,
 ) {
-    let (new_entries, labels) = browser_entries(params);
-    *entries.borrow_mut() = new_entries;
+    let scanned = match user_preset_dir() {
+        Ok(dir) => {
+            ui.set_preset_folder(dir.display().to_string().into());
+            Catalog::scan(&dir, params)
+        }
+        Err(error) => {
+            ui.set_preset_folder(error.into());
+            Catalog::init(params)
+        }
+    };
+    ui.set_preset_scan_status(if scanned.skipped == 0 {
+        "".into()
+    } else {
+        format!(
+            "{} Dateien/Ordner nicht lesbar oder ungültig",
+            scanned.skipped
+        )
+        .into()
+    });
+    let categories = scanned.categories();
+    if !categories
+        .iter()
+        .any(|category| category == ui.get_preset_filter_category().as_str())
+    {
+        ui.set_preset_filter_category("".into());
+    }
+    ui.set_preset_categories(slint::ModelRc::new(slint::VecModel::from(
+        categories
+            .into_iter()
+            .map(slint::SharedString::from)
+            .collect::<Vec<_>>(),
+    )));
+    filter_browser_ui(ui, &scanned, entries);
+    *catalog.borrow_mut() = scanned;
+}
+
+fn filter_browser_ui(ui: &AppWindow, catalog: &Catalog, entries: &Rc<RefCell<Vec<PresetEntry>>>) {
+    let visible = catalog.visible(&ui.get_preset_filter_category(), &ui.get_preset_query());
+    let labels = visible
+        .iter()
+        .map(|entry| entry.label().into())
+        .collect::<Vec<_>>();
+    *entries.borrow_mut() = visible;
     ui.set_preset_items(slint::ModelRc::new(slint::VecModel::from(labels)));
+}
+
+#[cfg(test)]
+mod preset_browser_tests {
+    use super::*;
+    use slint::{ComponentHandle, Model};
+
+    slint::slint! {
+        #[edition = "1.19"]
+        import { PresetBrowserPanel } from "ui/preset_browser.slint";
+        export component BrowserProbe inherits Window {
+            width: 640px; height: 490px;
+            in property <[string]> categories: ["Init", "Bass", "Pad"];
+            in property <[string]> items: ["Deep Bass\nBass · Tester · Pack/Deep Bass.helmira"];
+            in-out property <string> query <=> panel.query;
+            in-out property <string> filter-category <=> panel.filter-category;
+            in-out property <string> save-category <=> panel.category;
+            callback filter-updated();
+            callback selected(int);
+            panel := PresetBrowserPanel {
+                categories: root.categories;
+                items: root.items;
+                save-name: "My Sound";
+                author: "LX Audiolabs";
+                folder: "C:/Users/Musician/AppData/Roaming/LX Audiolabs/Helmira/Presets";
+                filter-changed => { root.filter-updated(); }
+                select(index) => { root.selected(index); }
+            }
+        }
+    }
+
+    fn click(ui: &BrowserProbe, x: f32, y: f32) {
+        use slint::platform::{PointerEventButton, WindowEvent};
+        let position = slint::LogicalPosition::new(x, y);
+        ui.window()
+            .dispatch_event(WindowEvent::PointerMoved { position });
+        ui.window().dispatch_event(WindowEvent::PointerPressed {
+            position,
+            button: PointerEventButton::Left,
+        });
+        ui.window().dispatch_event(WindowEvent::PointerReleased {
+            position,
+            button: PointerEventButton::Left,
+        });
+    }
+
+    #[test]
+    fn browser_filter_maps_visible_file_and_keeps_save_category_independent() {
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = AppWindow::new().unwrap();
+        let params = HelmiraParams::default();
+        let dir = tempfile::tempdir().unwrap();
+        let mut patch = preset::parse_native(crate::preset_browser::INIT, &params).unwrap();
+        for (name, category) in [("A Pad", "Pad"), ("Z Bass", "Bass")] {
+            patch.name = name.into();
+            patch.category = category.into();
+            let bytes = preset::serialize_native(&patch, &params).unwrap();
+            write_user_preset(dir.path(), name, &bytes).unwrap();
+        }
+        let catalog = Catalog::scan(dir.path(), &params);
+        let entries = Rc::new(RefCell::new(Vec::new()));
+        ui.set_preset_category("My Category".into());
+        ui.set_preset_filter_category("Bass".into());
+        ui.set_preset_query("bass".into());
+        filter_browser_ui(&ui, &catalog, &entries);
+        assert_eq!(ui.get_preset_items().row_count(), 1);
+        let (bytes, path) = entries.borrow()[0].read().unwrap();
+        assert_eq!(
+            preset::parse_native(&bytes, &params).unwrap().name,
+            "Z Bass"
+        );
+        assert_eq!(path.unwrap(), dir.path().join("Z Bass.helmira"));
+        assert_eq!(ui.get_preset_category(), "My Category");
+        ui.set_preset_query("no match".into());
+        filter_browser_ui(&ui, &catalog, &entries);
+        assert_eq!(ui.get_preset_items().row_count(), 0);
+        assert!(entries.borrow().is_empty());
+    }
+
+    #[test]
+    fn browser_category_click_and_search_emit_filter_updates() {
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = BrowserProbe::new().unwrap();
+        ui.show().unwrap();
+        let updates = Rc::new(Cell::new(0));
+        let observed = updates.clone();
+        ui.on_filter_updated(move || observed.set(observed.get() + 1));
+        // All, Init, then Bass in the category column.
+        click(&ui, 40.0, 146.0);
+        assert_eq!(ui.get_filter_category(), "Bass");
+        assert_eq!(updates.get(), 1);
+        assert_eq!(ui.get_save_category(), "");
+        click(&ui, 60.0, 57.0);
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::KeyPressed { text: "B".into() });
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::KeyReleased { text: "B".into() });
+        assert_eq!(ui.get_query(), "B");
+        assert_eq!(updates.get(), 2);
+    }
+
+    #[test]
+    fn browser_save_category_menu_preserves_custom_text_and_selects_known_category() {
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = BrowserProbe::new().unwrap();
+        ui.set_save_category("Granular".into());
+        ui.show().unwrap();
+        click(&ui, 100.0, 445.0);
+        assert_eq!(ui.get_save_category(), "Granular");
+        // Menu opens upward: Init, Bass, Pad. Choose Bass.
+        click(&ui, 100.0, 398.0);
+        assert_eq!(ui.get_save_category(), "Bass");
+        ui.set_save_category("Custom Texture".into());
+        click(&ui, 100.0, 445.0);
+        assert_eq!(ui.get_save_category(), "Custom Texture");
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::KeyPressed {
+                text: slint::platform::Key::Escape.into(),
+            });
+        assert_eq!(ui.get_save_category(), "Custom Texture");
+    }
+
+    #[test]
+    #[ignore = "writes a UI preview to target/preset-browser.bmp"]
+    fn browser_panel_snapshot() {
+        slint::platform::set_platform(Box::new(i_slint_backend_testing::TestingBackend::new(
+            i_slint_backend_testing::TestingBackendOptions {
+                renderer_name: Some("software".into()),
+                ..Default::default()
+            },
+        )))
+        .unwrap();
+        let ui = BrowserProbe::new().unwrap();
+        ui.set_categories(slint::ModelRc::new(slint::VecModel::from(
+            crate::preset_browser::CATEGORIES
+                .iter()
+                .map(|s| (*s).into())
+                .collect::<Vec<_>>(),
+        )));
+        ui.set_filter_category("Bass".into());
+        ui.set_save_category("Bass".into());
+        ui.show().unwrap();
+        let pixels = ui.window().take_snapshot().unwrap();
+        // Uncompressed 32-bit BMP, bottom-up rows; no extra image dependency.
+        let size = 54 + pixels.width() * pixels.height() * 4;
+        let mut bytes = Vec::with_capacity(size as usize);
+        bytes.extend_from_slice(b"BM");
+        bytes.extend_from_slice(&size.to_le_bytes());
+        bytes.extend_from_slice(&[0; 4]);
+        bytes.extend_from_slice(&54u32.to_le_bytes());
+        bytes.extend_from_slice(&40u32.to_le_bytes());
+        bytes.extend_from_slice(&(pixels.width() as i32).to_le_bytes());
+        bytes.extend_from_slice(&(pixels.height() as i32).to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes());
+        bytes.extend_from_slice(&32u16.to_le_bytes());
+        bytes.extend_from_slice(&[0; 24]);
+        for row in pixels.as_slice().chunks(pixels.width() as usize).rev() {
+            for pixel in row {
+                bytes.extend_from_slice(&[pixel.b, pixel.g, pixel.r, 255]);
+            }
+        }
+        std::fs::write("target/preset-browser.bmp", bytes).unwrap();
+    }
 }
 
 fn install_preset(
@@ -1488,18 +1693,6 @@ fn install_preset(
     *active_path.borrow_mut() = path;
 }
 
-fn factory_text(key: &str) -> Option<&'static str> {
-    match key {
-        "Init" => Some(include_str!("../presets/factory/Init.helmira")),
-        "Basic Saw" => Some(include_str!("../presets/factory/Basic Saw.helmira")),
-        "Warm Pad" => Some(include_str!("../presets/factory/Warm Pad.helmira")),
-        "Mono Bass" => Some(include_str!("../presets/factory/Mono Bass.helmira")),
-        "Pluck" => Some(include_str!("../presets/factory/Pluck.helmira")),
-        "Noise Hit" => Some(include_str!("../presets/factory/Noise Hit.helmira")),
-        _ => None,
-    }
-}
-
 fn user_preset_dir() -> Result<PathBuf, String> {
     #[cfg(windows)]
     let base = std::env::var_os("APPDATA")
@@ -1511,53 +1704,6 @@ fn user_preset_dir() -> Result<PathBuf, String> {
         .ok_or("HOME fehlt")?
         .join(".local/share");
     Ok(base.join("LX Audiolabs").join("Helmira").join("Presets"))
-}
-
-fn browser_entries(params: &HelmiraParams) -> (Vec<PresetEntry>, Vec<slint::SharedString>) {
-    let mut entries = vec![
-        PresetEntry::Factory("Init"),
-        PresetEntry::Factory("Basic Saw"),
-        PresetEntry::Factory("Warm Pad"),
-        PresetEntry::Factory("Mono Bass"),
-        PresetEntry::Factory("Pluck"),
-        PresetEntry::Factory("Noise Hit"),
-    ];
-    let mut labels: Vec<slint::SharedString> = vec![
-        "Factory · Init".into(),
-        "Factory · Basic Saw".into(),
-        "Factory · Warm Pad".into(),
-        "Factory · Mono Bass".into(),
-        "Factory · Pluck".into(),
-        "Factory · Noise Hit".into(),
-    ];
-    if let Ok(dir) = user_preset_dir()
-        && let Ok(files) = std::fs::read_dir(dir)
-    {
-        let mut paths: Vec<_> = files
-            .filter_map(Result::ok)
-            .map(|entry| entry.path())
-            .filter(|path| {
-                path.extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("helmira"))
-            })
-            .collect();
-        paths.sort();
-        for path in paths {
-            let name = std::fs::read(&path)
-                .ok()
-                .and_then(|bytes| preset::parse_native(&bytes, params).ok())
-                .map(|p| p.name)
-                .unwrap_or_else(|| {
-                    path.file_stem()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .into_owned()
-                });
-            labels.push(format!("User · {name}").into());
-            entries.push(PresetEntry::User(path));
-        }
-    }
-    (entries, labels)
 }
 
 fn show_preset(ui: &AppWindow, preset: &preset::Preset) {

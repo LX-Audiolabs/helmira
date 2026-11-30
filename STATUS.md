@@ -16,8 +16,9 @@ Further fixes, host checks, sound comparisons, and presets remain to be done.
 - Stable parameter IDs **1–221**; next free ID **222**. ID 1 is Master.
 - Native presets use **`.helmira` v3 only**. Host-state compatibility is
   separate. No old preset conversion or Helm `.helm` import.
-- Six bundled factory presets: Init, Basic Saw, Warm Pad, Mono Bass, Pluck,
-  Noise Hit. These are a starting set, not a finished factory library.
+- Only Init is embedded and advertised in CLAP factory discovery. Basic Saw,
+  Warm Pad, Mono Bass, Pluck and Noise Hit form a separate Starter Pack.
+  See [preset installation](presets/README.md).
 
 ## Implemented
 
@@ -43,8 +44,12 @@ their respective historical versions, not the current baseline.
 
 ## Still open
 
-- Additional fixes and factory presets; this list does not freeze that work.
-- Expand the factory preset library; planning is the next step.
+- Additional fixes and presets; this list does not freeze that work.
+- Expand the separate preset library, especially with newer synthesis and FX
+  features; sound-design planning is the next step.
+- Host smoke check for the new category browser: filtering, category selection
+  while saving, and loading external packs. Existing synthesis/FX acceptance
+  below remains complete.
 - Deferred and unscheduled: oscillator Width/Pulse Mix and possible MS-20/
   Polivoks filter wiring through existing AURA primitives.
 - Native Linux/macOS runtime validation and native preset Open dialogs:

@@ -5,47 +5,78 @@ import { ScrollView } from "std-widgets.slint";
 // Trigger only lives in the header. The open panel is a Window-level overlay in
 // main.slint (same pattern as LFO menus) so hits are not eaten by the body ScrollView
 // under a 38px header slot.
-
 export component PresetBrowser inherits Rectangle {
     in property <string> current-name: "Init";
     // in-out so AppWindow can close via backdrop click
     in-out property <bool> open: false;
-
     callback toggle();
-
     width: 200px;
     height: 38px;
     horizontal-stretch: 0;
     clip: false;
     background: transparent;
-
     LxSelectTrigger {
         y: 7px;
         trigger-width: 200px;
         text: root.current-name;
-        clicked => {
-            root.open = !root.open;
-            root.toggle();
+        clicked => { root.open = !root.open; root.toggle(); }
+    }
+}
+
+// Same keyboard and pointer behavior for category and preset rows.
+export component PresetListRow inherits FocusScope {
+    in property <string> label;
+    in property <bool> selected: false;
+    callback activated();
+    height: 25px;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.activated(); }
+    Rectangle {
+        background: root.selected ? Lx.control-active : (pick.has-hover ? Lx.control : transparent);
+        border-radius: 3px;
+        border-width: root.has-focus ? 1px : 0px;
+        border-color: Lx.amber;
+        Text {
+            x: 7px; width: parent.width - 14px; height: 100%;
+            text: root.label;
+            color: root.selected ? Lx.amber-hot : Lx.text-secondary;
+            font-size: 11px;
+            vertical-alignment: center;
+            overflow: elide;
         }
+        pick := TouchArea { clicked => { root.focus(); root.activated(); } }
+    }
+    key-pressed(event) => {
+        if event.text == "\n" || event.text == " " {
+            root.activated();
+            return accept;
+        }
+        return reject;
     }
 }
 
 /// Full preset panel — parent must be a full-window overlay so hit-testing works.
 export component PresetBrowserPanel inherits Rectangle {
     in property <[string]> items: [];
+    in property <[string]> categories: [];
     in property <string> report: "";
+    in property <string> folder: "";
+    in property <string> scan-status: "";
+    in-out property <string> filter-category: "";
+    in-out property <string> query: "";
     in-out property <string> save-name: "";
     in-out property <string> author: "";
     in-out property <string> category: "";
-
+    private property <bool> category-menu-open: false;
     callback refresh();
+    callback filter-changed();
     callback select(int);
     callback open-file();
     callback save(string);
     callback dismiss();
-
-    width: 300px;
-    height: content.preferred-height;
+    width: 640px;
+    height: 490px;
     background: Lx.section;
     border-width: 1px;
     border-color: Lx.stage-rim;
@@ -54,66 +85,169 @@ export component PresetBrowserPanel inherits Rectangle {
     drop-shadow-offset-y: 4px;
     drop-shadow-blur: 12px;
     drop-shadow-color: Lx.shadow-hard;
-
     // Keep clicks on the panel from dismissing via backdrop.
     TouchArea { }
-
-    content := VerticalLayout {
-        padding: 8px;
-        spacing: 5px;
-        alignment: start;
-        Text { text: "PRESETS"; color: Lx.amber-hot; font-size: 10px; font-weight: 700; }
-        ScrollView {
-            height: min(174px, max(23px, root.items.length * 24px - 1px));
-            vertical-stretch: 0;
-            VerticalLayout {
-                y: 0px;
-                alignment: start;
-                spacing: 1px;
-                for item[index] in root.items: Rectangle {
-                    height: 23px;
-                    background: pick.has-hover ? Lx.control : transparent;
-                    Text {
-                        x: 6px; width: parent.width - 12px; height: 100%;
-                        text: item; color: Lx.text-secondary; font-size: 11px;
-                        vertical-alignment: center; overflow: elide;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        HorizontalLayout {
+            height: 24px;
+            Text { text: "PRESETS"; color: Lx.amber-hot; font-size: 11px; font-weight: 700; vertical-alignment: center; }
+            LxButton { text: "Neu einlesen"; clicked => { root.refresh(); } }
+            LxButton { text: "Schließen"; clicked => { root.dismiss(); } }
+        }
+        HorizontalLayout {
+            height: 26px;
+            spacing: 6px;
+            LxLineEdit {
+                text <=> root.query;
+                placeholder-text: "Presetname suchen …";
+                edited(_) => { root.filter-changed(); }
+            }
+            LxButton {
+                text: "Zurücksetzen";
+                clicked => { root.query = ""; root.filter-category = ""; root.filter-changed(); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Rectangle {
+                width: 126px;
+                background: Lx.well-lo;
+                border-radius: 3px;
+                ScrollView {
+                    width: 100%; height: 100%;
+                    VerticalLayout {
+                        padding: 4px;
+                        spacing: 1px;
+                        alignment: start;
+                        PresetListRow {
+                            label: "Alle";
+                            selected: root.filter-category == "";
+                            activated => { root.filter-category = ""; root.filter-changed(); }
+                        }
+                        for category in root.categories: PresetListRow {
+                            label: category;
+                            selected: root.filter-category == category;
+                            activated => { root.filter-category = category; root.filter-changed(); }
+                        }
                     }
-                    pick := TouchArea { clicked => { root.select(index); root.dismiss(); } }
+                }
+            }
+            Rectangle {
+                background: Lx.well-lo;
+                border-radius: 3px;
+                ScrollView {
+                    width: 100%; height: 100%;
+                    VerticalLayout {
+                        padding: 4px;
+                        spacing: 2px;
+                        alignment: start;
+                        for item[index] in root.items: PresetListRow {
+                            height: 42px;
+                            label: item;
+                            activated => { root.select(index); }
+                        }
+                        if root.items.length == 0: Text {
+                            text: "Keine passenden Presets.\nSuche oder Kategorie ändern.";
+                            color: Lx.text-muted;
+                            font-size: 11px;
+                            wrap: word-wrap;
+                        }
+                    }
                 }
             }
         }
         HorizontalLayout {
-            spacing: 4px;
-            LxButton { text: "Öffnen"; clicked => { root.open-file(); } }
+            height: 24px;
+            Text {
+                text: root.items.length + (root.items.length == 1 ? " Preset" : " Presets");
+                color: Lx.text-muted; font-size: 10px; vertical-alignment: center;
+            }
+            LxButton { text: "Datei öffnen …"; clicked => { root.open-file(); } }
         }
+        Rectangle { height: 1px; background: Lx.stage-rim; }
+        Text { text: "SOUND SPEICHERN"; color: Lx.text-muted; font-size: 9px; font-weight: 700; }
         HorizontalLayout {
-            spacing: 4px;
+            height: 24px;
+            spacing: 6px;
             LxLineEdit {
                 text <=> root.save-name;
                 placeholder-text: "Presetname";
                 accepted(t) => { root.save(t); }
             }
-            LxButton { text: "Speichern"; clicked => { root.save(root.save-name); } }
+            LxLineEdit { text <=> root.author; placeholder-text: "Designer"; }
+            LxButton { text: "Speichern"; primary: true; clicked => { root.save(root.save-name); } }
         }
         HorizontalLayout {
-            spacing: 4px;
-            LxLineEdit {
-                text <=> root.author;
-                placeholder-text: "Designer";
+            height: 24px;
+            spacing: 6px;
+            Text { text: "Kategorie"; color: Lx.text-muted; font-size: 10px; vertical-alignment: center; }
+            FocusScope {
+                width: 160px;
+                height: 24px;
+                category-trigger := LxSelectTrigger {
+                    trigger-width: 160px;
+                    text: root.category;
+                    placeholder: "Kategorie wählen …";
+                    clicked => { root.category-menu-open = true; }
+                }
+                key-pressed(event) => {
+                    if event.text == "\n" || event.text == " " {
+                        root.category-menu-open = true;
+                        return accept;
+                    }
+                    return reject;
+                }
             }
-            LxLineEdit {
-                text <=> root.category;
-                placeholder-text: "Kategorie";
-            }
+            LxLineEdit { text <=> root.category; placeholder-text: "Eigene Kategorie …"; }
+        }
+        Text {
+            text: "Preset-Ordner: " + root.folder;
+            color: Lx.text-muted; font-size: 9px; wrap: word-wrap;
+        }
+        if root.scan-status != "": Text {
+            text: root.scan-status; color: Lx.amber-hot; font-size: 9px; wrap: word-wrap;
         }
         if root.report != "": ScrollView {
-            height: 72px;
+            height: 36px;
             vertical-stretch: 0;
-            Text {
-                text: root.report;
-                color: Lx.text-muted;
-                font-size: 9px;
-                wrap: word-wrap;
+            Text { text: root.report; color: Lx.text-muted; font-size: 9px; wrap: word-wrap; }
+        }
+    }
+    // Keep category picking inside the same window, like the main browser overlay.
+    if root.category-menu-open: FocusScope {
+        width: root.width;
+        height: root.height;
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.category-menu-open = false;
+                return accept;
+            }
+            return reject;
+        }
+        TouchArea { clicked => { root.category-menu-open = false; } }
+        Rectangle {
+            x: category-trigger.absolute-position.x - root.absolute-position.x;
+            y: max(8px, category-trigger.absolute-position.y - root.absolute-position.y - self.height - 4px);
+            width: 160px;
+            height: min(220px, root.categories.length * 26px + 8px);
+            background: Lx.section;
+            border-width: 1px;
+            border-color: Lx.stage-rim;
+            ScrollView {
+                width: 100%; height: 100%;
+                VerticalLayout {
+                    padding: 4px;
+                    spacing: 1px;
+                    alignment: start;
+                    for category in root.categories: PresetListRow {
+                        label: category;
+                        selected: root.category == category;
+                        activated => { root.category = category; root.category-menu-open = false; }
+                    }
+                }
             }
         }
     }
