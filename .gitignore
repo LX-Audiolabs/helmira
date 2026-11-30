@@ -13,3 +13,6 @@ AGENTS.md
 
 /.delta/
 .worktrees/
+
+# Local draft patches. Factory Init and shipped packs stay tracked.
+/presets/_wip/

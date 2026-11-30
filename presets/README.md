@@ -26,3 +26,8 @@ directory; saving a same-named sound replaces the file at that location.
 
 `build-local-zip.ps1` creates `Helmira-Starter-Presets-vX.Y.Z.zip` separately
 from the platform CLAP zip. Extract it into the user preset directory.
+
+Authoring happens in the plugin. Saves go to the user preset directory. A patch
+that should ship is copied into `Starter Pack/` (or a later pack folder). Drafts
+may also live in `_wip/`, which is gitignored. Do not put WIP files in factory
+or in a shipped pack.
