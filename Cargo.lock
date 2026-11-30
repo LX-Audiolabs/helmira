@@ -336,7 +336,7 @@ dependencies = [
  "regex",
  "rustc-hash 2.1.3",
  "shlex",
- "syn 2.0.119",
+ "syn 3.0.9",
 ]
 
 [[package]]
@@ -2423,6 +2423,8 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 [[package]]
 name = "lx-aura"
 version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2342bfb278a087a2faabf936a869571750f0dd2dcdc856e94d25846190c2ec22"
 dependencies = [
  "lx-aura-clap",
  "lx-aura-core",
@@ -2435,6 +2437,8 @@ dependencies = [
 [[package]]
 name = "lx-aura-baseview"
 version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "654e35b0c8348efa1224ddea629858ee5b57343c2c8a4b86712393e9fc49c470"
 dependencies = [
  "baseview",
  "copypasta",
@@ -2449,6 +2453,8 @@ dependencies = [
 [[package]]
 name = "lx-aura-build"
 version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2ecd08e64d92237258d50244eb71a900f835ce4f2645052bdb831bc591156c5b"
 dependencies = [
  "slint-build",
 ]
@@ -2456,6 +2462,8 @@ dependencies = [
 [[package]]
 name = "lx-aura-clap"
 version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "accee4867fb0822ed0a99f9ce0cb2a4073d0b420932ddaa9908ae1e05193d689"
 dependencies = [
  "clap-sys",
  "lx-aura-core",
@@ -2465,6 +2473,8 @@ dependencies = [
 [[package]]
 name = "lx-aura-core"
 version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f2a366fe5e5e4839c61a84970942eef0f724c2310e95f9ea6b384d8b9e6ed4ed"
 dependencies = [
  "lx-aura-midi",
  "lx-aura-params",
@@ -2473,6 +2483,8 @@ dependencies = [
 [[package]]
 name = "lx-aura-derive"
 version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1e875cbf5a33fd8742d4d299e7ff6846f04baf8282d15062fabfbb8e04f35d86"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2482,6 +2494,8 @@ dependencies = [
 [[package]]
 name = "lx-aura-dsp"
 version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c7f1d946b43bde310a9054c6196d2c8bc5c3126e2a3788fe3e1d3a0ddced1b40"
 dependencies = [
  "atomic_float",
  "ebur128",
@@ -2499,6 +2513,8 @@ dependencies = [
 [[package]]
 name = "lx-aura-editor"
 version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "571170962378f6fba3eb4ee81b515f7fc69ed3a289ad2f75566cd6a46db28270"
 dependencies = [
  "baseview",
  "i-slint-common",
@@ -2514,10 +2530,14 @@ dependencies = [
 [[package]]
 name = "lx-aura-midi"
 version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ac0299d5ef17e896c2a8463c53ce1fcc00caef6de11e793f518eb6c85f548dc2"
 
 [[package]]
 name = "lx-aura-params"
 version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a9abee27a6ca668b3d15bdd198618d607029643f01524a24f252ebc100886e5d"
 dependencies = [
  "bitflags 2.13.2",
 ]

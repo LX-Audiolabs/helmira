@@ -21,8 +21,8 @@ against the versions distributed by the maintainer. Release dates are omitted.
 - Embed only Init in the plugin and CLAP factory discovery. Move the five
   existing example sounds into a separate Starter Pack with musical categories;
   local packaging produces a separate preset zip. Host project state is unchanged.
-- Adopt AURA 0.15.0 and raise the minimum Rust version to 1.95.
-- Document the tested AURA revision and add Windows source checks for the public code mirror.
+- Adopt AURA 0.15.0 from crates.io and raise the minimum Rust version to 1.95.
+- Add Windows source checks for the public code mirror.
 - Include the original OFL license texts for the bundled Noto Sans and Selawik fonts.
 
 ### Fixed

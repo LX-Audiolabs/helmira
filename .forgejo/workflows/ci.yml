@@ -23,22 +23,6 @@ jobs:
           git -c "http.extraheader=Authorization: Basic $auth" fetch --depth 1 origin main "${{ forgejo.ref }}"
           git checkout --force "${{ forgejo.sha }}"
           test "$(git rev-parse HEAD)" = "${{ forgejo.sha }}"
-      - name: Checkout sibling AURA
-        env:
-          CI_TOKEN: ${{ forgejo.token }}
-        run: |
-          set -euo pipefail
-          auth=$(printf 'oauth2:%s' "$CI_TOKEN" | base64 -w0)
-          if test -f ../AURA/crates/aura/Cargo.toml; then
-            if git -C ../AURA rev-parse --git-dir >/dev/null 2>&1; then
-              git -C ../AURA -c "http.extraheader=Authorization: Basic $auth" fetch --depth 1 \
-                "http://192.168.129.29:3000/LXAudiolabs/aura.git" main
-              git -C ../AURA checkout --force FETCH_HEAD
-            fi
-            exit 0
-          fi
-          git -c "http.extraheader=Authorization: Basic $auth" clone --depth 1 --branch main \
-            "http://192.168.129.29:3000/LXAudiolabs/aura.git" ../AURA
       - name: Check changes and Rust workspace
         run: |
           set -euo pipefail

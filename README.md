@@ -38,7 +38,7 @@ Preset files use **`.helmira` v3 only**, for both factory and user patches. Vers
 
 Host state uses a separate versioned Helmira envelope around AURA state. Older AURA v1/v2 host state retains its plain seconds/Hz values and legacy modulation behavior when loaded or resaved as host state. Existing plain CLAP automation values retain their meaning. Hosts that store normalized automation independently must remap it for the changed ranges/tapers; state migration cannot rewrite those host-owned lanes. Older Helmira builds cannot open the new state/preset format.
 
-The `crates/lx-ui-slint/` directory is a deliberate copy of the LX Audiolabs shared UI library; update it explicitly when adopting shared UI changes. AURA is a path dependency on a sibling `../AURA` checkout (not crates.io). `docs/planning/` is local, Git-ignored migration research.
+The `crates/lx-ui-slint/` directory is a deliberate copy of the LX Audiolabs shared UI library; update it explicitly when adopting shared UI changes. AURA 0.15 comes from crates.io (`lx-aura`, `lx-aura-editor`, `lx-aura-build`); `Cargo.lock` pins the published crates. `docs/planning/` is local, Git-ignored migration research.
 
 ## License
 
@@ -52,12 +52,10 @@ Helmira code is licensed under **GPL-3.0-or-later**. See [LICENSE](LICENSE). Bun
 
 Rust 1.95+, Slint `=1.19.1`, and the Windows MSVC native toolchain (Visual Studio Build Tools with Desktop development with C++) are required. `rust-toolchain.toml` selects stable Rust with rustfmt and Clippy.
 
-AURA 0.15 is a sibling path dependency. [AURA_REVISION](AURA_REVISION) records the exact public commit tested with this source tree; `Cargo.lock` does not pin local path dependencies. From a parent directory, use PowerShell:
+AURA 0.15 comes from crates.io. `Cargo.lock` pins `lx-aura`, `lx-aura-editor`, and `lx-aura-build`. Clone Helmira alone:
 
 ```powershell
 git clone https://github.com/LX-Audiolabs/Helmira.git Helmira
-git clone https://github.com/LX-Audiolabs/aura.git AURA
-git -C AURA checkout --detach (Get-Content Helmira/AURA_REVISION)
 Set-Location Helmira
 $env:RUST_MIN_STACK = '8388608'
 cargo fmt --all -- --check
@@ -66,13 +64,13 @@ cargo test --workspace --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
 
-Keep `Helmira/` and `AURA/` next to each other. When adopting an AURA update, update `AURA_REVISION`, refresh the consumer lockfile as needed, and compare audio renders before accepting sound changes. The Windows GitHub workflow uses the same revision file and commands; it does not publish releases or binaries.
+When adopting an AURA update, refresh the consumer lockfile and compare audio renders before accepting sound changes. The Windows GitHub workflow uses the same commands; it does not publish releases or binaries.
 
 The larger test-thread stack is needed for DSP-state render comparisons. The workspace test command includes doctests; there are currently no executable Rust documentation examples. Linux cross-build tooling exists below, but native Linux/macOS runtime support is not covered by this Windows workflow. The native preset Open dialog is currently Windows-only.
 
 ### CLAP install (Windows)
 
-`aura.toml` holds vendor + install path (same vendor block as the LX catalog). Needs `cargo-aura` on PATH (`cargo install --path ../AURA/tools/cargo-aura`).
+`aura.toml` holds vendor + install path (same vendor block as the LX catalog). Optional local packaging needs `cargo-aura` on PATH, installed from an [AURA](https://github.com/LX-Audiolabs/aura) checkout (`cargo install --path tools/cargo-aura`). `cargo-aura` is not on crates.io.
 
 ```bash
 cargo aura install --clap --release

@@ -9,10 +9,10 @@ Further fixes, host checks, sound comparisons, and presets remain to be done.
 ## Current baseline
 
 - CLAP instrument, ID `com.lx-audiolabs.helmira`; GPL-3.0-or-later code.
-- Rust 1.95+, edition 2024, Slint `=1.19.1`, AURA 0.15.0.
-  [AURA_REVISION](AURA_REVISION) records the tested public framework commit.
-- AURA remains a sibling `../AURA` checkout. The shared `crates/lx-ui-slint/`
-  copy is updated deliberately; font licenses are included beside its assets.
+- Rust 1.95+, edition 2024, Slint `=1.19.1`, AURA 0.15.0 from crates.io.
+  `Cargo.lock` pins `lx-aura`, `lx-aura-editor`, and `lx-aura-build`.
+- The shared `crates/lx-ui-slint/` copy is updated deliberately; font licenses
+  are included beside its assets.
 - Stable parameter IDs **1–221**; next free ID **222**. ID 1 is Master.
 - Native presets use **`.helmira` v3 only**. Host-state compatibility is
   separate. No old preset conversion or Helm `.helm` import.
@@ -69,8 +69,8 @@ User confirmed the previously listed host checks are complete:
 ## Source checks
 
 The Windows GitHub workflow checks formatting, builds the workspace, runs
-tests (including doctests), and runs Clippy with warnings denied. It reads
-the AURA commit from `AURA_REVISION` and publishes no release artifacts.
+tests (including doctests), and runs Clippy with warnings denied. It uses
+the locked crates.io AURA crates and publishes no release artifacts.
 
 For the same local commands and Windows test stack setting, see
 [Build](README.md#build). CLAP host validation remains a separate check;
