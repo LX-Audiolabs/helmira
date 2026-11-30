@@ -71,6 +71,7 @@ export component PresetBrowserPanel inherits Rectangle {
     in-out property <string> author: "";
     in-out property <string> category: "";
     private property <bool> category-menu-open: false;
+    private property <bool> refresh-flash: false;
     callback refresh();
     callback filter-changed();
     callback select(int);
@@ -95,7 +96,19 @@ export component PresetBrowserPanel inherits Rectangle {
         HorizontalLayout {
             height: 24px;
             Text { text: "PRESETS"; color: Lx.amber-hot; font-size: 11px; font-weight: 700; vertical-alignment: center; }
-            LxButton { text: "Neu einlesen"; clicked => { root.refresh(); } }
+            LxButton {
+                text: "Neu einlesen";
+                primary: root.refresh-flash;
+                clicked => {
+                    root.refresh-flash = true;
+                    root.refresh();
+                }
+            }
+            Timer {
+                interval: 220ms;
+                running: root.refresh-flash;
+                triggered => { root.refresh-flash = false; }
+            }
             LxButton { text: "Schließen"; clicked => { root.dismiss(); } }
         }
         HorizontalLayout {
