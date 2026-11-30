@@ -10,8 +10,9 @@ Copy the entire `Starter Pack` folder into your user preset directory:
 - Current non-Windows path: `~/.local/share/LX Audiolabs/Helmira/Presets`
 
 Open the preset browser or click **Neu einlesen**. It scans the directory and
-its subfolders. The full path is also shown in the browser. Installing a pack
-is a manual file copy; the plugin does not download or copy packs automatically.
+its subfolders (max 8 levels, 512 patches, 1 MiB per file). The full path is
+also shown in the browser. Installing a pack is a manual file copy; the plugin
+does not download or copy packs automatically.
 
 Choose a category on the left and search preset names on the right. Categories
 come from each file's `category` field, independently of its folder. Designer

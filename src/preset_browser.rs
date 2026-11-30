@@ -20,6 +20,9 @@ pub(crate) const CATEGORIES: &[&str] = &[
 ];
 const UNCATEGORIZED: &str = "Ohne Kategorie";
 pub(crate) const INIT: &[u8] = include_bytes!("../presets/factory/Init.helmira");
+const MAX_PRESET_BYTES: u64 = 1_048_576;
+const MAX_SCAN_DEPTH: usize = 8;
+const MAX_DISK_ENTRIES: usize = 512;
 
 #[derive(Clone)]
 pub(crate) struct Entry {
@@ -70,8 +73,13 @@ impl Catalog {
 
     pub fn scan(dir: &Path, params: &HelmiraParams) -> Self {
         let mut result = Self::default();
-        let mut pending = vec![dir.to_path_buf()];
-        while let Some(folder) = pending.pop() {
+        let mut pending = vec![(dir.to_path_buf(), 0usize)];
+        while let Some((folder, depth)) = pending.pop() {
+            if result.entries.len() >= MAX_DISK_ENTRIES {
+                result.skipped += 1;
+                pending.clear();
+                break;
+            }
             let files = match std::fs::read_dir(&folder) {
                 Ok(files) => files,
                 Err(error) => {
@@ -82,6 +90,11 @@ impl Catalog {
                 }
             };
             for file in files {
+                if result.entries.len() >= MAX_DISK_ENTRIES {
+                    result.skipped += 1;
+                    pending.clear();
+                    break;
+                }
                 let Ok(file) = file else {
                     result.skipped += 1;
                     continue;
@@ -103,12 +116,20 @@ impl Catalog {
                 }
                 let path = file.path();
                 if metadata.is_dir() {
-                    pending.push(path);
+                    if depth >= MAX_SCAN_DEPTH {
+                        result.skipped += 1;
+                        continue;
+                    }
+                    pending.push((path, depth + 1));
                 } else if metadata.is_file()
                     && path
                         .extension()
                         .is_some_and(|ext| ext.eq_ignore_ascii_case("helmira"))
                 {
+                    if metadata.len() > MAX_PRESET_BYTES {
+                        result.skipped += 1;
+                        continue;
+                    }
                     match std::fs::read(&path)
                         .map_err(|error| error.to_string())
                         .and_then(|bytes| preset::parse_native(&bytes, params))
@@ -242,6 +263,79 @@ mod tests {
         assert_ne!(pads[0].label(), pads[1].label());
         assert!(pads[0].path.as_ref().unwrap().ends_with("A/Same.helmira"));
         assert_ne!(pads[0].read().unwrap().1, pads[1].read().unwrap().1);
+    }
+
+    #[test]
+    fn preset_catalog_skips_oversized_helmira_files() {
+        let dir = tempfile::tempdir().unwrap();
+        patch(dir.path(), "ok.helmira", "Ok", "Bass");
+        let mut huge = serde_json::to_vec(&serde_json::json!({
+            "format": "helmira", "version": 3, "name": "Huge",
+            "author": "Tester", "category": "Bass", "parameters": {}
+        }))
+        .unwrap();
+        huge.resize(1_048_577, b' ');
+        std::fs::write(dir.path().join("huge.helmira"), &huge).unwrap();
+        let catalog = Catalog::scan(dir.path(), &HelmiraParams::default());
+        assert_eq!(catalog.entries.len(), 2); // Init + Ok
+        assert_eq!(catalog.skipped, 1);
+        assert!(catalog.visible("Bass", "huge").is_empty());
+    }
+
+    #[test]
+    fn preset_catalog_skips_folders_deeper_than_eight() {
+        let dir = tempfile::tempdir().unwrap();
+        patch(
+            dir.path(),
+            "d0/d1/d2/d3/d4/d5/d6/d7/ok.helmira",
+            "DeepOk",
+            "Bass",
+        );
+        patch(
+            dir.path(),
+            "d0/d1/d2/d3/d4/d5/d6/d7/d8/too-deep.helmira",
+            "TooDeep",
+            "Bass",
+        );
+        let catalog = Catalog::scan(dir.path(), &HelmiraParams::default());
+        assert_eq!(catalog.visible("Bass", "deepok").len(), 1);
+        assert!(catalog.visible("Bass", "toodeep").is_empty());
+        assert!(catalog.skipped >= 1);
+    }
+
+    #[test]
+    fn preset_catalog_stops_after_512_disk_patches() {
+        let dir = tempfile::tempdir().unwrap();
+        for index in 0..513 {
+            patch(
+                dir.path(),
+                &format!("{index}.helmira"),
+                &format!("Patch {index}"),
+                "Pad",
+            );
+        }
+        let catalog = Catalog::scan(dir.path(), &HelmiraParams::default());
+        assert_eq!(catalog.entries.len(), 513); // Init plus 512 disk patches
+        assert!(catalog.skipped >= 1);
+    }
+
+    #[test]
+    fn preset_catalog_scans_repo_starter_pack() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("presets/Starter Pack");
+        let catalog = Catalog::scan(&dir, &HelmiraParams::default());
+        assert_eq!(catalog.skipped, 0);
+        assert_eq!(catalog.entries.len(), 6); // Init plus five pack files
+        assert_eq!(catalog.visible("Lead", "")[0].name, "Basic Saw");
+        assert_eq!(catalog.visible("Bass", "")[0].name, "Mono Bass");
+        assert_eq!(catalog.visible("Pad", "")[0].name, "Warm Pad");
+        assert_eq!(catalog.visible("Pluck", "")[0].name, "Pluck");
+        assert_eq!(catalog.visible("Percussion", "")[0].name, "Noise Hit");
+        assert!(catalog.entries.iter().skip(1).all(|entry| {
+            entry
+                .path
+                .as_ref()
+                .is_some_and(|path| path.to_string_lossy().contains("Starter Pack"))
+        }));
     }
 
     #[cfg(windows)]

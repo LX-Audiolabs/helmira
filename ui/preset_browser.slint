@@ -27,6 +27,7 @@ export component PresetBrowser inherits Rectangle {
 export component PresetListRow inherits FocusScope {
     in property <string> label;
     in property <bool> selected: false;
+    in property <TextWrap> wrap: no-wrap;
     callback activated();
     height: 25px;
     accessible-role: button;
@@ -44,6 +45,7 @@ export component PresetListRow inherits FocusScope {
             font-size: 11px;
             vertical-alignment: center;
             overflow: elide;
+            wrap: root.wrap;
         }
         pick := TouchArea { clicked => { root.focus(); root.activated(); } }
     }
@@ -146,6 +148,7 @@ export component PresetBrowserPanel inherits Rectangle {
                         for item[index] in root.items: PresetListRow {
                             height: 42px;
                             label: item;
+                            wrap: word-wrap;
                             activated => { root.select(index); }
                         }
                         if root.items.length == 0: Text {

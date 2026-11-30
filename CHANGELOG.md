@@ -13,7 +13,8 @@ against the versions distributed by the maintainer. Release dates are omitted.
   Custom categories remain supported.
 - Recursive discovery of native v3 presets in the user preset directory,
   including separate sound packs. Designer and relative path distinguish
-  duplicate names; unreadable or invalid files are counted and skipped.
+  duplicate names. Scan skips files larger than 1 MiB, folders deeper than
+  eight levels, extra files after 512 patches, and unreadable or invalid files.
 
 ### Changed
 

@@ -1483,7 +1483,7 @@ fn refresh_browser_ui(
         "".into()
     } else {
         format!(
-            "{} Dateien/Ordner nicht lesbar oder ungültig",
+            "{} Dateien/Ordner übersprungen (ungültig, zu groß oder Limit)",
             scanned.skipped
         )
         .into()
