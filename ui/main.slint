@@ -1627,6 +1627,7 @@ export component AppWindow inherits Window {
                                             // Helm filter_shelf: same bar chrome as blend, 3 rasts LOW|BAND|HIGH
                                             if root.ui_filter_engine == 0 && root.ui_style == 2: Text { text: "LOW"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
                                             if root.ui_filter_engine == 0 && root.ui_style == 2: FilterHBar { hover-label: "Shelf";
+                                                indication: root.shelf_indication;
                                                 height: 12px;
                                                 horizontal-stretch: 1;
                                                 value: root.shelf; minimum: 0; maximum: 2; default-value: 0;
@@ -1969,6 +1970,10 @@ export component AppWindow inherits Window {
                                             title: "AMPLITUDE ENVELOPE";
                                             source-id: 0; armed-source: root.armed_mod_src;
                                             has-connection: root.source_has_mod_route(0);
+                                            indication-a: root.amp_a_indication;
+                                            indication-d: root.amp_d_indication;
+                                            indication-s: root.amp_s_indication;
+                                            indication-r: root.amp_r_indication;
                                             dest-base-id: 18;
                                             mod-amount-a: root.route_amount_for(root.armed_mod_src, 18);
                                             mod-unipolar-a: root.route_source_is_unipolar(18);
@@ -2013,6 +2018,10 @@ export component AppWindow inherits Window {
                                             title: "FILTER ENVELOPE";
                                             source-id: 2; armed-source: root.armed_mod_src;
                                             has-connection: root.source_has_mod_route(2);
+                                            indication-a: root.fil_a_indication;
+                                            indication-d: root.fil_d_indication;
+                                            indication-s: root.fil_s_indication;
+                                            indication-r: root.fil_r_indication;
                                             dest-base-id: 26;
                                             mod-amount-a: root.route_amount_for(root.armed_mod_src, 26);
                                             mod-unipolar-a: root.route_source_is_unipolar(26);
@@ -2057,6 +2066,10 @@ export component AppWindow inherits Window {
                                             title: "MODULATION ENVELOPE";
                                             source-id: 1; armed-source: root.armed_mod_src;
                                             has-connection: root.source_has_mod_route(1);
+                                            indication-a: root.mod_a_indication;
+                                            indication-d: root.mod_d_indication;
+                                            indication-s: root.mod_s_indication;
+                                            indication-r: root.mod_r_indication;
                                             dest-base-id: 22;
                                             mod-amount-a: root.route_amount_for(root.armed_mod_src, 22);
                                             mod-unipolar-a: root.route_source_is_unipolar(22);

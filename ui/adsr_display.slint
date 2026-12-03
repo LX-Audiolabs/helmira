@@ -32,6 +32,12 @@ export component AdsrStageBar inherits Rectangle {
     border-color: root.indication != 0 ? Lx.amber : (root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? Lx.green-hi : (root.mod-has-route ? Lx.green-soft : Lx.stage-rim));
     clip: true;
 
+    // Keep mod rim when host indication is on (outer amber + inner green).
+    if root.mod-dest-id >= 0 && root.indication != 0 && (root.mod-armed-source >= 0 || root.mod-has-route): Rectangle {
+        x: 1px; y: 1px; width: parent.width - 2px; height: parent.height - 2px;
+        background: transparent; border-width: 1px; border-color: Lx.green-hi; border-radius: 1px;
+    }
+
     property <float> norm: root.quadratic ? sqrt(clamp(root.value / root.maximum, 0, 1)) : clamp((root.value - root.minimum) / max(root.maximum - root.minimum, 0.0001), 0, 1);
     pure function mod-position(delta: float) -> float {
         return LxModulation.position(root.value, delta, root.mod-dest-id, root.minimum, root.maximum, false, root.quadratic, 0);
@@ -313,6 +319,11 @@ export component AdsrDisplay inherits Rectangle {
     in property <bool> mod-has-route-d: false;
     in property <bool> mod-has-route-s: false;
     in property <bool> mod-has-route-r: false;
+    // 0=none 1=mapped 2=automation present 3=both (host param indication)
+    in property <int> indication-a: 0;
+    in property <int> indication-d: 0;
+    in property <int> indication-s: 0;
+    in property <int> indication-r: 0;
     in property <string> title: "ENVELOPE";
     in-out property <float> a: 0.0;
     in-out property <float> d: 2.25;
@@ -559,6 +570,7 @@ export component AdsrDisplay inherits Rectangle {
                     Text { width: 9px; text: "A"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
                     AdsrStageBar {
                         horizontal-stretch: 1;
+                        indication: root.indication-a;
                         mod-armed-source: root.armed-source; mod-dest-id: root.dest-base-id < 0 ? -1 : root.dest-base-id;
                         mod-current-amount: root.mod-amount-a;
                         mod-source-unipolar: root.mod-unipolar-a;
@@ -580,6 +592,7 @@ export component AdsrDisplay inherits Rectangle {
                     Text { width: 9px; text: "D"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
                     AdsrStageBar {
                         horizontal-stretch: 1;
+                        indication: root.indication-d;
                         mod-armed-source: root.armed-source; mod-dest-id: root.dest-base-id < 0 ? -1 : root.dest-base-id + 1;
                         mod-current-amount: root.mod-amount-d;
                         mod-source-unipolar: root.mod-unipolar-d;
@@ -601,6 +614,7 @@ export component AdsrDisplay inherits Rectangle {
                     Text { width: 9px; text: "S"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
                     AdsrStageBar {
                         horizontal-stretch: 1;
+                        indication: root.indication-s;
                         mod-armed-source: root.armed-source; mod-dest-id: root.dest-base-id < 0 ? -1 : root.dest-base-id + 2;
                         mod-current-amount: root.mod-amount-s;
                         mod-source-unipolar: root.mod-unipolar-s;
@@ -617,6 +631,7 @@ export component AdsrDisplay inherits Rectangle {
                     Text { width: 9px; text: "R"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
                     AdsrStageBar {
                         horizontal-stretch: 1;
+                        indication: root.indication-r;
                         mod-armed-source: root.armed-source; mod-dest-id: root.dest-base-id < 0 ? -1 : root.dest-base-id + 3;
                         mod-current-amount: root.mod-amount-r;
                         mod-source-unipolar: root.mod-unipolar-r;

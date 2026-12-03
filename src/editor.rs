@@ -400,7 +400,8 @@ mod mod_route_editor_tests {
         let ui = AppWindow::new().unwrap();
         let params = HelmiraParams::default();
 
-        // Sample across the table: master, ADSR, FX, route amount, last delay step id.
+        // Prop/sync smoke across table IDs (wired rim: master/amp_a/cutoff/width;
+        // prop-only still host-mappable: route amt, delay_on, delay_steps_r).
         const SAMPLES: &[(u32, fn(&AppWindow) -> i32)] = &[
             (1, AppWindow::get_master_indication),
             (2, AppWindow::get_amp_a_indication),

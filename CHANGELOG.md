@@ -8,10 +8,11 @@ against the versions distributed by the maintainer. Release dates are omitted.
 
 ### Added
 
-- Full-table CLAP param indication: every control in `helmira_controls` syncs
-  host mapping/automation bits into the editor (LxKnob, DragValue, Filter bars,
-  AdsrStageBar). No plugin-side MIDI Learn; mapping stays host-owned (Bitwig,
-  REAPER, FL Studio CLAP).
+- Full-table CLAP param indication sync: every `helmira_controls` stem pushes
+  host mapping/automation bits into editor props. Amber rims on indication-capable
+  widgets (LxKnob, DragValue, Filter bars, ADSR stage bars). Toggles, cycles,
+  wave/step grids, and matrix slots stay host-mappable without dedicated rim chrome.
+  No plugin-side MIDI Learn; mapping stays host-owned (Bitwig, REAPER, FL Studio).
 - Two-column preset browser with category navigation, case-insensitive name
   search, an empty-result state, and independent category selection when saving.
   Custom categories remain supported.
