@@ -87,8 +87,8 @@ Needs `cargo-aura` on PATH. Linux zip from Windows also needs Zig + `cargo-zigbu
 ```powershell
 .\build-local-zip.ps1 -Platform win
 .\build-local-zip.ps1                 # win + linux
-# → dist/Helmira-v0.1.6-win.zip
-# → dist/Helmira-Starter-Presets-v0.1.6.zip (separate sound pack)
+# → dist/Helmira-v0.1.7-win.zip
+# → dist/Helmira-Starter-Presets-v0.1.7.zip (separate sound pack)
 ```
 
 Optional host validation (`-j 1` always):

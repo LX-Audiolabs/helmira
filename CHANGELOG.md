@@ -4,7 +4,7 @@ User-visible changes are recorded here, newest version first.
 Entries for 0.1.1 and 0.1.2 were reconstructed from Git history and corrected
 against the versions distributed by the maintainer. Release dates are omitted.
 
-## 0.1.6 — Unreleased
+## 0.1.7 — Unreleased
 
 ### Added
 
@@ -13,6 +13,13 @@ against the versions distributed by the maintainer. Release dates are omitted.
   widgets (LxKnob, DragValue, Filter bars, ADSR stage bars). Toggles, cycles,
   wave/step grids, and matrix slots stay host-mappable without dedicated rim chrome.
   No plugin-side MIDI Learn; mapping stays host-owned (Bitwig, REAPER, FL Studio).
+
+## 0.1.6
+
+Beta build already shared with testers. Later indication work landed in 0.1.7.
+
+### Added
+
 - Two-column preset browser with category navigation, case-insensitive name
   search, an empty-result state, and independent category selection when saving.
   Custom categories remain supported.
