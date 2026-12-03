@@ -391,6 +391,43 @@ mod mod_route_editor_tests {
         assert_eq!(ui.get_version().as_str(), env!("CARGO_PKG_VERSION"));
     }
 
+    #[test]
+    fn full_table_param_indication_syncs_core_and_edge_controls() {
+        use crate::Helmira;
+        use crate::controls::PLAIN_IDS;
+
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = AppWindow::new().unwrap();
+        let params = HelmiraParams::default();
+
+        // Sample across the table: master, ADSR, FX, route amount, last delay step id.
+        const SAMPLES: &[(u32, fn(&AppWindow) -> i32)] = &[
+            (1, AppWindow::get_master_indication),
+            (2, AppWindow::get_amp_a_indication),
+            (56, AppWindow::get_route_01_amt_indication),
+            (143, AppWindow::get_cutoff_indication),
+            (165, AppWindow::get_delay_on_indication),
+            (206, AppWindow::get_stereo_width_indication),
+            (221, AppWindow::get_delay_steps_r_indication),
+        ];
+
+        for &(id, getter) in SAMPLES {
+            assert!(
+                PLAIN_IDS.contains(&id),
+                "sample id {id} missing from helmira_controls"
+            );
+            assert_eq!(getter(&ui), 0);
+            Helmira::on_param_mapping(&params, id, true);
+            Helmira::on_param_automation(&params, id, 1);
+            sync_param_indications(&ui, &params);
+            assert_eq!(getter(&ui), 3, "id {id} should show mapped|automation");
+            Helmira::on_param_mapping(&params, id, false);
+            Helmira::on_param_automation(&params, id, 0);
+            sync_param_indications(&ui, &params);
+            assert_eq!(getter(&ui), 0, "id {id} should clear");
+        }
+    }
+
     fn click_logo_menu(ui: &AppWindow, x: f32, y: f32) {
         let position = slint::LogicalPosition::new(x, y);
         ui.window()
@@ -1165,35 +1202,7 @@ pub fn create_editor(params: Arc<HelmiraParams>) -> Option<Box<dyn Editor>> {
                     };
                 }
                 helmira_controls!(sync_plain_row);
-                // shortcut: full-table indication later
-                macro_rules! sync_indication_row {
-                    ($(($stem:ident, $id:literal);)*) => {
-                        paste::paste! {
-                            $(
-                                {
-                                    let next = i32::from(ctx.params.indication_code($id));
-                                    if ui.[<get_ $stem _indication>]() != next {
-                                        ui.[<set_ $stem _indication>](next);
-                                    }
-                                }
-                            )*
-                        }
-                    };
-                }
-                sync_indication_row! {
-                    (master, 1);
-                    (osc1_vol, 6);
-                    (osc1_transpose, 7);
-                    (osc2_vol, 10);
-                    (osc2_transpose, 11);
-                    (fil_env_depth, 36);
-                    (cutoff, 143);
-                    (resonance, 144);
-                    (drive, 147);
-                    (mono_floor, 189);
-                    (osc1_tune, 8);
-                    (osc2_tune, 12);
-                }
+                sync_param_indications(ui, &ctx.params);
             }
             // Always drain tap so ring doesn't grow while meters are rate-limited.
             let fresh = ctx.params.output_tap.drain();
@@ -1417,6 +1426,26 @@ fn sync_plain(
         set(value);
     }
     Some(value)
+}
+
+/// Push CLAP param-indication bits (mapped/automation) to every wired control.
+fn sync_param_indications(ui: &AppWindow, params: &HelmiraParams) {
+    use crate::controls::helmira_controls;
+    macro_rules! sync_indication_row {
+        ($(($stem:ident, $id:literal, $_alias:ident);)*) => {
+            paste::paste! {
+                $(
+                    {
+                        let next = i32::from(params.indication_code($id));
+                        if ui.[<get_ $stem _indication>]() != next {
+                            ui.[<set_ $stem _indication>](next);
+                        }
+                    }
+                )*
+            }
+        };
+    }
+    helmira_controls!(sync_indication_row);
 }
 
 fn sync_modulation_display(ui: &AppWindow, params: &HelmiraParams) {

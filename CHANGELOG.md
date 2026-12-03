@@ -8,6 +8,10 @@ against the versions distributed by the maintainer. Release dates are omitted.
 
 ### Added
 
+- Full-table CLAP param indication: every control in `helmira_controls` syncs
+  host mapping/automation bits into the editor (LxKnob, DragValue, Filter bars,
+  AdsrStageBar). No plugin-side MIDI Learn; mapping stays host-owned (Bitwig,
+  REAPER, FL Studio CLAP).
 - Two-column preset browser with category navigation, case-insensitive name
   search, an empty-result state, and independent category selection when saving.
   Custom categories remain supported.

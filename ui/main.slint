@@ -125,6 +125,7 @@ export component AppWindow inherits Window {
     in-out property <int> ui_style: 0;
     in-out property <int> ui_filter_engine: 0;
     in-out property <float> filter_engine: 0;
+    in property <int> filter_engine_indication: 0;
     callback filter_engine_changed(float);
     in-out property <int> ui_shelf: 0;
     in-out property <int> ui_dist_type: 0;
@@ -149,100 +150,174 @@ export component AppWindow inherits Window {
     in property <int> master_indication: 0;
     in-out property <float> mono_floor: 0;
     in-out property <float> stereo_width: 100;
+    in property <int> stereo_width_indication: 0;
     in property <int> mono_floor_indication: 0;
     in-out property <float> osc1_vol: 0.5477226;
     in property <int> osc1_vol_indication: 0;
     in-out property <float> osc1_wave: 4;
+    in property <int> osc1_wave_indication: 0;
     in-out property <float> osc1_transpose: 0;
     in property <int> osc1_transpose_indication: 0;
     in-out property <float> osc1_tune: 0;
     in property <int> osc1_tune_indication: 0;
     in-out property <float> osc1_uni_voices: 1;
+    in property <int> osc1_uni_voices_indication: 0;
     in-out property <float> osc1_uni_detune: 10;
+    in property <int> osc1_uni_detune_indication: 0;
     in-out property <float> osc1_harm: 0;
+    in property <int> osc1_harm_indication: 0;
     in-out property <float> osc1_spread: 0;
+    in property <int> osc1_spread_indication: 0;
     in-out property <float> osc1_supersaw_mix: 0.5;
+    in property <int> osc1_supersaw_mix_indication: 0;
     in-out property <float> osc2_vol: 0.5477226;
     in property <int> osc2_vol_indication: 0;
     in-out property <float> osc2_wave: 4;
+    in property <int> osc2_wave_indication: 0;
     in-out property <float> osc2_transpose: 0;
     in property <int> osc2_transpose_indication: 0;
     in-out property <float> osc2_tune: 0;
     in property <int> osc2_tune_indication: 0;
     in-out property <float> osc2_uni_voices: 1;
+    in property <int> osc2_uni_voices_indication: 0;
     in-out property <float> osc2_uni_detune: 10;
+    in property <int> osc2_uni_detune_indication: 0;
     in-out property <float> osc2_harm: 0;
+    in property <int> osc2_harm_indication: 0;
     in-out property <float> osc2_spread: 0;
+    in property <int> osc2_spread_indication: 0;
     in-out property <float> osc2_supersaw_mix: 0.5;
+    in property <int> osc2_supersaw_mix_indication: 0;
     in-out property <float> cross_mod: 0;
+    in property <int> cross_mod_indication: 0;
     in-out property <float> feedback_amt: 0;
+    in property <int> feedback_amt_indication: 0;
     in-out property <float> feedback_transpose: 0;
+    in property <int> feedback_transpose_indication: 0;
     in-out property <float> feedback_tune: 0;
+    in property <int> feedback_tune_indication: 0;
     in-out property <float> sub_vol: 0;
+    in property <int> sub_vol_indication: 0;
     in-out property <float> sub_wave: 2;
+    in property <int> sub_wave_indication: 0;
     in-out property <float> sub_octave: 0;
+    in property <int> sub_octave_indication: 0;
     in-out property <float> sub_shuffle: 0;
+    in property <int> sub_shuffle_indication: 0;
     in-out property <float> noise_vol: 0;
+    in property <int> noise_vol_indication: 0;
     in-out property <float> noise_color: 0;
+    in property <int> noise_color_indication: 0;
     in-out property <float> filter_on: 0;
+    in property <int> filter_on_indication: 0;
     in-out property <float> cutoff: 80;
     in property <int> cutoff_indication: 0;
     in-out property <float> resonance: 0.5;
     in property <int> resonance_indication: 0;
     in-out property <float> keytrack: 0;
+    in property <int> keytrack_indication: 0;
     in-out property <float> blend: 0;
+    in property <int> blend_indication: 0;
     in-out property <float> drive: 0;
     in property <int> drive_indication: 0;
     in-out property <float> filter_tanh: 0;
+    in property <int> filter_tanh_indication: 0;
     in-out property <float> style: 0;
+    in property <int> style_indication: 0;
     in-out property <float> shelf: 0;
+    in property <int> shelf_indication: 0;
     in-out property <float> fil_env_depth: 0;
     in property <int> fil_env_depth_indication: 0;
     in-out property <float> amp_a: 0.011999957025;
+    in property <int> amp_a_indication: 0;
     in-out property <float> amp_d: 2.25;
+    in property <int> amp_d_indication: 0;
     in-out property <float> amp_s: 1;
+    in property <int> amp_s_indication: 0;
     in-out property <float> amp_r: 0.09;
+    in property <int> amp_r_indication: 0;
     in-out property <float> amp_a_shape: 0;
+    in property <int> amp_a_shape_indication: 0;
     in-out property <float> amp_d_shape: 0;
+    in property <int> amp_d_shape_indication: 0;
     in-out property <float> amp_r_shape: 0;
+    in property <int> amp_r_shape_indication: 0;
     in-out property <float> fil_a: 0;
+    in property <int> fil_a_indication: 0;
     in-out property <float> fil_d: 2.25;
+    in property <int> fil_d_indication: 0;
     in-out property <float> fil_s: 0.5;
+    in property <int> fil_s_indication: 0;
     in-out property <float> fil_r: 2.25;
+    in property <int> fil_r_indication: 0;
     in-out property <float> fil_a_shape: 0;
+    in property <int> fil_a_shape_indication: 0;
     in-out property <float> fil_d_shape: 0;
+    in property <int> fil_d_shape_indication: 0;
     in-out property <float> fil_r_shape: 0;
+    in property <int> fil_r_shape_indication: 0;
     in-out property <float> velocity_track: 0;
+    in property <int> velocity_track_indication: 0;
     in-out property <float> polyphony: 4;
+    in property <int> polyphony_indication: 0;
     in-out property <float> pitch_bend_range: 2;
+    in property <int> pitch_bend_range_indication: 0;
     in-out property <float> portamento: -7;
+    in property <int> portamento_indication: 0;
     in-out property <float> portamento_type: 0;
+    in property <int> portamento_type_indication: 0;
     in-out property <float> legato: 0;
+    in property <int> legato_indication: 0;
     in-out property <float> stutter_on: 0;
+    in property <int> stutter_on_indication: 0;
     in-out property <float> stutter_freq: 3;
+    in property <int> stutter_freq_indication: 0;
     in-out property <float> stutter_sync: 1;
+    in property <int> stutter_sync_indication: 0;
     in-out property <float> stutter_tempo: 8;
+    in property <int> stutter_tempo_indication: 0;
     in-out property <float> stutter_resamp_freq: 1;
+    in property <int> stutter_resamp_freq_indication: 0;
     in-out property <float> stutter_resamp_sync: 1;
+    in property <int> stutter_resamp_sync_indication: 0;
     in-out property <float> stutter_resamp_tempo: 6;
+    in property <int> stutter_resamp_tempo_indication: 0;
     in-out property <float> stutter_soft: 0.2;
+    in property <int> stutter_soft_indication: 0;
     in-out property <float> formant_on: 0;
+    in property <int> formant_on_indication: 0;
     in-out property <float> formant_x: 0.5;
+    in property <int> formant_x_indication: 0;
     in-out property <float> formant_y: 0.5;
+    in property <int> formant_y_indication: 0;
     in-out property <float> dist_on: 0;
+    in property <int> dist_on_indication: 0;
     in-out property <float> dist_type: 0;
+    in property <int> dist_type_indication: 0;
     in-out property <float> dist_drive: 0;
+    in property <int> dist_drive_indication: 0;
     in-out property <float> dist_mix: 1;
+    in property <int> dist_mix_indication: 0;
     in-out property <float> delay_on: 0;
+    in property <int> delay_on_indication: 0;
     in-out property <float> delay_fb: 0.4;
+    in property <int> delay_fb_indication: 0;
     in-out property <float> delay_mix: 0.5;
+    in property <int> delay_mix_indication: 0;
     in-out property <float> delay_freq: 2;
+    in property <int> delay_freq_indication: 0;
     in-out property <float> delay_sync: 1;
+    in property <int> delay_sync_indication: 0;
     in-out property <float> delay_tempo: 9;
+    in property <int> delay_tempo_indication: 0;
     in-out property <float> delay_freq_r: 2;
+    in property <int> delay_freq_r_indication: 0;
     in-out property <float> delay_tempo_r: 9;
+    in property <int> delay_tempo_r_indication: 0;
     in-out property <float> delay_steps_l: 1;
+    in property <int> delay_steps_l_indication: 0;
     in-out property <float> delay_steps_r: 1;
+    in property <int> delay_steps_r_indication: 0;
     property <[string]> delay_units: ["32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
     property <bool> delay_split_units: round(root.delay_tempo) != round(root.delay_tempo_r);
 
@@ -271,140 +346,274 @@ export component AppWindow inherits Window {
         }
     }
     in-out property <float> delay_spread: 0;
+    in property <int> delay_spread_indication: 0;
     in-out property <float> delay_damp: 0;
+    in property <int> delay_damp_indication: 0;
     in-out property <float> delay_style: 0;
+    in property <int> delay_style_indication: 0;
     in-out property <float> reverb_on: 0;
+    in property <int> reverb_on_indication: 0;
     in-out property <float> reverb_damp: 0.5;
+    in property <int> reverb_damp_indication: 0;
     in-out property <float> reverb_mix: 0.5;
+    in property <int> reverb_mix_indication: 0;
     in-out property <float> reverb_fb: 0.85;
+    in property <int> reverb_fb_indication: 0;
     in-out property <float> reverb_pre_delay: 0;
+    in property <int> reverb_pre_delay_indication: 0;
     in-out property <float> reverb_size: 0.5;
+    in property <int> reverb_size_indication: 0;
     in-out property <float> reverb_width: 100;
+    in property <int> reverb_width_indication: 0;
     in-out property <float> arp_on: 0;
+    in property <int> arp_on_indication: 0;
     in-out property <float> arp_freq: 2;
+    in property <int> arp_freq_indication: 0;
     in-out property <float> arp_sync: 1;
+    in property <int> arp_sync_indication: 0;
     in-out property <float> arp_tempo: 9;
+    in property <int> arp_tempo_indication: 0;
     in-out property <float> arp_gate: 0.5;
+    in property <int> arp_gate_indication: 0;
     in-out property <float> arp_octaves: 1;
+    in property <int> arp_octaves_indication: 0;
     in-out property <float> arp_pattern: 0;
+    in property <int> arp_pattern_indication: 0;
     in-out property <float> arp_latch: 0;
+    in property <int> arp_latch_indication: 0;
     in-out property <float> step_num: 8;
+    in property <int> step_num_indication: 0;
     in-out property <float> step_rate: 4;
+    in property <int> step_rate_indication: 0;
     in-out property <float> step_sync: 1;
+    in property <int> step_sync_indication: 0;
     in-out property <float> step_tempo: 7;
+    in property <int> step_tempo_indication: 0;
     in-out property <float> step_retrigger: 2;
+    in property <int> step_retrigger_indication: 0;
     in-out property <float> step_smooth: 0;
+    in property <int> step_smooth_indication: 0;
     in-out property <float> step_play_mode: 0;
+    in property <int> step_play_mode_indication: 0;
     in-out property <float> step_01: 0;
+    in property <int> step_01_indication: 0;
     in-out property <float> step_02: 0;
+    in property <int> step_02_indication: 0;
     in-out property <float> step_03: 0;
+    in property <int> step_03_indication: 0;
     in-out property <float> step_04: 0;
+    in property <int> step_04_indication: 0;
     in-out property <float> step_05: 0;
+    in property <int> step_05_indication: 0;
     in-out property <float> step_06: 0;
+    in property <int> step_06_indication: 0;
     in-out property <float> step_07: 0;
+    in property <int> step_07_indication: 0;
     in-out property <float> step_08: 0;
+    in property <int> step_08_indication: 0;
     in-out property <float> step_09: 0;
+    in property <int> step_09_indication: 0;
     in-out property <float> step_10: 0;
+    in property <int> step_10_indication: 0;
     in-out property <float> step_11: 0;
+    in property <int> step_11_indication: 0;
     in-out property <float> step_12: 0;
+    in property <int> step_12_indication: 0;
     in-out property <float> step_13: 0;
+    in property <int> step_13_indication: 0;
     in-out property <float> step_14: 0;
+    in property <int> step_14_indication: 0;
     in-out property <float> step_15: 0;
+    in property <int> step_15_indication: 0;
     in-out property <float> step_16: 0;
+    in property <int> step_16_indication: 0;
     in-out property <float> step_17: 0;
+    in property <int> step_17_indication: 0;
     in-out property <float> step_18: 0;
+    in property <int> step_18_indication: 0;
     in-out property <float> step_19: 0;
+    in property <int> step_19_indication: 0;
     in-out property <float> step_20: 0;
+    in property <int> step_20_indication: 0;
     in-out property <float> step_21: 0;
+    in property <int> step_21_indication: 0;
     in-out property <float> step_22: 0;
+    in property <int> step_22_indication: 0;
     in-out property <float> step_23: 0;
+    in property <int> step_23_indication: 0;
     in-out property <float> step_24: 0;
+    in property <int> step_24_indication: 0;
     in-out property <float> step_25: 0;
+    in property <int> step_25_indication: 0;
     in-out property <float> step_26: 0;
+    in property <int> step_26_indication: 0;
     in-out property <float> step_27: 0;
+    in property <int> step_27_indication: 0;
     in-out property <float> step_28: 0;
+    in property <int> step_28_indication: 0;
     in-out property <float> step_29: 0;
+    in property <int> step_29_indication: 0;
     in-out property <float> step_30: 0;
+    in property <int> step_30_indication: 0;
     in-out property <float> step_31: 0;
+    in property <int> step_31_indication: 0;
     in-out property <float> step_32: 0;
+    in property <int> step_32_indication: 0;
     in-out property <float> mod_a: 0;
+    in property <int> mod_a_indication: 0;
     in-out property <float> mod_d: 2.25;
+    in property <int> mod_d_indication: 0;
     in-out property <float> mod_s: 0.5;
+    in property <int> mod_s_indication: 0;
     in-out property <float> mod_r: 2.25;
+    in property <int> mod_r_indication: 0;
     in-out property <float> mod_a_shape: 0;
+    in property <int> mod_a_shape_indication: 0;
     in-out property <float> mod_d_shape: 0;
+    in property <int> mod_d_shape_indication: 0;
     in-out property <float> mod_r_shape: 0;
+    in property <int> mod_r_shape_indication: 0;
     in-out property <float> poly_lfo_amp: 1;
+    in property <int> poly_lfo_amp_indication: 0;
     in-out property <float> poly_lfo_freq: 2;
+    in property <int> poly_lfo_freq_indication: 0;
     in-out property <float> poly_lfo_wave: 0;
+    in property <int> poly_lfo_wave_indication: 0;
     in-out property <float> poly_lfo_sync: 1;
+    in property <int> poly_lfo_sync_indication: 0;
     in-out property <float> poly_lfo_tempo: 7;
+    in property <int> poly_lfo_tempo_indication: 0;
     in-out property <float> mono_lfo1_amp: 1;
+    in property <int> mono_lfo1_amp_indication: 0;
     in-out property <float> mono_lfo1_freq: 2;
+    in property <int> mono_lfo1_freq_indication: 0;
     in-out property <float> mono_lfo1_wave: 0;
+    in property <int> mono_lfo1_wave_indication: 0;
     in-out property <float> mono_lfo1_sync: 1;
+    in property <int> mono_lfo1_sync_indication: 0;
     in-out property <float> mono_lfo1_tempo: 6;
+    in property <int> mono_lfo1_tempo_indication: 0;
     in-out property <float> mono_lfo1_retrigger: 2;
+    in property <int> mono_lfo1_retrigger_indication: 0;
     in-out property <float> mono_lfo2_amp: 1;
+    in property <int> mono_lfo2_amp_indication: 0;
     in-out property <float> mono_lfo2_freq: 2;
+    in property <int> mono_lfo2_freq_indication: 0;
     in-out property <float> mono_lfo2_wave: 0;
+    in property <int> mono_lfo2_wave_indication: 0;
     in-out property <float> mono_lfo2_sync: 1;
+    in property <int> mono_lfo2_sync_indication: 0;
     in-out property <float> mono_lfo2_tempo: 7;
+    in property <int> mono_lfo2_tempo_indication: 0;
     in-out property <float> mono_lfo2_retrigger: 2;
+    in property <int> mono_lfo2_retrigger_indication: 0;
     in-out property <float> smooth_rnd_amp: 1;
+    in property <int> smooth_rnd_amp_indication: 0;
     in-out property <float> smooth_rnd_smooth: 0.9;
+    in property <int> smooth_rnd_smooth_indication: 0;
     // Smooth Random rate/sync/tempo wired to CLAP 193-195.
     in-out property <float> smooth_rnd_rate: 1.0;
+    in property <int> smooth_rnd_rate_indication: 0;
     in-out property <float> smooth_rnd_sync: 0;
+    in property <int> smooth_rnd_sync_indication: 0;
     in-out property <float> smooth_rnd_tempo: 7;
+    in property <int> smooth_rnd_tempo_indication: 0;
     in-out property <float> route_01_src: 0;
+    in property <int> route_01_src_indication: 0;
     in-out property <float> route_01_dst: 0;
+    in property <int> route_01_dst_indication: 0;
     in-out property <float> route_01_amt: 0;
+    in property <int> route_01_amt_indication: 0;
     in-out property <float> route_02_src: 0;
+    in property <int> route_02_src_indication: 0;
     in-out property <float> route_02_dst: 0;
+    in property <int> route_02_dst_indication: 0;
     in-out property <float> route_02_amt: 0;
+    in property <int> route_02_amt_indication: 0;
     in-out property <float> route_03_src: 0;
+    in property <int> route_03_src_indication: 0;
     in-out property <float> route_03_dst: 0;
+    in property <int> route_03_dst_indication: 0;
     in-out property <float> route_03_amt: 0;
+    in property <int> route_03_amt_indication: 0;
     in-out property <float> route_04_src: 0;
+    in property <int> route_04_src_indication: 0;
     in-out property <float> route_04_dst: 0;
+    in property <int> route_04_dst_indication: 0;
     in-out property <float> route_04_amt: 0;
+    in property <int> route_04_amt_indication: 0;
     in-out property <float> route_05_src: 0;
+    in property <int> route_05_src_indication: 0;
     in-out property <float> route_05_dst: 0;
+    in property <int> route_05_dst_indication: 0;
     in-out property <float> route_05_amt: 0;
+    in property <int> route_05_amt_indication: 0;
     in-out property <float> route_06_src: 0;
+    in property <int> route_06_src_indication: 0;
     in-out property <float> route_06_dst: 0;
+    in property <int> route_06_dst_indication: 0;
     in-out property <float> route_06_amt: 0;
+    in property <int> route_06_amt_indication: 0;
     in-out property <float> route_07_src: 0;
+    in property <int> route_07_src_indication: 0;
     in-out property <float> route_07_dst: 0;
+    in property <int> route_07_dst_indication: 0;
     in-out property <float> route_07_amt: 0;
+    in property <int> route_07_amt_indication: 0;
     in-out property <float> route_08_src: 0;
+    in property <int> route_08_src_indication: 0;
     in-out property <float> route_08_dst: 0;
+    in property <int> route_08_dst_indication: 0;
     in-out property <float> route_08_amt: 0;
+    in property <int> route_08_amt_indication: 0;
     in-out property <float> route_09_src: 0;
+    in property <int> route_09_src_indication: 0;
     in-out property <float> route_09_dst: 0;
+    in property <int> route_09_dst_indication: 0;
     in-out property <float> route_09_amt: 0;
+    in property <int> route_09_amt_indication: 0;
     in-out property <float> route_10_src: 0;
+    in property <int> route_10_src_indication: 0;
     in-out property <float> route_10_dst: 0;
+    in property <int> route_10_dst_indication: 0;
     in-out property <float> route_10_amt: 0;
+    in property <int> route_10_amt_indication: 0;
     in-out property <float> route_11_src: 0;
+    in property <int> route_11_src_indication: 0;
     in-out property <float> route_11_dst: 0;
+    in property <int> route_11_dst_indication: 0;
     in-out property <float> route_11_amt: 0;
+    in property <int> route_11_amt_indication: 0;
     in-out property <float> route_12_src: 0;
+    in property <int> route_12_src_indication: 0;
     in-out property <float> route_12_dst: 0;
+    in property <int> route_12_dst_indication: 0;
     in-out property <float> route_12_amt: 0;
+    in property <int> route_12_amt_indication: 0;
     in-out property <float> route_13_src: 0;
+    in property <int> route_13_src_indication: 0;
     in-out property <float> route_13_dst: 0;
+    in property <int> route_13_dst_indication: 0;
     in-out property <float> route_13_amt: 0;
+    in property <int> route_13_amt_indication: 0;
     in-out property <float> route_14_src: 0;
+    in property <int> route_14_src_indication: 0;
     in-out property <float> route_14_dst: 0;
+    in property <int> route_14_dst_indication: 0;
     in-out property <float> route_14_amt: 0;
+    in property <int> route_14_amt_indication: 0;
     in-out property <float> route_15_src: 0;
+    in property <int> route_15_src_indication: 0;
     in-out property <float> route_15_dst: 0;
+    in property <int> route_15_dst_indication: 0;
     in-out property <float> route_15_amt: 0;
+    in property <int> route_15_amt_indication: 0;
     in-out property <float> route_16_src: 0;
+    in property <int> route_16_src_indication: 0;
     in-out property <float> route_16_dst: 0;
+    in property <int> route_16_dst_indication: 0;
     in-out property <float> route_16_amt: 0;
+    in property <int> route_16_amt_indication: 0;
 
     pure function mod_src_level(id: int) -> float {
         if id == 0 { return root.mod_src_00; }
@@ -953,6 +1162,8 @@ export component AppWindow inherits Window {
                                                 horizontal-stretch: 0;
                                                 alignment: center;
                                                 LxKnob {
+                                    indication: root.cross_mod_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 7;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 7); mod-source-unipolar: root.route_source_is_unipolar(7); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(7); mod-has-route: root.dest_has_mod_route(7);
@@ -1015,6 +1226,8 @@ export component AppWindow inherits Window {
                                                         spacing: 2px;
                                                         alignment: center;
                                                         if round(root.osc1_wave) != 11: DragValue {
+                                    indication: root.osc1_uni_voices_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 34;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 34); mod-source-unipolar: root.route_source_is_unipolar(34); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(34); mod-has-route: root.dest_has_mod_route(34);
@@ -1025,6 +1238,8 @@ export component AppWindow inherits Window {
                                                         }
                                                         if round(root.osc1_wave) == 11: Text { text: "7"; color: Lx.text; font-size: 11px; width: 22px; height: 16px; horizontal-alignment: center; vertical-alignment: center; }
                                                         DragValue {
+                                    indication: root.osc1_uni_detune_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 35;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 35); mod-source-unipolar: root.route_source_is_unipolar(35); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(35); mod-has-route: root.dest_has_mod_route(35);
@@ -1038,6 +1253,8 @@ export component AppWindow inherits Window {
                                                         spacing: 2px;
                                                         alignment: center;
                                                         DragValue {
+                                    indication: root.osc1_spread_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 38;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 38); mod-source-unipolar: root.route_source_is_unipolar(38); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(38); mod-has-route: root.dest_has_mod_route(38);
@@ -1047,6 +1264,8 @@ export component AppWindow inherits Window {
                                                             changed(v) => { root.osc1_spread_changed(v); }
                                                         }
                                                         if round(root.osc1_wave) == 11: DragValue {
+                                    indication: root.osc1_supersaw_mix_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 40;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 40); mod-source-unipolar: root.route_source_is_unipolar(40); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(40); mod-has-route: root.dest_has_mod_route(40);
@@ -1082,6 +1301,8 @@ export component AppWindow inherits Window {
                                                         spacing: 2px;
                                                         alignment: center;
                                                         if round(root.osc2_wave) != 11: DragValue {
+                                    indication: root.osc2_uni_voices_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 36;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 36); mod-source-unipolar: root.route_source_is_unipolar(36); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(36); mod-has-route: root.dest_has_mod_route(36);
@@ -1092,6 +1313,8 @@ export component AppWindow inherits Window {
                                                         }
                                                         if round(root.osc2_wave) == 11: Text { text: "7"; color: Lx.text; font-size: 11px; width: 22px; height: 16px; horizontal-alignment: center; vertical-alignment: center; }
                                                         DragValue {
+                                    indication: root.osc2_uni_detune_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 37;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 37); mod-source-unipolar: root.route_source_is_unipolar(37); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(37); mod-has-route: root.dest_has_mod_route(37);
@@ -1105,6 +1328,8 @@ export component AppWindow inherits Window {
                                                         spacing: 2px;
                                                         alignment: center;
                                                         DragValue {
+                                    indication: root.osc2_spread_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 39;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 39); mod-source-unipolar: root.route_source_is_unipolar(39); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(39); mod-has-route: root.dest_has_mod_route(39);
@@ -1114,6 +1339,8 @@ export component AppWindow inherits Window {
                                                             changed(v) => { root.osc2_spread_changed(v); }
                                                         }
                                                         if round(root.osc2_wave) == 11: DragValue {
+                                    indication: root.osc2_supersaw_mix_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 41;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 41); mod-source-unipolar: root.route_source_is_unipolar(41); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(41); mod-has-route: root.dest_has_mod_route(41);
@@ -1205,7 +1432,9 @@ export component AppWindow inherits Window {
                                                         Text { text: "SHUFFLE"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
                                                         HorizontalLayout {
                                                             alignment: center;
-                                                            LxKnob { hover-label: "Sub Shuffle";
+                                                            LxKnob {
+                                    indication: root.sub_shuffle_indication;
+ hover-label: "Sub Shuffle";
                                                                 display-multiply: 100; hover-unit: "%";
                                                                 horizontal-stretch: 0;
                                                                 value <=> root.sub_shuffle; minimum: 0; maximum: 1;
@@ -1238,16 +1467,22 @@ export component AppWindow inherits Window {
                                                 spacing: 4px;
                                                 alignment: center;
                                             LxKnob {
+                                    indication: root.feedback_amt_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 8;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 8); mod-source-unipolar: root.route_source_is_unipolar(8); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(8); mod-has-route: root.dest_has_mod_route(8);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Feedback Amount"; display-multiply: 100; hover-unit: "%"; label: "AMOUNT"; value <=> root.feedback_amt; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.feedback_amt_changed(v); } }
                                                 LxKnob {
+                                    indication: root.feedback_transpose_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 42;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 42); mod-source-unipolar: root.route_source_is_unipolar(42); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(42); mod-has-route: root.dest_has_mod_route(42);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Feedback Transpose"; hover-unit: "st"; label: "TRANS"; value <=> root.feedback_transpose; minimum: -24; maximum: 24; step: 1; default-value: 0; small: true; changed(v) => { root.feedback_transpose_changed(v); } }
                                                 LxKnob {
+                                    indication: root.feedback_tune_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 43;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 43); mod-source-unipolar: root.route_source_is_unipolar(43); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(43); mod-has-route: root.dest_has_mod_route(43);
@@ -1292,6 +1527,8 @@ export component AppWindow inherits Window {
                                                 spacing: 5px;
                                                 Text { text: "SUB"; width: 34px; color: Lx.text-label; font-size: 9px; vertical-alignment: center; }
                                                 FilterHBar {
+                                    indication: root.sub_vol_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 5;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 5); mod-source-unipolar: root.route_source_is_unipolar(5); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(5); mod-has-route: root.dest_has_mod_route(5);
@@ -1301,6 +1538,8 @@ export component AppWindow inherits Window {
                                                 spacing: 5px;
                                                 Text { text: "NOISE"; width: 38px; color: Lx.text-label; font-size: 9px; vertical-alignment: center; }
                                                 FilterHBar {
+                                    indication: root.noise_vol_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 6;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 6); mod-source-unipolar: root.route_source_is_unipolar(6); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(6); mod-has-route: root.dest_has_mod_route(6);
@@ -1373,6 +1612,8 @@ export component AppWindow inherits Window {
                                             }
                                             if root.ui_filter_engine != 1 && (root.ui_filter_engine == 2 || root.ui_style != 2): Text { text: "LP"; color: Lx.text-muted; font-size: 9px; vertical-alignment: center; }
                                             if root.ui_filter_engine != 1 && (root.ui_filter_engine == 2 || root.ui_style != 2): FilterHBar {
+                                    indication: root.blend_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 14;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 14); mod-source-unipolar: root.route_source_is_unipolar(14); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(14); mod-has-route: root.dest_has_mod_route(14);
@@ -1516,6 +1757,8 @@ export component AppWindow inherits Window {
                                                     }
                                                 }
                                                 FilterHBar {
+                                    indication: root.keytrack_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 16;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 16); mod-source-unipolar: root.route_source_is_unipolar(16); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(16); mod-has-route: root.dest_has_mod_route(16);
@@ -1577,6 +1820,8 @@ export component AppWindow inherits Window {
                                                         alignment: center;
                                                         // free Hz when sync==0, else tempo division index
                                                         if root.ui_stutter_sync == 0: DragValue {
+                                    indication: root.stutter_freq_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 49;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 49); mod-source-unipolar: root.route_source_is_unipolar(49); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(49); mod-has-route: root.dest_has_mod_route(49);
@@ -1585,7 +1830,9 @@ export component AppWindow inherits Window {
                                                             field-width: 48px; field-height: 20px;
                                                             changed(v) => { root.stutter_freq_changed(v); }
                                                         }
-                                                        if root.ui_stutter_sync != 0: DragValue { hover-label: "Stutter Tempo";
+                                                        if root.ui_stutter_sync != 0: DragValue {
+                                    indication: root.stutter_tempo_indication;
+ hover-label: "Stutter Tempo";
                                                             value <=> root.stutter_tempo; minimum: 6; maximum: 11; step: 1; default-value: 8;
                                                             choices: ["32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
                                                             field-width: 48px; field-height: 20px;
@@ -1606,6 +1853,8 @@ export component AppWindow inherits Window {
                                                         spacing: 2px;
                                                         alignment: center;
                                                         if root.ui_stutter_resamp_sync == 0: DragValue {
+                                    indication: root.stutter_resamp_freq_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 50;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 50); mod-source-unipolar: root.route_source_is_unipolar(50); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(50); mod-has-route: root.dest_has_mod_route(50);
@@ -1614,7 +1863,9 @@ export component AppWindow inherits Window {
                                                             field-width: 48px; field-height: 20px;
                                                             changed(v) => { root.stutter_resamp_freq_changed(v); }
                                                         }
-                                                        if root.ui_stutter_resamp_sync != 0: DragValue { hover-label: "Stutter Resample Tempo";
+                                                        if root.ui_stutter_resamp_sync != 0: DragValue {
+                                    indication: root.stutter_resamp_tempo_indication;
+ hover-label: "Stutter Resample Tempo";
                                                             value <=> root.stutter_resamp_tempo; minimum: 0; maximum: 11; step: 1; default-value: 6;
                                                             choices: ["32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
                                                             field-width: 48px; field-height: 20px;
@@ -1631,6 +1882,8 @@ export component AppWindow inherits Window {
                                             VerticalLayout {
                                                 spacing: 2px;
                                                 FilterHBar {
+                                    indication: root.stutter_soft_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 51;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 51); mod-source-unipolar: root.route_source_is_unipolar(51); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(51); mod-has-route: root.dest_has_mod_route(51);
@@ -1865,6 +2118,8 @@ export component AppWindow inherits Window {
                                             spacing: 4px;
                                             height: 72px;
                                             FilterVBar {
+                                    indication: root.poly_lfo_amp_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 44;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 44); mod-source-unipolar: root.route_source_is_unipolar(44); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(44); mod-has-route: root.dest_has_mod_route(44);
@@ -1893,6 +2148,8 @@ export component AppWindow inherits Window {
                                                 spacing: 2px;
                                                 alignment: center;
                                                 if root.ui_poly_lfo_sync == 0: DragValue {
+                                    indication: root.poly_lfo_freq_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 45;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 45); mod-source-unipolar: root.route_source_is_unipolar(45); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(45); mod-has-route: root.dest_has_mod_route(45);
@@ -1902,6 +2159,8 @@ export component AppWindow inherits Window {
                                                     changed(v) => { root.poly_lfo_freq_changed(v); }
                                                 }
                                                 if root.ui_poly_lfo_sync != 0: DragValue {
+                                    indication: root.poly_lfo_tempo_indication;
+
                                                     hover-label: "Poly LFO Tempo"; field-width: 54px; field-height: 20px;
                                                     choices: ["32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
                                                     value <=> root.poly_lfo_tempo; minimum: 0; maximum: 11; step: 1; default-value: 7;
@@ -1934,6 +2193,8 @@ export component AppWindow inherits Window {
                                             spacing: 4px;
                                             height: 72px;
                                             FilterVBar {
+                                    indication: root.mono_lfo1_amp_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 56;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 56); mod-source-unipolar: root.route_source_is_unipolar(56); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(56); mod-has-route: root.dest_has_mod_route(56);
@@ -1966,6 +2227,8 @@ export component AppWindow inherits Window {
                                                     opened(x, y) => { root.lfo_menu = 2; root.lfo_menu_x = x; root.lfo_menu_y = y; }
                                                 }
                                                 if root.ui_mono_lfo1_sync == 0: DragValue {
+                                    indication: root.mono_lfo1_freq_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 57;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 57); mod-source-unipolar: root.route_source_is_unipolar(57); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(57); mod-has-route: root.dest_has_mod_route(57);
@@ -1975,6 +2238,8 @@ export component AppWindow inherits Window {
                                                     changed(v) => { root.mono_lfo1_freq_changed(v); }
                                                 }
                                                 if root.ui_mono_lfo1_sync != 0: DragValue {
+                                    indication: root.mono_lfo1_tempo_indication;
+
                                                     hover-label: "Mono LFO 1 Tempo"; field-width: 54px; field-height: 20px;
                                                     choices: ["32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
                                                     value <=> root.mono_lfo1_tempo; minimum: 0; maximum: 11; step: 1; default-value: 6;
@@ -2007,6 +2272,8 @@ export component AppWindow inherits Window {
                                             spacing: 4px;
                                             height: 72px;
                                             FilterVBar {
+                                    indication: root.mono_lfo2_amp_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 59;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 59); mod-source-unipolar: root.route_source_is_unipolar(59); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(59); mod-has-route: root.dest_has_mod_route(59);
@@ -2039,6 +2306,8 @@ export component AppWindow inherits Window {
                                                     opened(x, y) => { root.lfo_menu = 4; root.lfo_menu_x = x; root.lfo_menu_y = y; }
                                                 }
                                                 if root.ui_mono_lfo2_sync == 0: DragValue {
+                                    indication: root.mono_lfo2_freq_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 60;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 60); mod-source-unipolar: root.route_source_is_unipolar(60); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(60); mod-has-route: root.dest_has_mod_route(60);
@@ -2048,6 +2317,8 @@ export component AppWindow inherits Window {
                                                     changed(v) => { root.mono_lfo2_freq_changed(v); }
                                                 }
                                                 if root.ui_mono_lfo2_sync != 0: DragValue {
+                                    indication: root.mono_lfo2_tempo_indication;
+
                                                     hover-label: "Mono LFO 2 Tempo"; field-width: 54px; field-height: 20px;
                                                     choices: ["32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
                                                     value <=> root.mono_lfo2_tempo; minimum: 0; maximum: 11; step: 1; default-value: 7;
@@ -2081,6 +2352,8 @@ export component AppWindow inherits Window {
                                             height: 72px;
                                             vertical-stretch: 0;
                                             FilterVBar {
+                                    indication: root.smooth_rnd_amp_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 62;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 62); mod-source-unipolar: root.route_source_is_unipolar(62); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(62); mod-has-route: root.dest_has_mod_route(62);
@@ -2098,6 +2371,8 @@ export component AppWindow inherits Window {
                                                     spacing: 2px;
                                                     alignment: center;
                                                     if root.ui_smooth_rnd_sync == 0: DragValue {
+                                    indication: root.smooth_rnd_rate_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 64;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 64); mod-source-unipolar: root.route_source_is_unipolar(64); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(64); mod-has-route: root.dest_has_mod_route(64);
@@ -2108,6 +2383,8 @@ export component AppWindow inherits Window {
                                                         changed(v) => { root.smooth_rnd_rate_changed(v); }
                                                     }
                                                     if root.ui_smooth_rnd_sync != 0: DragValue {
+                                    indication: root.smooth_rnd_tempo_indication;
+
                                                         hover-label: "Smooth Rnd Tempo";
                                                         field-width: 54px; field-height: 20px;
                                                         // index 0 = Freeze (Vital-style); then 32/1 .. 1/64
@@ -2123,6 +2400,8 @@ export component AppWindow inherits Window {
                                                 Text { text: "FREQUENCY"; font-size: 9px; color: Lx.text-label; horizontal-alignment: center; }
                                             }
                                             LxKnob {
+                                    indication: root.smooth_rnd_smooth_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 63;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 63); mod-source-unipolar: root.route_source_is_unipolar(63); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(63); mod-has-route: root.dest_has_mod_route(63);
@@ -2170,6 +2449,8 @@ export component AppWindow inherits Window {
                                                     spacing: 4px;
                                                     alignment: center;
                                                     DragValue {
+                                    indication: root.step_num_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 67;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 67); mod-source-unipolar: root.route_source_is_unipolar(67); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(67); mod-has-route: root.dest_has_mod_route(67);
@@ -2205,6 +2486,8 @@ export component AppWindow inherits Window {
                                                         opened(x, y) => { root.lfo_menu = 6; root.lfo_menu_x = x; root.lfo_menu_y = y; }
                                                     }
                                                     if root.ui_step_sync == 0: DragValue {
+                                    indication: root.step_rate_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 65;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 65); mod-source-unipolar: root.route_source_is_unipolar(65); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(65); mod-has-route: root.dest_has_mod_route(65);
@@ -2214,6 +2497,8 @@ export component AppWindow inherits Window {
                                                         changed(v) => { root.step_rate_changed(v); }
                                                     }
                                                     if root.ui_step_sync != 0: DragValue {
+                                    indication: root.step_tempo_indication;
+
                                                         hover-label: "Step Tempo"; field-width: 54px; field-height: 20px;
                                                         choices: ["32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
                                                         value <=> root.step_tempo; minimum: 0; maximum: 11; step: 1; default-value: 7;
@@ -2230,6 +2515,8 @@ export component AppWindow inherits Window {
                                                 spacing: 3px;
                                                 Text { text: "SLIDE"; width: 34px; color: Lx.text-label; font-size: 9px; vertical-alignment: center; }
                                                 AdsrStageBar {
+                                    indication: root.step_smooth_indication;
+
                                                     horizontal-stretch: 1;
                                                     hover-label: "Step Slide";
                                                     value <=> root.step_smooth; minimum: 0; maximum: 0.5; default-value: 0;
@@ -2349,6 +2636,8 @@ export component AppWindow inherits Window {
                                             spacing: 2px;
                                             alignment: center;
                                             if root.ui_arp_sync == 0: DragValue {
+                                    indication: root.arp_freq_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 80;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 80); mod-source-unipolar: root.route_source_is_unipolar(80); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(80); mod-has-route: root.dest_has_mod_route(80);
@@ -2358,6 +2647,8 @@ export component AppWindow inherits Window {
                                                 changed(v) => { root.arp_freq_changed(v); }
                                             }
                                             if root.ui_arp_sync != 0: DragValue {
+                                    indication: root.arp_tempo_indication;
+
                                                 hover-label: "Arpeggiator Tempo"; field-width: 54px; field-height: 20px;
                                                 choices: ["32/1", "16/1", "8/1", "4/1", "2/1", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
                                                 value <=> root.arp_tempo; minimum: 0; maximum: 11; step: 1; default-value: 9;
@@ -2369,11 +2660,15 @@ export component AppWindow inherits Window {
                                             }
                                         }
                                         LxKnob {
+                                    indication: root.arp_gate_indication;
+
                                         mod-armed-source: root.armed_mod_src;
                                         mod-dest-id: 81;
                                         mod-current-amount: root.route_amount_for(root.armed_mod_src, 81); mod-source-unipolar: root.route_source_is_unipolar(81); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(81); mod-has-route: root.dest_has_mod_route(81);
                                         mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Arpeggiator Gate"; display-multiply: 100; hover-unit: "%"; value <=> root.arp_gate; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.arp_gate_changed(v); } }
                                         DragValue {
+                                    indication: root.arp_octaves_indication;
+
                                         mod-armed-source: root.armed_mod_src;
                                         mod-dest-id: 82;
                                         mod-current-amount: root.route_amount_for(root.armed_mod_src, 82); mod-source-unipolar: root.route_source_is_unipolar(82); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(82); mod-has-route: root.dest_has_mod_route(82);
@@ -2441,11 +2736,15 @@ export component AppWindow inherits Window {
                                             }
                                         }
                                         LxKnob {
+                                    indication: root.dist_drive_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 68;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 68); mod-source-unipolar: root.route_source_is_unipolar(68); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(68); mod-has-route: root.dest_has_mod_route(68);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Distortion Drive"; label: "DRIVE"; value <=> root.dist_drive; minimum: -30; maximum: 30; default-value: 0; small: true; changed(v) => { root.dist_drive_changed(v); } }
                                         LxKnob {
+                                    indication: root.dist_mix_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 69;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 69); mod-source-unipolar: root.route_source_is_unipolar(69); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(69); mod-has-route: root.dest_has_mod_route(69);
@@ -2469,11 +2768,15 @@ export component AppWindow inherits Window {
                                     HorizontalLayout {
                                         spacing: 4px;
                                         LxKnob {
+                                    indication: root.delay_fb_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 70;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 70); mod-source-unipolar: root.route_source_is_unipolar(70); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(70); mod-has-route: root.dest_has_mod_route(70);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Delay Feedback"; display-multiply: 100; hover-unit: "%"; label: "FB"; value <=> root.delay_fb; minimum: -1; maximum: 1; default-value: 0.4; small: true; changed(v) => { root.delay_fb_changed(v); } }
                                         LxKnob {
+                                    indication: root.delay_mix_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 71;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 71); mod-source-unipolar: root.route_source_is_unipolar(71); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(71); mod-has-route: root.dest_has_mod_route(71);
@@ -2490,6 +2793,8 @@ export component AppWindow inherits Window {
                                                         spacing: 2px;
                                                         Text { text: "L"; font-size: 9px; color: Lx.text-label; vertical-alignment: center; }
                                                         if root.ui_delay_sync == 0: DragValue {
+                                    indication: root.delay_freq_indication;
+
                                                             mod-armed-source: root.armed_mod_src;
                                                             mod-dest-id: 72;
                                                             mod-current-amount: root.route_amount_for(root.armed_mod_src, 72); mod-source-unipolar: root.route_source_is_unipolar(72); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(72); mod-has-route: root.dest_has_mod_route(72);
@@ -2499,6 +2804,8 @@ export component AppWindow inherits Window {
                                                             changed(v) => { root.delay_freq_changed(v); }
                                                         }
                                                         if root.ui_delay_sync != 0: DragValue {
+                                    indication: root.delay_steps_l_indication;
+
                                                             hover-label: "Delay Left Steps"; field-width: 24px; field-height: 18px;
                                                             value <=> root.delay_steps_l; minimum: 1; maximum: 16; step: 1; default-value: 1;
                                                             changed(v) => { root.set_delay_grid_steps(false, v); }
@@ -2512,11 +2819,15 @@ export component AppWindow inherits Window {
                                                         spacing: 2px;
                                                         Text { text: "R"; font-size: 9px; color: Lx.text-label; vertical-alignment: center; }
                                                         if root.ui_delay_sync == 0: DragValue {
+                                    indication: root.delay_freq_r_indication;
+
                                                             hover-label: "Delay Right Frequency"; field-width: 46px; field-height: 18px;
                                                             display-exp2: true; hover-unit: "Hz"; show-unit: true; value <=> root.delay_freq_r; minimum: -2; maximum: 5; default-value: 2;
                                                             changed(v) => { root.delay_freq_r_changed(v); }
                                                         }
                                                         if root.ui_delay_sync != 0: DragValue {
+                                    indication: root.delay_steps_r_indication;
+
                                                             hover-label: "Delay Right Steps"; field-width: 24px; field-height: 18px;
                                                             value <=> root.delay_steps_r; minimum: 1; maximum: 16; step: 1; default-value: 1;
                                                             changed(v) => { root.set_delay_grid_steps(true, v); }
@@ -2531,6 +2842,8 @@ export component AppWindow inherits Window {
                                                     spacing: 2px;
                                                     alignment: center;
                                                     if root.ui_delay_sync != 0: DragValue {
+                                    indication: root.delay_tempo_indication;
+
                                                         hover-label: root.delay_split_units ? "Apply Common Delay Unit" : "Delay Unit";
                                                         field-width: 46px; field-height: 18px;
                                                         choices: root.delay_units;
@@ -2546,11 +2859,15 @@ export component AppWindow inherits Window {
                                             Text { text: root.ui_delay_sync == 0 ? "FREQUENCY" : "TIME"; font-size: 9px; color: Lx.text-label; horizontal-alignment: center; }
                                         }
                                         LxKnob {
+                                    indication: root.delay_spread_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 73;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 73); mod-source-unipolar: root.route_source_is_unipolar(73); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(73); mod-has-route: root.dest_has_mod_route(73);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Delay Spread"; display-multiply: 100; hover-unit: "%"; label: "SPRED"; value <=> root.delay_spread; minimum: -1; maximum: 1; default-value: 0; small: true; changed(v) => { root.delay_spread_changed(v); } }
                                         LxKnob {
+                                    indication: root.delay_damp_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 74;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 74); mod-source-unipolar: root.route_source_is_unipolar(74); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(74); mod-has-route: root.dest_has_mod_route(74);
@@ -2583,31 +2900,43 @@ export component AppWindow inherits Window {
                                     HorizontalLayout {
                                         spacing: 4px;
                                         LxKnob {
+                                    indication: root.reverb_damp_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 75;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 75); mod-source-unipolar: root.route_source_is_unipolar(75); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(75); mod-has-route: root.dest_has_mod_route(75);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Reverb Damp"; label: "DAMP"; value <=> root.reverb_damp; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_damp_changed(v); } }
                                         LxKnob {
+                                    indication: root.reverb_mix_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 76;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 76); mod-source-unipolar: root.route_source_is_unipolar(76); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(76); mod-has-route: root.dest_has_mod_route(76);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Reverb Mix"; display-multiply: 100; hover-unit: "%"; label: "MIX"; value <=> root.reverb_mix; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_mix_changed(v); } }
                                         LxKnob {
+                                    indication: root.reverb_fb_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 77;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 77); mod-source-unipolar: root.route_source_is_unipolar(77); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(77); mod-has-route: root.dest_has_mod_route(77);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Reverb Time"; display-multiply: 100; hover-unit: "%"; label: "TIME"; value <=> root.reverb_fb; minimum: 0; maximum: 1; default-value: 0.85; small: true; changed(v) => { root.reverb_fb_changed(v); } }
                                         LxKnob {
+                                    indication: root.reverb_pre_delay_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 78;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 78); mod-source-unipolar: root.route_source_is_unipolar(78); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(78); mod-has-route: root.dest_has_mod_route(78);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Reverb Pre-Delay"; label: "PRE"; value <=> root.reverb_pre_delay; minimum: 0; maximum: 100; default-value: 0; small: true; changed(v) => { root.reverb_pre_delay_changed(v); } }
                                         LxKnob {
+                                    indication: root.reverb_size_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 79;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 79); mod-source-unipolar: root.route_source_is_unipolar(79); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(79); mod-has-route: root.dest_has_mod_route(79);
                                     mod-amount-changed(s, d, a) => { root.mod_amount_changed(s, d, a); }; mod-inspect(k, id) => { root.open_mod_inspect(k, id); }; hover-label: "Reverb Size"; display-multiply: 100; hover-unit: "%"; label: "SIZE"; value <=> root.reverb_size; minimum: 0; maximum: 1; default-value: 0.5; small: true; changed(v) => { root.reverb_size_changed(v); } }
                                         LxKnob {
+                                    indication: root.reverb_width_indication;
+
                                             hover-label: "Reverb Width"; hover-unit: "%"; label: "WIDTH";
                                             value <=> root.reverb_width; minimum: 0; maximum: 150; default-value: 100;
                                             small: true; changed(v) => { root.reverb_width_changed(v); }
@@ -2633,6 +2962,8 @@ export component AppWindow inherits Window {
                                         horizontal-stretch: 1;
                                         alignment: center;
                                         LxKnob {
+                                    indication: root.polyphony_indication;
+
                                             hover-label: "Polyphony";
                                             label: "VOICES";
                                             value <=> root.polyphony;
@@ -2644,6 +2975,8 @@ export component AppWindow inherits Window {
                                         horizontal-stretch: 1;
                                         alignment: center;
                                         LxKnob {
+                                    indication: root.pitch_bend_range_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 53;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 53); mod-source-unipolar: root.route_source_is_unipolar(53); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(53); mod-has-route: root.dest_has_mod_route(53);
@@ -2665,6 +2998,8 @@ export component AppWindow inherits Window {
                                         HorizontalLayout {
                                             alignment: center;
                                             LxKnob {
+                                    indication: root.velocity_track_indication;
+
                                                 mod-armed-source: root.armed_mod_src;
                                                 mod-dest-id: 52;
                                                 mod-current-amount: root.route_amount_for(root.armed_mod_src, 52); mod-source-unipolar: root.route_source_is_unipolar(52); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(52); mod-has-route: root.dest_has_mod_route(52);
@@ -2681,6 +3016,8 @@ export component AppWindow inherits Window {
                                         horizontal-stretch: 1;
                                         alignment: center;
                                         LxKnob {
+                                    indication: root.stereo_width_indication;
+
                                             hover-label: "Stereo Width"; hover-unit: "%";
                                             label: "WIDTH"; value <=> root.stereo_width;
                                             minimum: 0; maximum: 150; default-value: 100; small: true;
@@ -2714,6 +3051,8 @@ export component AppWindow inherits Window {
                                         horizontal-stretch: 1;
                                         alignment: center;
                                         LxKnob {
+                                    indication: root.portamento_indication;
+
                                     mod-armed-source: root.armed_mod_src;
                                     mod-dest-id: 54;
                                     mod-current-amount: root.route_amount_for(root.armed_mod_src, 54); mod-source-unipolar: root.route_source_is_unipolar(54); mod-source-level: root.armed_mod_src >= 0 ? root.mod_src_level(root.armed_mod_src) : 0; mod-live-delta-norm: root.armed_mod_src >= 0 ? 0 : root.route_live_delta_norm(54); mod-has-route: root.dest_has_mod_route(54);

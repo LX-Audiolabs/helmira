@@ -18,6 +18,8 @@ export component AdsrStageBar inherits Rectangle {
     in property <float> mod-source-level: 0.0;
     in property <float> mod-live-delta-norm: 0.0;
     in property <bool> mod-has-route: false;
+    // 0=none 1=mapped 2=automation present 3=both
+    in property <int> indication: 0;
     callback changed(float);
     callback mod-amount-changed(int, int, float);
     callback mod-inspect(int, int);
@@ -27,7 +29,7 @@ export component AdsrStageBar inherits Rectangle {
     background: #242424;
     border-radius: 2px;
     border-width: 1px;
-    border-color: root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? Lx.green-hi : (root.mod-has-route ? Lx.green-soft : Lx.stage-rim);
+    border-color: root.indication != 0 ? Lx.amber : (root.mod-armed-source >= 0 && root.mod-dest-id >= 0 ? Lx.green-hi : (root.mod-has-route ? Lx.green-soft : Lx.stage-rim));
     clip: true;
 
     property <float> norm: root.quadratic ? sqrt(clamp(root.value / root.maximum, 0, 1)) : clamp((root.value - root.minimum) / max(root.maximum - root.minimum, 0.0001), 0, 1);
