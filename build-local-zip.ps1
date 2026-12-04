@@ -130,10 +130,11 @@ function Build-And-Package {
     foreach ($p in $PluginList) {
         $clapName = $Names[$p]
         $crateName = $p -replace '-', '_'
+        # cargo-aura 0.16 maps --release to profile release-plugin (not release).
         $src = if ($Plat -eq "linux") {
-            Join-Path "target" $Target | Join-Path -ChildPath "release" | Join-Path -ChildPath "lib$crateName.so"
+            Join-Path "target" $Target | Join-Path -ChildPath "release-plugin" | Join-Path -ChildPath "lib$crateName.so"
         } else {
-            Join-Path "target" "release" | Join-Path -ChildPath "$crateName.dll"
+            Join-Path "target" "release-plugin" | Join-Path -ChildPath "$crateName.dll"
         }
         $dstDir = $bundlesDir
         New-Item -ItemType Directory -Force -Path $dstDir | Out-Null
