@@ -1,10 +1,12 @@
 # build-local-zip.ps1
 # Builds release CLAPs via cargo-aura, packages Helmira-vX.Y.Z-{win|linux}.zip
 #
-# Default: helmira, both platforms.
+# Default: helmira, both platforms, both AURA 0.16 UI backends.
+# wgpu → Helmira.clap; OpenGL → Helmira-gl.clap (distinct clap_id).
+# Both sit in the same zip so hosts can load them side by side.
 #
 # Usage:
-#   .\build-local-zip.ps1                              # helmira, win+linux
+#   .\build-local-zip.ps1                              # helmira, win+linux, wgpu+gl
 #   .\build-local-zip.ps1 -Platform win                # Windows only
 #   .\build-local-zip.ps1 -Platform linux              # Linux cross only
 #
@@ -18,7 +20,7 @@
 # stays clean.
 #
 # Output:
-#   dist/Helmira-vX.Y.Z-win.zip
+#   dist/Helmira-vX.Y.Z-win.zip     (Helmira.clap + Helmira-gl.clap)
 #   dist/Helmira-vX.Y.Z-linux.zip
 
 param(
@@ -117,17 +119,15 @@ function Build-And-Package {
         Set-Item -Path "Env:$linkerVar" -Value $linkerBat
     }
 
-    # cargo-aura builds one plugin at a time; copy the cdylib into target\bundles
-    # and rename to <DisplayName>.clap for packaging.
+    # cargo-aura builds one plugin + one renderer at a time. Enabling both
+    # backends on one target fails at compile time, so wgpu and OpenGL are
+    # sequential. Copy each cdylib into target\bundles as <DisplayName>.clap
+    # or <DisplayName>-gl.clap.
+    $backends = @(
+        @{ Label = "wgpu"; ExtraArgs = @(); Suffix = "" },
+        @{ Label = "OpenGL"; ExtraArgs = @("--backend", "gl"); Suffix = "-gl" }
+    )
     foreach ($p in $PluginList) {
-        Write-Host "--- cargo aura build --clap -plug $p [$Plat] ---" -ForegroundColor DarkCyan
-        $buildArgs = @("aura", "build", "--clap", "-plug", $p, "--release")
-        if ($Plat -eq "linux") {
-            $buildArgs += @("--target", $Target)
-        }
-        & cargo @buildArgs
-        if ($LASTEXITCODE -ne 0) { throw "Build failed ($Plat / $p)" }
-
         $clapName = $Names[$p]
         $crateName = $p -replace '-', '_'
         $src = if ($Plat -eq "linux") {
@@ -137,12 +137,24 @@ function Build-And-Package {
         }
         $dstDir = $bundlesDir
         New-Item -ItemType Directory -Force -Path $dstDir | Out-Null
-        $dst = Join-Path $dstDir ($clapName + ".clap")
-        if (-not (Test-Path $src)) {
-            throw "Built artifact not found: $src"
+
+        foreach ($backend in $backends) {
+            $extra = $backend.ExtraArgs -join " "
+            Write-Host "--- cargo aura build --clap $extra -plug $p [$Plat/$($backend.Label)] ---" -ForegroundColor DarkCyan
+            $buildArgs = @("aura", "build", "--clap") + $backend.ExtraArgs + @("-plug", $p, "--release")
+            if ($Plat -eq "linux") {
+                $buildArgs += @("--target", $Target)
+            }
+            & cargo @buildArgs
+            if ($LASTEXITCODE -ne 0) { throw "Build failed ($Plat / $p / $($backend.Label))" }
+
+            $dst = Join-Path $dstDir ($clapName + $backend.Suffix + ".clap")
+            if (-not (Test-Path $src)) {
+                throw "Built artifact not found: $src"
+            }
+            Copy-Item -Path $src -Destination $dst -Force
+            Write-Host "  -> $dst" -ForegroundColor DarkGray
         }
-        Copy-Item -Path $src -Destination $dst -Force
-        Write-Host "  -> $dst" -ForegroundColor DarkGray
     }
 
     New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
@@ -161,18 +173,22 @@ function Build-And-Package {
 
         $ver = Get-PluginVersion -CargoToml $cargoToml
         $clapName = $Names[$plugin]
-        $clapPath = Join-Path $bundlesDir ($clapName + ".clap")
+        $clapFiles = @(
+            (Join-Path $bundlesDir ($clapName + ".clap")),
+            (Join-Path $bundlesDir ($clapName + "-gl.clap"))
+        )
         $zipBase = ($clapName -replace '[()\s]+', '-').Trim('-')
         $zipName = "$zipBase-v$ver-$suffix.zip"
         $zipPath = Join-Path $OutDir $zipName
 
-        if (-not (Test-Path $clapPath)) {
-            Write-Error "Bundle not found: $clapPath"
+        $missing = @($clapFiles | Where-Object { -not (Test-Path $_) })
+        if ($missing.Count -gt 0) {
+            Write-Error "Bundle not found: $($missing -join ', ')"
             continue
         }
 
         if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
-        Compress-Archive -Path $clapPath -DestinationPath $zipPath -Force
+        Compress-Archive -Path $clapFiles -DestinationPath $zipPath -Force
         Write-Host "  $zipName" -ForegroundColor Green
     }
 }

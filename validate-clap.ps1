@@ -31,9 +31,11 @@ if (-not (Get-Command clap-validator -ErrorAction SilentlyContinue)) {
     throw "clap-validator not on PATH. Install: cargo install clap-validator"
 }
 
-# Display name -> clap file stem (matches cargo-aura install names).
+# Crate/backend id -> clap file name (matches cargo-aura install names).
+# wgpu and OpenGL are separate host plugins; validate both when present.
 $clapFiles = [ordered]@{
     "helmira" = "Helmira.clap"
+    "helmira-gl" = "Helmira-gl.clap"
 }
 
 $searchDirs = @(

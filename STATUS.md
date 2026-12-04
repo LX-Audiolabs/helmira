@@ -1,6 +1,6 @@
 # Helmira development status
 
-Last updated: **2026-12-03**. Version **0.1.7 — Unreleased** (0.1.6 shared with beta testers).
+Last updated: **2026-12-04**. Version **0.1.7 — Unreleased** (0.1.6 shared with beta testers).
 
 Helmira is in active development. The GitHub mirror shares source code;
 it does not announce a release or a completed sound/preset library.
@@ -9,8 +9,9 @@ Further fixes, host checks, sound comparisons, and presets remain to be done.
 ## Current baseline
 
 - CLAP instrument, ID `com.lx-audiolabs.helmira`; GPL-3.0-or-later code.
-- Rust 1.95+, edition 2024, Slint `=1.19.1`, AURA 0.15.0 from crates.io.
-  `Cargo.lock` pins `lx-aura`, `lx-aura-editor`, and `lx-aura-build`.
+- Rust 1.95+, edition 2024, Slint `=1.19.1`, AURA 0.16.0 from crates.io.
+  `Cargo.lock` pins `lx-aura`, `lx-aura-editor`, and `lx-aura-build`. Default UI
+  backend is wgpu (`backend-wgpu`); optional `backend-gl` matches AURA 0.16.
 - The shared `crates/lx-ui-slint/` copy is updated deliberately; font licenses
   are included beside its assets.
 - Stable parameter IDs **1–221**; next free ID **222**. ID 1 is Master.

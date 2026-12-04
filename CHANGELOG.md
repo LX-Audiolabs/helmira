@@ -14,6 +14,14 @@ against the versions distributed by the maintainer. Release dates are omitted.
   wave/step grids, and matrix slots stay host-mappable without dedicated rim chrome.
   No plugin-side MIDI Learn; mapping stays host-owned (Bitwig, REAPER, FL Studio).
 
+### Changed
+
+- Adopt AURA 0.16.0 from crates.io. Default UI backend stays wgpu via a plugin
+  `backend-wgpu` feature; optional `backend-gl` matches the AURA 0.16 dual-ship
+  contract. Local packaging builds both CLAPs into one zip (`Helmira.clap` and
+  `Helmira-gl.clap`). Parameter IDs, host-state envelope, and DSP algorithms are
+  unchanged.
+
 ## 0.1.6
 
 Beta build already shared with testers. Later indication work landed in 0.1.7.

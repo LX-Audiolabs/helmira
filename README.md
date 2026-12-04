@@ -38,7 +38,7 @@ Preset files use **`.helmira` v3 only**, for both factory and user patches. Vers
 
 Host state uses a separate versioned Helmira envelope around AURA state. Older AURA v1/v2 host state retains its plain seconds/Hz values and legacy modulation behavior when loaded or resaved as host state. Existing plain CLAP automation values retain their meaning. Hosts that store normalized automation independently must remap it for the changed ranges/tapers; state migration cannot rewrite those host-owned lanes. Older Helmira builds cannot open the new state/preset format.
 
-The `crates/lx-ui-slint/` directory is a deliberate copy of the LX Audiolabs shared UI library; update it explicitly when adopting shared UI changes. AURA 0.15 comes from crates.io (`lx-aura`, `lx-aura-editor`, `lx-aura-build`); `Cargo.lock` pins the published crates. `docs/planning/` is local, Git-ignored migration research.
+The `crates/lx-ui-slint/` directory is a deliberate copy of the LX Audiolabs shared UI library; update it explicitly when adopting shared UI changes. AURA 0.16 comes from crates.io (`lx-aura`, `lx-aura-editor`, `lx-aura-build`); `Cargo.lock` pins the published crates. `docs/planning/` is local, Git-ignored migration research.
 
 ## License
 
@@ -52,7 +52,7 @@ Helmira code is licensed under **GPL-3.0-or-later**. See [LICENSE](LICENSE). Bun
 
 Rust 1.95+, Slint `=1.19.1`, and the Windows MSVC native toolchain (Visual Studio Build Tools with Desktop development with C++) are required. `rust-toolchain.toml` selects stable Rust with rustfmt and Clippy.
 
-AURA 0.15 comes from crates.io. `Cargo.lock` pins `lx-aura`, `lx-aura-editor`, and `lx-aura-build`. Clone Helmira alone:
+AURA 0.16 comes from crates.io. `Cargo.lock` pins `lx-aura`, `lx-aura-editor`, and `lx-aura-build`. Clone Helmira alone:
 
 ```powershell
 git clone https://github.com/LX-Audiolabs/Helmira.git Helmira
@@ -74,11 +74,13 @@ The larger test-thread stack is needed for DSP-state render comparisons. The wor
 
 ```bash
 cargo aura install --clap --release
-# → %LOCALAPPDATA%\Programs\Common\CLAP\Helmira.clap
+# → Helmira.clap (wgpu), clap_id com.lx-audiolabs.helmira
+cargo aura install --clap --release --backend gl
+# → Helmira-gl.clap (OpenGL), distinct clap_id (...-gl)
 # override: CLAPINS=C:\Program Files\Common Files\CLAP
 ```
 
-Then rescan CLAP in the DAW (`com.lx-audiolabs.helmira`).
+Both can sit in the same host folder. Rescan CLAP in the DAW.
 
 ### Local zip (Windows PowerShell)
 
@@ -87,7 +89,7 @@ Needs `cargo-aura` on PATH. Linux zip from Windows also needs Zig + `cargo-zigbu
 ```powershell
 .\build-local-zip.ps1 -Platform win
 .\build-local-zip.ps1                 # win + linux
-# → dist/Helmira-v0.1.7-win.zip
+# → dist/Helmira-v0.1.7-win.zip  (Helmira.clap + Helmira-gl.clap)
 # → dist/Helmira-Starter-Presets-v0.1.7.zip (separate sound pack)
 ```
 
