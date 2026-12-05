@@ -9,6 +9,7 @@
 #   .\build-local-zip.ps1                              # helmira, win+linux, wgpu+gl
 #   .\build-local-zip.ps1 -Platform win                # Windows only
 #   .\build-local-zip.ps1 -Platform linux              # Linux cross only
+#   .\build-local-zip.ps1 -Vst3                        # Also separate VST3 zips
 #
 # Linux cross (from Windows) requires:
 #   winget install zig.zig --source winget
@@ -22,6 +23,7 @@
 # Output:
 #   dist/Helmira-vX.Y.Z-win.zip     (Helmira.clap + Helmira-gl.clap)
 #   dist/Helmira-vX.Y.Z-linux.zip
+#   dist/Helmira-vX.Y.Z-{win|linux}-vst3.zip  (with -Vst3)
 
 param(
     [string[]]$Plugins = @("helmira"),
@@ -29,7 +31,8 @@ param(
     [string[]]$ExtraPluginArgs,
     [ValidateSet("win", "linux", "both")]
     [string]$Platform = "both",
-    [string]$LinuxTarget = "x86_64-unknown-linux-gnu"
+    [string]$LinuxTarget = "x86_64-unknown-linux-gnu",
+    [switch]$Vst3
 )
 
 $ErrorActionPreference = "Stop"
@@ -90,7 +93,8 @@ function Build-And-Package {
         [string]$Plat,
         [string]$Target,
         [hashtable]$Names,
-        [string]$OutDir
+        [string]$OutDir,
+        [switch]$IncludeVst3
     )
 
     $suffix = if ($Plat -eq "linux") { "linux" } else { "win" }
@@ -127,6 +131,8 @@ function Build-And-Package {
         @{ Label = "wgpu"; ExtraArgs = @(); Suffix = "" },
         @{ Label = "OpenGL"; ExtraArgs = @("--backend", "gl"); Suffix = "-gl" }
     )
+    $formats = @("clap")
+    if ($IncludeVst3) { $formats += "vst3" }
     foreach ($p in $PluginList) {
         $clapName = $Names[$p]
         $crateName = $p -replace '-', '_'
@@ -141,8 +147,9 @@ function Build-And-Package {
 
         foreach ($backend in $backends) {
             $extra = $backend.ExtraArgs -join " "
-            Write-Host "--- cargo aura build --clap $extra -plug $p [$Plat/$($backend.Label)] ---" -ForegroundColor DarkCyan
-            $buildArgs = @("aura", "build", "--clap") + $backend.ExtraArgs + @("-plug", $p, "--release")
+            $formatArgs = @($formats | ForEach-Object { "--$_" })
+            Write-Host "--- cargo aura build $($formatArgs -join ' ') $extra -plug $p [$Plat/$($backend.Label)] ---" -ForegroundColor DarkCyan
+            $buildArgs = @("aura", "build") + $formatArgs + $backend.ExtraArgs + @("-plug", $p, "--release")
             if ($Plat -eq "linux") {
                 $buildArgs += @("--target", $Target)
             }
@@ -155,6 +162,14 @@ function Build-And-Package {
             }
             Copy-Item -Path $src -Destination $dst -Force
             Write-Host "  -> $dst" -ForegroundColor DarkGray
+            if ($IncludeVst3) {
+                $name = $clapName + $backend.Suffix
+                $arch = if ($Plat -eq "linux") { ($Target -split '-')[0] + "-linux" } else { "x86_64-win" }
+                $extension = if ($Plat -eq "linux") { "so" } else { "vst3" }
+                $bundleDir = Join-Path $dstDir "$name.vst3/Contents/$arch"
+                New-Item -ItemType Directory -Force -Path $bundleDir | Out-Null
+                Copy-Item -Path $src -Destination (Join-Path $bundleDir "$name.$extension") -Force
+            }
         }
     }
 
@@ -174,23 +189,26 @@ function Build-And-Package {
 
         $ver = Get-PluginVersion -CargoToml $cargoToml
         $clapName = $Names[$plugin]
-        $clapFiles = @(
-            (Join-Path $bundlesDir ($clapName + ".clap")),
-            (Join-Path $bundlesDir ($clapName + "-gl.clap"))
-        )
         $zipBase = ($clapName -replace '[()\s]+', '-').Trim('-')
-        $zipName = "$zipBase-v$ver-$suffix.zip"
-        $zipPath = Join-Path $OutDir $zipName
+        foreach ($format in $formats) {
+            $bundleFiles = @(
+                (Join-Path $bundlesDir ($clapName + ".$format")),
+                (Join-Path $bundlesDir ($clapName + "-gl.$format"))
+            )
+            $formatSuffix = if ($format -eq "vst3") { "-vst3" } else { "" }
+            $zipName = "$zipBase-v$ver-$suffix$formatSuffix.zip"
+            $zipPath = Join-Path $OutDir $zipName
 
-        $missing = @($clapFiles | Where-Object { -not (Test-Path $_) })
-        if ($missing.Count -gt 0) {
-            Write-Error "Bundle not found: $($missing -join ', ')"
-            continue
+            $missing = @($bundleFiles | Where-Object { -not (Test-Path $_) })
+            if ($missing.Count -gt 0) {
+                Write-Error "Bundle not found: $($missing -join ', ')"
+                continue
+            }
+
+            if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+            Compress-Archive -Path $bundleFiles -DestinationPath $zipPath -Force
+            Write-Host "  $zipName" -ForegroundColor Green
         }
-
-        if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
-        Compress-Archive -Path $clapFiles -DestinationPath $zipPath -Force
-        Write-Host "  $zipName" -ForegroundColor Green
     }
 }
 
@@ -200,7 +218,8 @@ foreach ($plat in $platforms) {
         -Plat $plat `
         -Target $LinuxTarget `
         -Names $clapNames `
-        -OutDir $distDir
+        -OutDir $distDir `
+        -IncludeVst3:$Vst3
 }
 
 # Presets remain separate from the instrument binary and platform packages.
