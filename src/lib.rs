@@ -5977,3 +5977,6 @@ mod tests {
 
 #[cfg(feature = "clap")]
 aura::export!(Helmira);
+
+#[cfg(feature = "vst3")]
+aura::export_vst3!(Helmira);

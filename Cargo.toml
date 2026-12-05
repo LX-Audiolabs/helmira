@@ -4,7 +4,7 @@ resolver = "3"
 
 [workspace.dependencies]
 slint = { version = "=1.19.1", default-features = false, features = ["compat-1-2", "std", "raw-window-handle-06"] }
-lx-aura-build = { version = "0.16" }
+lx-aura-build = { version = "0.16.1" }
 
 [package]
 name = "helmira"
@@ -21,12 +21,13 @@ crate-type = ["cdylib", "lib"]
 [features]
 default = ["clap", "backend-wgpu"]
 clap = ["lx-aura/clap"]
+vst3 = ["lx-aura/vst3"]
 backend-wgpu = ["lx-aura-editor/backend-femtovg-wgpu"]
 backend-gl = ["lx-aura-editor/backend-femtovg-gl", "lx-aura/backend-gl"]
 
 [dependencies]
-lx-aura = { version = "0.16", default-features = false, features = ["dsp"] }
-lx-aura-editor = { version = "0.16", default-features = false }
+lx-aura = { version = "0.16.1", default-features = false, features = ["dsp"] }
+lx-aura-editor = { version = "0.16.1", default-features = false }
 slint = { workspace = true }
 serde_json = "1"
 paste = "1.0"
