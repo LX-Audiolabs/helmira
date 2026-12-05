@@ -238,4 +238,18 @@ mod tests {
         assert_eq!(restored.get_plain(221), Some(1.0));
         assert_eq!(restored.get_plain(218), Some(8.0));
     }
+
+    #[test]
+    fn unison_phase_host_roundtrip_and_missing_values_reset_to_zero() {
+        let params = HelmiraParams::default();
+        params.set_plain(222, 0.75);
+        params.set_plain(223, 1.0);
+        let restored = HelmiraParams::default();
+        assert!(load(&restored, &save(&params)));
+        assert_eq!(restored.get_plain(222), Some(0.75));
+        assert_eq!(restored.get_plain(223), Some(1.0));
+        assert!(load(&restored, &0_u32.to_le_bytes()));
+        assert_eq!(restored.get_plain(222), Some(0.0));
+        assert_eq!(restored.get_plain(223), Some(0.0));
+    }
 }

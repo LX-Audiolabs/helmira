@@ -28,6 +28,8 @@ macro_rules! helmira_controls {
         (noise_vol, 17, none);
         (noise_color, 190, none);
         (cross_mod, 18, none);
+        (unison_phase, 222, none);
+        (unison_phase_random, 223, bool);
         (feedback_amt, 19, none);
         (feedback_transpose, 20, none);
         (feedback_tune, 21, none);
@@ -353,6 +355,7 @@ mod tests {
             "stutter_on",
             "osc1_harm",
             "osc2_harm",
+            "unison_phase_random",
         ];
         const INT_ALIASES: &[&str] = &[
             "filter_engine",

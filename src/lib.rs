@@ -207,6 +207,24 @@ pub struct HelmiraParams {
     #[param(id = 18, name = "Cross Mod", range = "linear(0, 0.5)", default = 0.0)]
     pub cross_modulation: FloatParam,
 
+    #[param(
+        id = 222,
+        name = "Unison Phase",
+        range = "linear(0, 1)",
+        default = 0.0,
+        flags = "automatable"
+    )]
+    pub unison_phase: FloatParam,
+
+    #[param(
+        id = 223,
+        name = "Unison Phase Random",
+        range = "linear(0, 1)",
+        default = 0.0,
+        flags = "automatable"
+    )]
+    pub unison_phase_random: FloatParam,
+
     // Helm raw value −1…1; UI displays ×100, DSP uses the raw value.
     #[param(id = 19, name = "Feedback Amt", range = "linear(-1, 1)", default = 0.0)]
     pub osc_feedback_amount: FloatParam,
@@ -2576,6 +2594,45 @@ mod tests {
         notes.push(NoteEvent::on(0, 1, 69, 1.0));
         let (left, right, _) = render_block(&mut state, &params, notes, 2048, 48_000.0);
         (left, right)
+    }
+
+    #[test]
+    fn unison_phase_changes_new_notes_but_never_rephases_a_held_note() {
+        let render = |amount: f64, voices: f64| {
+            let params = HelmiraParams::default();
+            instant_amp(&params);
+            params.set_plain(22, voices);
+            params.set_plain(25, voices);
+            params.set_plain(222, amount);
+            let mut state = Helmira::init(&params, 48_000.0);
+            let mut notes = NoteBuffer::new();
+            notes.push(NoteEvent::on(17, 1, 60, 1.0));
+            let first = render_block(&mut state, &params, notes, 512, 48_000.0).0;
+            params.set_plain(222, 1.0 - amount);
+            params.set_plain(223, 1.0);
+            let held = render_block(&mut state, &params, NoteBuffer::new(), 512, 48_000.0).0;
+            (first, held)
+        };
+        let single_reset = render(0.0, 1.0);
+        let single_phase = render(1.0, 1.0);
+        assert_eq!(single_reset, single_phase);
+        let reset = render(0.0, 7.0);
+        let phased = render(1.0, 7.0);
+        assert_ne!(reset.0, phased.0);
+        assert!(reset.0[..17].iter().all(|sample| *sample == 0.0));
+        assert!(phased.0.iter().chain(&phased.1).all(|s| s.is_finite()));
+
+        // Changing the controls while held must match an untouched rendering.
+        let params = HelmiraParams::default();
+        instant_amp(&params);
+        params.set_plain(22, 7.0);
+        params.set_plain(25, 7.0);
+        let mut state = Helmira::init(&params, 48_000.0);
+        let mut notes = NoteBuffer::new();
+        notes.push(NoteEvent::on(17, 1, 60, 1.0));
+        render_block(&mut state, &params, notes, 512, 48_000.0);
+        let untouched = render_block(&mut state, &params, NoteBuffer::new(), 512, 48_000.0).0;
+        assert_eq!(reset.1, untouched);
     }
 
     fn stereo_width(left: &[f32], right: &[f32]) -> f32 {

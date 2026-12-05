@@ -402,7 +402,8 @@ mod mod_route_editor_tests {
 
         // Prop/sync smoke across table IDs (wired rim: master/amp_a/cutoff/width;
         // prop-only still host-mappable: route amt, delay_on, delay_steps_r).
-        const SAMPLES: &[(u32, fn(&AppWindow) -> i32)] = &[
+        type IndicationGetter = fn(&AppWindow) -> i32;
+        const SAMPLES: &[(u32, IndicationGetter)] = &[
             (1, AppWindow::get_master_indication),
             (2, AppWindow::get_amp_a_indication),
             (56, AppWindow::get_route_01_amt_indication),
@@ -1685,7 +1686,29 @@ mod preset_browser_tests {
         ui.set_filter_category("Bass".into());
         ui.set_save_category("Bass".into());
         ui.show().unwrap();
-        let pixels = ui.window().take_snapshot().unwrap();
+        write_snapshot(ui.window(), "target/preset-browser.bmp");
+    }
+
+    #[test]
+    #[ignore = "writes a UI preview to target/unison-phase.bmp"]
+    fn unison_phase_panel_snapshot() {
+        slint::platform::set_platform(Box::new(i_slint_backend_testing::TestingBackend::new(
+            i_slint_backend_testing::TestingBackendOptions {
+                renderer_name: Some("software".into()),
+                ..Default::default()
+            },
+        )))
+        .unwrap();
+        let ui = AppWindow::new().unwrap();
+        ui.set_unison_phase(0.75);
+        ui.set_unison_phase_random(1.0);
+        ui.set_ui_unison_phase_random(true);
+        ui.show().unwrap();
+        write_snapshot(ui.window(), "target/unison-phase.bmp");
+    }
+
+    fn write_snapshot(window: &slint::Window, path: &str) {
+        let pixels = window.take_snapshot().unwrap();
         // Uncompressed 32-bit BMP, bottom-up rows; no extra image dependency.
         let size = 54 + pixels.width() * pixels.height() * 4;
         let mut bytes = Vec::with_capacity(size as usize);
@@ -1704,7 +1727,7 @@ mod preset_browser_tests {
                 bytes.extend_from_slice(&[pixel.b, pixel.g, pixel.r, 255]);
             }
         }
-        std::fs::write("target/preset-browser.bmp", bytes).unwrap();
+        std::fs::write(path, bytes).unwrap();
     }
 }
 
