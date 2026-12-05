@@ -1,6 +1,6 @@
 # Helmira development status
 
-Last updated: **2026-12-04**. Version **0.1.7 — Unreleased** (0.1.6 shared with beta testers).
+Last updated: **2026-12-05**. Version **0.1.8 — Unreleased** (0.1.7 shared with beta testers).
 
 Helmira is in active development. The GitHub mirror shares source code;
 it does not announce a release or a completed sound/preset library.
@@ -9,12 +9,12 @@ Further fixes, host checks, sound comparisons, and presets remain to be done.
 ## Current baseline
 
 - CLAP instrument, ID `com.lx-audiolabs.helmira`; GPL-3.0-or-later code.
-- Rust 1.95+, edition 2024, Slint `=1.19.1`, AURA 0.16.0 from crates.io.
+- Rust 1.95+, edition 2024, Slint `=1.19.1`, AURA 0.16.1 from crates.io.
   `Cargo.lock` pins `lx-aura`, `lx-aura-editor`, and `lx-aura-build`. Default UI
   backend is wgpu (`backend-wgpu`); optional `backend-gl` matches AURA 0.16.
 - The shared `crates/lx-ui-slint/` copy is updated deliberately; font licenses
   are included beside its assets.
-- Stable parameter IDs **1–221**; next free ID **222**. ID 1 is Master.
+- Stable parameter IDs **1–223**; next free ID **224**. ID 1 is Master.
 - Native presets use **`.helmira` v3 only**. Host-state compatibility is
   separate. No old preset conversion or Helm `.helm` import.
 - Only Init is embedded and advertised in CLAP factory discovery. Basic Saw,
@@ -26,6 +26,8 @@ Further fixes, host checks, sound comparisons, and presets remain to be done.
 - Up to 32 voices, dual oscillators with independent unison/spread, sub,
   colored noise, feedback, three shaped ADSRs, poly/mono LFOs, smooth random,
   step sequencer, and 16 modulation routes with 14 sources.
+- Shared PHASE/RND controls for normal unison start phases, sampled on note-on;
+  legato and Supersaw retain their existing phase behavior.
 - SVF, Moog ladder, and Steiner-Parker filters. All paths run at host rate;
   Drive/Tanh and cascade interstage use Helmira ADAA, Moog uses AURA ADAA.
   The previous 2× FIR oversampling path has been removed.

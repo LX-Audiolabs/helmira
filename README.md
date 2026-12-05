@@ -90,9 +90,9 @@ Needs `cargo-aura` on PATH. Linux zip from Windows also needs Zig + `cargo-zigbu
 .\build-local-zip.ps1 -Platform win
 .\build-local-zip.ps1                 # win + linux
 .\build-local-zip.ps1 -Vst3           # also separate win/linux VST3 zips (wgpu + gl)
-# → dist/Helmira-v0.1.7-win.zip  (Helmira.clap + Helmira-gl.clap)
-# → dist/Helmira-v0.1.7-win-vst3.zip  (with -Vst3; Linux: -linux-vst3.zip)
-# → dist/Helmira-Starter-Presets-v0.1.7.zip (separate sound pack)
+# → dist/Helmira-v0.1.8-win.zip  (Helmira.clap + Helmira-gl.clap)
+# → dist/Helmira-v0.1.8-win-vst3.zip  (with -Vst3; Linux: -linux-vst3.zip)
+# → dist/Helmira-Starter-Presets-v0.1.8.zip (separate sound pack)
 ```
 
 Optional host validation (`-j 1` always):

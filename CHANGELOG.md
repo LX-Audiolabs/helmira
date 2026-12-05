@@ -4,7 +4,17 @@ User-visible changes are recorded here, newest version first.
 Entries for 0.1.1 and 0.1.2 were reconstructed from Git history and corrected
 against the versions distributed by the maintainer. Release dates are omitted.
 
-## 0.1.7 — Unreleased
+## 0.1.8 — Unreleased
+
+### Added
+
+- PHASE control for normal unison start phases, with bounded RND variation.
+  Both controls apply on the next note; legato and Supersaw retain their existing
+  phase behavior. Defaults preserve the previous sound.
+
+## 0.1.7
+
+Beta build shared with testers.
 
 ### Added
 
