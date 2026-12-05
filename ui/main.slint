@@ -190,6 +190,11 @@ export component AppWindow inherits Window {
     in property <int> osc2_supersaw_mix_indication: 0;
     in-out property <float> cross_mod: 0;
     in property <int> cross_mod_indication: 0;
+    in-out property <float> unison_phase: 0;
+    in property <int> unison_phase_indication: 0;
+    in-out property <float> unison_phase_random: 0;
+    in property <int> unison_phase_random_indication: 0;
+    in-out property <bool> ui_unison_phase_random: false;
     in-out property <float> feedback_amt: 0;
     in property <int> feedback_amt_indication: 0;
     in-out property <float> feedback_transpose: 0;
@@ -839,6 +844,8 @@ export component AppWindow inherits Window {
     callback osc2_spread_changed(float);
     callback osc2_supersaw_mix_changed(float);
     callback cross_mod_changed(float);
+    callback unison_phase_changed(float);
+    callback unison_phase_random_changed(float);
     callback feedback_amt_changed(float);
     callback feedback_transpose_changed(float);
     callback feedback_tune_changed(float);
@@ -1115,7 +1122,7 @@ export component AppWindow inherits Window {
 
                                 LxPanel {
                                     vertical-stretch: 0;
-                                    height: 172px;
+                                    height: 190px;
                                     VerticalLayout {
                                         padding: Lx.pad-sm;
                                         spacing: 4px;
@@ -1287,7 +1294,37 @@ export component AppWindow inherits Window {
                                                     Text { text: round(root.osc1_wave) == 11 ? "SUPERSAW · 7" : "UNISON"; color: Lx.text-label; font-size: 9px; horizontal-alignment: center; }
                                                 }
                                             }
-                                            Rectangle { width: 50px; background: transparent; }
+                                            VerticalLayout {
+                                                width: 50px;
+                                                horizontal-stretch: 0;
+                                                spacing: 2px;
+                                                alignment: center;
+                                                HorizontalLayout {
+                                                    alignment: center;
+                                                    LxKnob {
+                                                        label: "PHASE"; small: true;
+                                                        hover-label: "Unison Start Phase (next note)";
+                                                        value <=> root.unison_phase;
+                                                        minimum: 0; maximum: 1; default-value: 0;
+                                                        display-multiply: 100; hover-unit: "%";
+                                                        indication: root.unison_phase_indication;
+                                                        changed(v) => { root.unison_phase_changed(v); }
+                                                    }
+                                                }
+                                                HorizontalLayout {
+                                                    alignment: center;
+                                                    LxToggleBtn {
+                                                        label: "RND"; small: true;
+                                                        width: 38px; height: 16px;
+                                                        hover-label: "Random Unison Start Phases (next note)";
+                                                        active <=> root.ui_unison_phase_random;
+                                                        toggled(on) => {
+                                                            root.unison_phase_random = on ? 1.0 : 0.0;
+                                                            root.unison_phase_random_changed(root.unison_phase_random);
+                                                        }
+                                                    }
+                                                }
+                                            }
                                             // OSC2 mirror inner → outer
                                             HorizontalLayout {
                                                 spacing: 6px;

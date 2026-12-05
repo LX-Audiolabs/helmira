@@ -4,6 +4,20 @@ mod tests {
     use crate::HelmiraParams;
 
     #[test]
+    fn unison_phase_roundtrips_native_v3_with_zero_defaults() {
+        let params = HelmiraParams::default();
+        let mut preset =
+            parse_native(include_bytes!("../presets/factory/Init.helmira"), &params).unwrap();
+        assert_eq!(preset.values.get(&222), Some(&0.0));
+        assert_eq!(preset.values.get(&223), Some(&0.0));
+        preset.values.insert(222, 0.75);
+        preset.values.insert(223, 1.0);
+        let restored = parse_native(&serialize_native(&preset, &params).unwrap(), &params).unwrap();
+        assert_eq!(restored.values[&222], 0.75);
+        assert_eq!(restored.values[&223], 1.0);
+    }
+
+    #[test]
     fn native_v3_rejects_older_versions() {
         let params = HelmiraParams::default();
         let mut root: Value =

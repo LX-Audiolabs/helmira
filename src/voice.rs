@@ -2746,6 +2746,21 @@ fn set_supersaw_start_phases(main: &mut Oscillator, extras: &mut [Oscillator], n
     }
 }
 
+fn set_unison_start_phases(extras: &mut [Oscillator], amount: f32, mut seed: u32, stride: usize) {
+    let amount = if amount.is_finite() {
+        amount.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    // Keep phases within a semicircle to avoid full-circle sine cancellation.
+    // Coprime strides spread early lanes; bounded jitter leaves >= 0.3/15 cycle spacing.
+    for (index, osc) in extras.iter_mut().enumerate() {
+        let sector = ((index + 1) * stride) % MAX_UNISON;
+        let jitter = next_trigger_random(&mut seed) * 0.2;
+        osc.set_phase(0.5 * amount * (sector as f32 + jitter) / MAX_UNISON as f32);
+    }
+}
+
 fn apply_voice_wave(voice: &mut Voice, params: &HelmiraParams, sr: f32) {
     apply_osc_wave(&mut voice.osc1, sr, params.osc_1_waveform.value());
     apply_osc_wave(&mut voice.osc2, sr, params.osc_2_waveform.value());
@@ -2844,15 +2859,34 @@ fn start_note(
     apply_voice_hz(voice, params);
     voice.osc1.reset_phase();
     voice.osc2.reset_phase();
-    // shortcut: Helm randomizes extra phases; phase 0 is deterministic, upgrade if unison sounds too coherent.
     for osc in voice.osc1_extra.iter_mut().chain(&mut voice.osc2_extra) {
         osc.reset_phase();
     }
+    // Use a local generator so PHASE/RND never changes the modulation random stream.
+    let phase_seed = if params.unison_phase_random.value() > 0.5 {
+        state.random_state
+    } else {
+        0
+    };
     if supersaw_selected(params.osc_1_waveform.value()) {
         set_supersaw_start_phases(&mut voice.osc1, &mut voice.osc1_extra, note_random);
+    } else {
+        set_unison_start_phases(
+            &mut voice.osc1_extra,
+            params.unison_phase.value(),
+            phase_seed ^ 0xA341_316C,
+            7,
+        );
     }
     if supersaw_selected(params.osc_2_waveform.value()) {
         set_supersaw_start_phases(&mut voice.osc2, &mut voice.osc2_extra, note_random);
+    } else {
+        set_unison_start_phases(
+            &mut voice.osc2_extra,
+            params.unison_phase.value(),
+            phase_seed ^ 0xC801_3EA4,
+            11,
+        );
     }
     voice.xmod1 = 0.0;
     voice.xmod2 = 0.0;
@@ -4628,6 +4662,155 @@ fn apply_ump_pitch_bends(state: &mut DspState, ump: &UmpBuffer, at: u32) {
             }
             voice.ump_pb_st = st;
         }
+    }
+}
+
+#[cfg(test)]
+mod unison_phase_tests {
+    use super::*;
+
+    fn phases(voice: &Voice, second: bool) -> [f32; MAX_UNISON] {
+        let (main, extras) = if second {
+            (&voice.osc2, &voice.osc2_extra)
+        } else {
+            (&voice.osc1, &voice.osc1_extra)
+        };
+        std::array::from_fn(|i| {
+            if i == 0 {
+                main.phase()
+            } else {
+                extras[i - 1].phase()
+            }
+        })
+    }
+
+    #[test]
+    fn unison_phase_fixed_repeats_and_separates_both_oscillators() {
+        let params = HelmiraParams::default();
+        params.set_plain(222, 1.0);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        let first = phases(&state.voices[0], false);
+        assert_ne!(first, [0.0; MAX_UNISON]);
+        assert_ne!(first, phases(&state.voices[0], true));
+        assert_eq!(first[0], 0.0);
+        start_note(&mut state, &params, 0, 2, 60, 1.0);
+        assert_eq!(first, phases(&state.voices[0], false));
+        params.set_plain(223, 0.5);
+        start_note(&mut state, &params, 0, 3, 60, 1.0);
+        assert_eq!(
+            first,
+            phases(&state.voices[0], false),
+            "RND midpoint must match the off UI alias"
+        );
+    }
+
+    #[test]
+    fn unison_phase_fixed_patterns_avoid_deep_sine_nulls_at_every_voice_count() {
+        let params = HelmiraParams::default();
+        let mut state = DspState::new(48_000.0);
+        for step in 1..=100 {
+            params.set_plain(222, f64::from(step) / 100.0);
+            start_note(&mut state, &params, 0, step, 60, 1.0);
+            for second in [false, true] {
+                let phases = phases(&state.voices[0], second);
+                for count in 2..=MAX_UNISON {
+                    let (mut real, mut imag) = (0.0_f32, 0.0_f32);
+                    for phase in &phases[..count] {
+                        let (sin, cos) = (phase * std::f32::consts::TAU).sin_cos();
+                        real += cos;
+                        imag += sin;
+                    }
+                    assert!(
+                        real.hypot(imag) / count as f32 > 0.35,
+                        "deep sine null: amount={step}, voices={count}, osc2={second}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn unison_phase_random_varies_with_circular_spacing_and_preserves_random_stream() {
+        let params = HelmiraParams::default();
+        params.set_plain(222, 1.0);
+        params.set_plain(223, 1.0);
+        let mut state = DspState::new(48_000.0);
+        let mut expected_random = state.random_state;
+        let mut previous = [0.0; MAX_UNISON];
+        for id in 0..128 {
+            let expected = next_trigger_random(&mut expected_random);
+            start_note(&mut state, &params, 0, id, 60, 1.0);
+            assert_eq!(state.voices[0].note_random, expected);
+            let current = phases(&state.voices[0], false);
+            assert_ne!(current, previous);
+            previous = current;
+            for second in [false, true] {
+                let mut sorted = phases(&state.voices[0], second);
+                assert!(
+                    sorted
+                        .iter()
+                        .all(|p| p.is_finite() && (0.0..1.0).contains(p))
+                );
+                sorted.sort_by(f32::total_cmp);
+                for i in 0..MAX_UNISON {
+                    let gap = if i + 1 == MAX_UNISON {
+                        1.0 - sorted[i] + sorted[0]
+                    } else {
+                        sorted[i + 1] - sorted[i]
+                    };
+                    assert!(gap >= 0.25 / MAX_UNISON as f32, "gap {gap}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn unison_phase_amount_scales_offsets_and_zero_preserves_reset() {
+        let params = HelmiraParams::default();
+        let mut state = DspState::new(48_000.0);
+        params.set_plain(222, 1.0);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        let full = phases(&state.voices[0], false);
+        params.set_plain(222, 0.5);
+        start_note(&mut state, &params, 0, 2, 60, 1.0);
+        assert_eq!(phases(&state.voices[0], false), full.map(|p| p * 0.5));
+        params.set_plain(222, 0.0);
+        params.set_plain(223, 1.0);
+        start_note(&mut state, &params, 0, 3, 60, 1.0);
+        assert_eq!(phases(&state.voices[0], false), [0.0; MAX_UNISON]);
+        assert_eq!(phases(&state.voices[0], true), [0.0; MAX_UNISON]);
+    }
+
+    #[test]
+    fn unison_phase_leaves_supersaw_start_phases_unchanged() {
+        let params = HelmiraParams::default();
+        params.set_plain(9, 11.0);
+        let mut original = DspState::new(48_000.0);
+        let mut changed = DspState::new(48_000.0);
+        start_note(&mut original, &params, 0, 1, 60, 1.0);
+        params.set_plain(222, 1.0);
+        params.set_plain(223, 1.0);
+        start_note(&mut changed, &params, 0, 1, 60, 1.0);
+        assert_eq!(
+            phases(&original.voices[0], false)[..7],
+            phases(&changed.voices[0], false)[..7]
+        );
+    }
+
+    #[test]
+    fn unison_phase_legato_keeps_running_phases() {
+        let params = HelmiraParams::default();
+        params.set_plain(205, 1.0);
+        params.set_plain(222, 1.0);
+        params.set_plain(223, 1.0);
+        let mut state = DspState::new(48_000.0);
+        start_note(&mut state, &params, 0, 1, 60, 1.0);
+        state.voices[0].osc1.set_phase(0.37);
+        let before = phases(&state.voices[0], false);
+        apply_event(&mut state, &params, NoteEvent::on(0, 2, 64, 1.0));
+        assert_eq!(state.voices[0].note_id, 2);
+        assert_eq!(phases(&state.voices[0], false), before);
     }
 }
 
