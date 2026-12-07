@@ -864,15 +864,16 @@ fn rebuild_user_routes(params: &HelmiraParams, routes: &mut ModRouteTable<64>) {
 pub(crate) fn route_scale(dst: u16) -> f32 {
     match dst {
         DST_PITCH => 12.0,
-        // shortcut: scale 64 until preset-import measures Helm mod amount on cutoff.
-        DST_FIL_CUTOFF => 64.0,
+        // Full control spans, in the destination's modulation domain.
+        DST_FIL_CUTOFF => 99.0,
         DST_CROSS_MOD => 0.5,
-        DST_OSC1_TRANSPOSE | DST_OSC2_TRANSPOSE => 48.0,
+        DST_OSC1_TRANSPOSE | DST_OSC2_TRANSPOSE => 96.0,
+        DST_FEEDBACK | DST_OSC1_TUNE | DST_OSC2_TUNE => 2.0,
         13 => 1.0,  // resonance 0..1
         14 => 2.0,  // filter blend 0..2
         15 => 32.0, // filter drive -12..20 dB
-        16 => 1.0,  // keytrack uses the Helm half-span
-        17 => 128.0,
+        16 => 2.0,
+        17 => 256.0,
         18..=19 | 21..=23 | 25..=27 | 29 => 4.0,
         20 | 24 | 28 => 1.0,
         30..=31 => 12.0,
@@ -881,35 +882,40 @@ pub(crate) fn route_scale(dst: u16) -> f32 {
         34 | 36 => 14.0,
         35 | 37 => 100.0,
         38..=41 => 1.0,
-        42 => 24.0,
-        43 => 1.0,
-        44 => 1.0,
+        42 => 48.0,
+        43 => 2.0,
+        44 => 2.0,
         45 => 13.0,
         46 => 12.0,
         47..=48 => 1.0,
         49 => 7.0,
         50 => 11.0,
-        51..=52 => 1.0,
+        51 => 1.0,
+        52 => 2.0,
         53 => 48.0,
         54 => 8.0,
         55 => 1.0,
-        56 => 1.0,
+        56 => 2.0,
         57 => 13.0,
         58 => 12.0,
-        59 => 1.0,
+        59 => 2.0,
         60 => 13.0,
         61 => 12.0,
-        62..=64 => 1.0,
+        62 => 2.0,
+        63 => 1.0,
+        64 => 19.99,
         65 => 13.0,
         66 => 1.0,
         67 => 31.0,
         68 => 60.0,
-        69..=71 => 1.0,
+        69 | 71 => 1.0,
+        70 => 2.0,
         72 => 7.0,
-        73..=76 => 1.0,
-        77 => 0.2,
+        73 => 2.0,
+        74..=77 => 1.0,
         78 => 100.0,
-        79..=81 => 1.0,
+        79 | 81 => 1.0,
+        80 => 5.0,
         82 => 3.0,
         83 => 4.0,
         84 => 2.0,
@@ -4107,7 +4113,7 @@ impl DspState {
                     let fil_env_depth = (controls.fil_env_depth
                         + dst.amount(17)
                         + finite_mod(voice.pn_fil_env_depth_mod))
-                    .clamp(-64.0, 64.0);
+                    .clamp(-128.0, 128.0);
                     let blend =
                         (controls.filter_blend + dst.amount(14) + finite_mod(voice.pn_blend_mod))
                             .clamp(0.0, 2.0);
@@ -6669,10 +6675,12 @@ mod destination_tests {
     }
 
     #[test]
-    fn dest_osc1_transpose_shifts_hz() {
+    fn dest_osc1_transpose_traverses_full_range() {
         let params = route_params(9);
+        params.set_plain(7, -48.0);
         let (_, state) = render(&params, 1);
         let base = aura::midi::midi_note_to_freq(69);
+        // Full depth traverses -48 to +48 semitones, ending four octaves above the key.
         assert!((state.voices[0].osc1.frequency() - base * 16.0).abs() < 1e-2);
     }
 
@@ -8783,6 +8791,107 @@ mod keyboard_route_tests {
     use super::*;
 
     #[test]
+    fn filter_envelope_depth_above_64_reaches_the_filter() {
+        for (base, depth) in [(28.0_f32, 100.0_f32), (127.0, -100.0)] {
+            let params = HelmiraParams::default();
+            for (id, value) in [
+                (142, 1.0),
+                (143, base),
+                (36, depth),
+                (32, 0.0),
+                (33, 0.0),
+                (34, 1.0),
+            ] {
+                params.set_plain(id, f64::from(value));
+            }
+            let mut state = DspState::new(48_000.0);
+            start_note(&mut state, &params, 0, 1, 69, 1.0);
+            let mut left = [0.0; 32];
+            let mut outputs = [&mut left[..]];
+            let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 32);
+            state.render_range(
+                &params,
+                &mut buffer,
+                0,
+                32,
+                TempoContext {
+                    bpm: FALLBACK_BPM,
+                    position_beats: None,
+                },
+            );
+            let expected = filter_cutoff_hz(base, 0.0, 69, 0.0, 1.0, depth, 0.0, 48_000.0);
+            assert!(
+                (state.voices[0].filter_cache.cutoff - expected).abs() < 0.01,
+                "depth {depth}: {} versus {expected}",
+                state.voices[0].filter_cache.cutoff
+            );
+        }
+    }
+
+    #[test]
+    fn keyboard_routes_traverse_complete_destination_spans_both_directions() {
+        // Plain destination domains; time and free LFO rate use curved domains below.
+        for (destination, minimum, maximum) in [
+            (2, 28.0, 127.0),
+            (8, -1.0, 1.0),
+            (9, -48.0, 48.0),
+            (10, -48.0, 48.0),
+            (11, -1.0, 1.0),
+            (12, -1.0, 1.0),
+            (16, -1.0, 1.0),
+            (17, -128.0, 128.0),
+            (42, -24.0, 24.0),
+            (43, -1.0, 1.0),
+            (44, -1.0, 1.0),
+            (52, -1.0, 1.0),
+            (56, -1.0, 1.0),
+            (59, -1.0, 1.0),
+            (62, -1.0, 1.0),
+            (64, 0.01, 20.0),
+            (70, -1.0, 1.0),
+            (73, -1.0, 1.0),
+            (77, 0.0, 1.0),
+            (80, -1.0, 4.0),
+        ] {
+            for source in [9_u16, 10, 11, 12, 13] {
+                for direction in [-1.0, 1.0] {
+                    let params = HelmiraParams::default();
+                    params.set_plain(54, f64::from(source));
+                    params.set_plain(55, f64::from(destination));
+                    params.set_plain(56, direction);
+                    let mut routes = ModRouteTable::<64>::new();
+                    rebuild_user_routes(&params, &mut routes);
+                    let mut sources = [0.0; 14];
+                    sources[usize::from(source)] = 1.0;
+                    let delta =
+                        accumulate_routes_in_range(&routes, &sources, 0, D_MAX).amount(destination);
+                    let (base, expected) = if direction > 0.0 {
+                        (minimum, maximum)
+                    } else {
+                        (maximum, minimum)
+                    };
+                    assert!(
+                        (base + delta - expected).abs() < 1e-4,
+                        "destination {destination}, source {source}, direction {direction}: {delta}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn curved_domains_still_cover_full_control_ranges() {
+        for dst in [18, 19, 21, 22, 23, 25, 26, 27, 29] {
+            assert_eq!(modulated_time(0.0, route_scale(dst)), 16.0);
+            assert_eq!(modulated_time(16.0, -route_scale(dst)), 0.0);
+        }
+        for dst in [45, 57, 60] {
+            assert_eq!(modulated_rate(1.0 / 128.0, route_scale(dst)), 64.0);
+            assert_eq!(modulated_rate(64.0, -route_scale(dst)), 1.0 / 128.0);
+        }
+    }
+
+    #[test]
     fn route_aftertouch_to_amp_changes_level() {
         let mut routes = ModRouteTable::<64>::new();
         assert!(routes.add(ModRoute::new(10, DST_AMP, 0.5)));
@@ -8826,7 +8935,7 @@ mod keyboard_route_tests {
             (13, 1.0),
             (14, 2.0),
             (15, 32.0),
-            (17, 128.0),
+            (17, 256.0),
             (45, 13.0),
             (48, 1.0),
             (57, 13.0),

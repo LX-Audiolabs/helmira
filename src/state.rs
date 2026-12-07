@@ -6,7 +6,7 @@ const MAGIC: &[u8; 4] = b"HMIR";
 
 pub(crate) fn save(params: &HelmiraParams) -> Vec<u8> {
     let mut blob = MAGIC.to_vec();
-    blob.extend_from_slice(&2_u32.to_le_bytes());
+    blob.extend_from_slice(&3_u32.to_le_bytes());
     blob.push(u8::from(params.legacy_modulation.load(Ordering::Relaxed)));
     blob.extend_from_slice(&encode_state(params));
     blob
@@ -70,18 +70,19 @@ fn valid_payload(params: &HelmiraParams, blob: &[u8]) -> bool {
 }
 
 pub(crate) fn load(params: &HelmiraParams, blob: &[u8]) -> bool {
-    let (payload, legacy) = if blob.starts_with(MAGIC) {
-        if read_u32(blob, 4) != Some(2) {
-            return false;
-        }
+    let (payload, legacy, old_route_ranges) = if blob.starts_with(MAGIC) {
+        let version = match read_u32(blob, 4) {
+            Some(version @ (2 | 3)) => version,
+            _ => return false,
+        };
         let legacy = match blob.get(8) {
             Some(0) => false,
             Some(1) => true,
             _ => return false,
         };
-        (&blob[9..], legacy)
+        (&blob[9..], legacy, version < 3)
     } else {
-        (blob, true)
+        (blob, true, true)
     };
     let staged = HelmiraParams::default();
     if !valid_payload(&staged, payload) {
@@ -92,6 +93,9 @@ pub(crate) fn load(params: &HelmiraParams, blob: &[u8]) -> bool {
     }
     if !decode_state(&staged, payload) {
         return false;
+    }
+    if old_route_ranges {
+        migrate_route_depths(&staged);
     }
     // Host sessions predating independent delay times used the left rate for both sides.
     let entries = if payload.starts_with(b"AURA") {
@@ -116,9 +120,69 @@ pub(crate) fn load(params: &HelmiraParams, blob: &[u8]) -> bool {
     true
 }
 
+// Host sessions retain their old contribution. Native presets use current ranges.
+// Only the host wrapper versions this conversion, so saving/reloading is idempotent.
+fn migrate_route_depths(params: &HelmiraParams) {
+    for slot in 0..16 {
+        let id = 54 + slot * 3;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let destination = params.get_plain(id + 1).expect("route destination").round() as u16;
+        let old_scale = match destination {
+            2 => 64.0,
+            8 | 11 | 12 | 16 | 43 | 44 | 52 | 56 | 59 | 62 | 64 | 70 | 73 | 80 => 1.0,
+            9 | 10 => 48.0,
+            17 => 128.0,
+            42 => 24.0,
+            77 => 0.2,
+            _ => continue,
+        };
+        let depth = params.get_plain(id + 2).expect("route depth");
+        params.set_plain(
+            id + 2,
+            depth * old_scale / f64::from(crate::voice::route_scale(destination)),
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_host_route_depths_migrate_once_without_changing_contributions() {
+        for legacy in [false, true] {
+            let source = HelmiraParams::default();
+            source.legacy_modulation.store(legacy, Ordering::Relaxed);
+            for (dst, old_scale, new_scale) in [
+                (2, 64.0, 99.0),
+                (9, 48.0, 96.0),
+                (17, 128.0, 256.0),
+                (64, 1.0, 19.99),
+                (77, 0.2, 1.0),
+                (80, 1.0, 5.0),
+            ] {
+                for depth in [-1.0, 0.5, 1.0] {
+                    source.set_plain(54, 12.0);
+                    source.set_plain(55, f64::from(dst));
+                    source.set_plain(56, depth);
+                    let mut old = MAGIC.to_vec();
+                    old.extend_from_slice(&2_u32.to_le_bytes());
+                    old.push(u8::from(legacy));
+                    old.extend_from_slice(&encode_state(&source));
+                    let restored = HelmiraParams::default();
+                    assert!(load(&restored, &old));
+                    let migrated = restored.get_plain(56).unwrap();
+                    assert!(
+                        (migrated * new_scale - depth * old_scale).abs() < 1e-5,
+                        "destination {dst}"
+                    );
+                    let saved = save(&restored);
+                    assert!(load(&restored, &saved));
+                    assert_eq!(restored.get_plain(56), Some(migrated));
+                }
+            }
+        }
+    }
 
     #[test]
     fn state_versions_preserve_plain_audio_values_and_mode() {

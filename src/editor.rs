@@ -522,10 +522,14 @@ mod mod_route_editor_tests {
         let scales = (0..=85).map(crate::voice::route_scale).collect::<Vec<_>>();
         ui.set_scales(slint::ModelRc::new(slint::VecModel::from(scales)));
         for (destination, minimum, maximum, base, amount, target) in [
-            (2, 28.0, 127.0, 80.0, 0.25, 96.0),
-            (11, -1.0, 1.0, 0.0, 0.5, 0.5),
-            (52, -1.0, 1.0, 0.0, -0.5, -0.5),
-            (16, -1.0, 1.0, 0.0, 0.5, 0.5),
+            (2, 28.0, 127.0, 80.0, 0.25, 104.75),
+            (11, -1.0, 1.0, 0.0, 0.5, 1.0),
+            (52, -1.0, 1.0, 0.0, -0.5, -1.0),
+            (16, -1.0, 1.0, 0.0, 0.5, 1.0),
+            (2, 28.0, 127.0, 28.0, 1.0, 127.0),
+            (2, 28.0, 127.0, 127.0, -1.0, 28.0),
+            (64, 0.01, 20.0, 0.01, 1.0, 20.0),
+            (77, 0.0, 1.0, 0.0, 1.0, 1.0),
         ] {
             ui.set_destination(destination);
             ui.set_minimum(minimum);
@@ -667,9 +671,9 @@ mod mod_route_editor_tests {
                 0.0,
                 200.0_f32.ln() / 6400.0_f32.ln(),
             ),
-            (false, 8, 0.2, 0.5, -1.0, 1.0, false, false, 0.0, 0.85),
-            (false, 9, 0.0, 0.01, -48.0, 48.0, false, false, 1.0, 0.505),
-            (false, 42, 0.0, 0.01, -24.0, 24.0, false, false, 1.0, 0.505),
+            (false, 8, 0.2, 0.5, -1.0, 1.0, false, false, 0.0, 1.0),
+            (false, 9, 0.0, 0.01, -48.0, 48.0, false, false, 1.0, 0.51),
+            (false, 42, 0.0, 0.01, -24.0, 24.0, false, false, 1.0, 0.51),
             (
                 false,
                 53,
