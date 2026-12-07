@@ -16,3 +16,7 @@ AGENTS.md
 
 # Local draft patches. Factory Init and shipped packs stay tracked.
 /presets/_wip/
+
+# Local Phase Rituals listening bundle
+/presets/Phase Rituals Test/
+/presets/Phase Rituals Test.zip
