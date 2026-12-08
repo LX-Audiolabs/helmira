@@ -71,11 +71,11 @@ User confirmed the previously listed host checks are complete:
 
 ## Source checks
 
-The Windows GitHub workflow checks formatting, builds the workspace, runs
-tests (including doctests), and runs Clippy with warnings denied. It uses
-the locked crates.io AURA crates and publishes no release artifacts.
+Pull requests are checked by Forgejo CI on the internal server: whitespace
+checks, formatting, and Clippy with warnings denied. Docs- and config-only
+changes skip the Rust checks. There is no GitHub Actions workflow.
 
-For the same local commands and Windows test stack setting, see
+For the same local commands and the Windows test stack setting, see
 [Build](README.md#build). CLAP host validation remains a separate check;
 use `validate-clap.ps1` with a validator containing the preset-discovery
 mutex fix described in the README.

@@ -1,6 +1,5 @@
 # Helmira
 
-[![Source checks](https://github.com/LX-Audiolabs/Helmira/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/LX-Audiolabs/Helmira/actions/workflows/check.yml)
 [![Rust 1.95+](https://img.shields.io/badge/Rust-1.95%2B-dea584?logo=rust&logoColor=white)](#build)
 [![Format: CLAP](https://img.shields.io/badge/Format-CLAP-4c9f70)](https://github.com/free-audio/clap)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue)](LICENSE)
