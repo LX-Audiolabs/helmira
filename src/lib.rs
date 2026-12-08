@@ -1089,9 +1089,15 @@ pub struct HelmiraParams {
         default = 0.0
     )]
     pub velocity_track: FloatParam,
-    // CHUNKED default (AURA): host automation of Arp On splits process chunks
-    // so Helmira sees the edge at the event time without an internal segmenter.
-    #[param(id = 178, name = "Arp On", range = "linear(0, 1)", default = 0.0)]
+    // Opt-in CHUNKED: AURA 0.17 defaults off. PARAM_VALUE on Arp On still splits
+    // process so the edge lands at event time. PARAM_MOD never splits.
+    #[param(
+        id = 178,
+        name = "Arp On",
+        range = "linear(0, 1)",
+        default = 0.0,
+        chunk = true
+    )]
     pub arp_on: FloatParam,
     #[param(
         id = 179,
@@ -2880,6 +2886,22 @@ mod tests {
             info.flags.contains(ParamFlags::CHUNKED),
             "AURA splits process on CHUNKED params so Arp On edges land at event time"
         );
+    }
+
+    #[test]
+    fn host_modulatable_core_params_are_not_chunked() {
+        // Bitwig floods PARAM_MOD on these. CHUNKED would 1-sample-split process().
+        const NOT_CHUNKED: &[u32] = &[1, 6, 7, 10, 11, 36, 37, 38, 143, 144, 146, 147];
+        let params = HelmiraParams::default();
+        for info in params.param_infos() {
+            if NOT_CHUNKED.contains(&info.id) {
+                assert!(
+                    !info.flags.contains(ParamFlags::CHUNKED),
+                    "id {} must not be CHUNKED (Bitwig PARAM_MOD)",
+                    info.id
+                );
+            }
+        }
     }
 
     #[test]

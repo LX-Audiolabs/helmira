@@ -6,6 +6,12 @@ against the versions distributed by the maintainer. Release dates are omitted.
 
 ## 0.1.9 — Unreleased
 
+### Changed
+
+- Adopt AURA 0.17.0 from crates.io. CHUNKED process splits are opt-in
+  (`chunk = true` on Arp On only). Bitwig `PARAM_MOD` no longer 1-sample-chunks
+  `process()`.
+
 ### Fixed
 
 - Let playhead-synced modulation advance at host BPM while transport is stopped,

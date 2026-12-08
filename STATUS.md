@@ -9,9 +9,9 @@ Further fixes, host checks, sound comparisons, and presets remain to be done.
 ## Current baseline
 
 - CLAP instrument, ID `com.lx-audiolabs.helmira`; GPL-3.0-or-later code.
-- Rust 1.95+, edition 2024, Slint `=1.19.1`, AURA 0.16.1 from crates.io.
+- Rust 1.95+, edition 2024, Slint `=1.19.1`, AURA 0.17.0 from crates.io.
   `Cargo.lock` pins `lx-aura`, `lx-aura-editor`, and `lx-aura-build`. Default UI
-  backend is wgpu (`backend-wgpu`); optional `backend-gl` matches AURA 0.16.
+  backend is wgpu (`backend-wgpu`); optional `backend-gl` matches AURA 0.17.
 - The shared `crates/lx-ui-slint/` copy is updated deliberately; font licenses
   are included beside its assets.
 - Stable parameter IDs **1–223**; next free ID **224**. ID 1 is Master.
