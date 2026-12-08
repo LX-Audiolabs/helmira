@@ -1,7 +1,7 @@
 # build-local-zip.ps1
 # Builds release CLAPs via cargo-aura, packages Helmira-vX.Y.Z-{win|linux}.zip
 #
-# Default: helmira, both platforms, both AURA 0.16 UI backends.
+# Default: helmira, both platforms, both AURA 0.17 UI backends.
 # wgpu → Helmira.clap; OpenGL → Helmira-gl.clap (distinct clap_id).
 # Both sit in the same zip so hosts can load them side by side.
 #
@@ -136,7 +136,7 @@ function Build-And-Package {
     foreach ($p in $PluginList) {
         $clapName = $Names[$p]
         $crateName = $p -replace '-', '_'
-        # cargo-aura 0.16 maps --release to profile release-plugin (not release).
+        # cargo-aura maps --release to profile release-plugin (not release).
         $src = if ($Plat -eq "linux") {
             Join-Path "target" $Target | Join-Path -ChildPath "release-plugin" | Join-Path -ChildPath "lib$crateName.so"
         } else {
