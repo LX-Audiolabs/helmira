@@ -2511,6 +2511,7 @@ export component AppWindow inherits Window {
                                                     }
                                                     LxCycleBtn {
                                                         hover-label: "Step Play Mode";
+                                                        hover-value: root.ui_step_play_mode == 1 ? "Backward" : root.ui_step_play_mode == 2 ? "Pendulum" : "Forward";
                                                         choices: ["→", "←", "↔"];
                                                         // No mode is "off" — keep all three visual equal (not amber-only when ≠0).
                                                         inactive-index: -1;

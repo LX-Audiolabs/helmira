@@ -28,6 +28,10 @@ use crate::adsr_shape::{EnvShapeTrack, StageShapes, next_shaped};
 use crate::arp::{ArpEngine, ArpEvent, ArpInputAddress, ArpOutBuf, ArpPattern};
 use crate::fx_bus::BusReverb;
 
+#[cfg(test)]
+#[path = "preview_tests.rs"]
+mod preview_tests;
+
 const MAX_VOICES: usize = 32;
 const MAX_UNISON: usize = 15;
 const FEEDBACK_DELAY_LEN: usize = 8192;
@@ -3283,7 +3287,8 @@ impl DspState {
         let mut pending_ends = NoteBuffer::new();
         pending_ends.reserve(MAX_VOICES);
         let mut inbound = NoteBuffer::new();
-        inbound.reserve(64);
+        // Match AURA's maximum input-event budget; MIDI conversion must never grow on audio.
+        inbound.set_limit(8192);
         let voices = std::array::from_fn(|slot| Voice::new(sr, slot));
         Self {
             control_smoothing: ControlSmoothing::new(sr),
@@ -4954,6 +4959,23 @@ fn process_arp_notes(
     render_arp_range(state, params, buffer, t0, n, clock);
 }
 
+// Both inputs are sorted. MIDI gates precede native expressions at the same sample.
+fn merge_note_events(
+    gates: impl Iterator<Item = NoteEvent>,
+    expressions: impl Iterator<Item = NoteEvent>,
+) -> impl Iterator<Item = NoteEvent> {
+    let mut gates = gates.peekable();
+    let mut expressions = expressions.peekable();
+    std::iter::from_fn(move || match (gates.peek(), expressions.peek()) {
+        (Some(gate), Some(expression)) if gate.sample_offset <= expression.sample_offset => {
+            gates.next()
+        }
+        (Some(_), Some(_)) | (None, Some(_)) => expressions.next(),
+        (Some(_), None) => gates.next(),
+        (None, None) => None,
+    })
+}
+
 pub fn process(
     state: &mut DspState,
     params: &HelmiraParams,
@@ -4968,7 +4990,9 @@ pub fn process(
     let transport = context.transport;
     let clock = TempoContext {
         bpm: sanitize_bpm(transport.and_then(|transport| transport.tempo)),
-        position_beats: transport.and_then(|transport| transport.position_beats),
+        position_beats: transport
+            .filter(|transport| transport.playing)
+            .and_then(|transport| transport.position_beats),
     };
     state.pending_ends.clear();
     state.arp.set_sustain(state.sustain_pedal);
@@ -4981,6 +5005,12 @@ pub fn process(
         release_arp_voices(state, params);
         state.arp_active_note_id = -1;
     }
+    let has_native_notes = context.notes.iter().any(|event| {
+        matches!(
+            event.kind,
+            NoteEventKind::On { .. } | NoteEventKind::Off { .. } | NoteEventKind::Choke
+        )
+    });
     if params.arp_on.value() >= 0.5 {
         if !state.arp_was_on {
             for voice in &mut state.voices {
@@ -5002,7 +5032,7 @@ pub fn process(
             }
         }
         state.arp_was_on = true;
-        if context.notes.is_empty() {
+        if !has_native_notes {
             state.inbound.clear();
             append_midi_as_notes(&mut state.inbound, &context.midi);
             let incoming = std::mem::take(&mut state.inbound);
@@ -5010,7 +5040,7 @@ pub fn process(
                 state,
                 params,
                 buffer,
-                incoming.iter(),
+                merge_note_events(incoming.iter(), context.notes.iter()),
                 (&context.midi, &context.ump),
                 n,
                 clock,
@@ -5036,7 +5066,7 @@ pub fn process(
             state.arp_active_note_id = -1;
         }
         state.arp_was_on = false;
-        if context.notes.is_empty() {
+        if !has_native_notes {
             state.inbound.clear();
             append_midi_as_notes(&mut state.inbound, &context.midi);
             let incoming = std::mem::take(&mut state.inbound);
@@ -5044,7 +5074,7 @@ pub fn process(
                 state,
                 params,
                 buffer,
-                incoming.iter(),
+                merge_note_events(incoming.iter(), context.notes.iter()),
                 (&context.midi, &context.ump),
                 t0,
                 clock,
@@ -7143,6 +7173,7 @@ mod mono_lfo_tempo_tests {
         let mut outputs = [&mut left[..], &mut right[..]];
         let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 2);
         let mut context = ProcessContext::new(48_000.0, 2).with_transport(aura::Transport {
+            playing: true,
             tempo: Some(120.0),
             position_beats: Some(0.25),
             ..Default::default()
@@ -7164,6 +7195,7 @@ mod mono_lfo_tempo_tests {
         let mut outputs = [&mut left[..], &mut right[..]];
         let mut buffer = AudioBuffer::from_slices_checked(&[], &mut outputs, 2);
         let mut context = ProcessContext::new(48_000.0, 2).with_transport(aura::Transport {
+            playing: true,
             tempo: Some(120.0),
             // 0.25 beats @ 120 BPM = 0.125 s → phase 0.125 * 0.5 Hz
             position_beats: Some(0.25),

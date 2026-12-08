@@ -544,6 +544,7 @@ export component LxParamField inherits VerticalLayout {
 
 export component LxCycleBtn inherits Rectangle {
     in property <string> hover-label: "";
+    in property <string> hover-value: root.label;
     in property <[string]> choices: ["OFF", "LSC", "PK", "HSC"];
     in-out property <int> index: 0;
     // When true, amber fill if index != inactive-index (default 0 = OFF).
@@ -559,7 +560,7 @@ export component LxCycleBtn inherits Rectangle {
         ? 0
         : min(max(root.index, 0), root.choices.length - 1);
     property <string> label: root.choices.length == 0 ? "" : root.choices[root.safe-index];
-    property <string> hover-display: root.hover-label == "" ? root.label : (root.hover-label + ": " + root.label);
+    property <string> hover-display: root.hover-label == "" ? root.hover-value : (root.hover-label + ": " + root.hover-value);
     changed hover-display => { if (ta.has-hover) { Lx.hover-text = root.hover-display; } }
 
     width: root.btn-width;

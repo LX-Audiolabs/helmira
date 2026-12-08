@@ -1557,6 +1557,64 @@ mod preset_browser_tests {
 
     slint::slint! {
         #[edition = "1.19"]
+        import { LxCycleBtn } from "crates/lx-ui-slint/ui/lx-controls.slint";
+        import { Lx } from "crates/lx-ui-slint/ui/lx-theme.slint";
+        export component StepModeProbe inherits Window {
+            width: 280px; height: 90px;
+            background: #202020;
+            in-out property <int> mode: 0;
+            out property <string> display: Lx.hover-text;
+            Text { x: 10px; y: 5px; width: 260px; height: 25px; text: root.display; color: white; }
+            LxCycleBtn {
+                x: 10px; y: 40px;
+                hover-label: "Step Play Mode";
+                hover-value: root.mode == 1 ? "Backward" : root.mode == 2 ? "Pendulum" : "Forward";
+                choices: ["→", "←", "↔"];
+                inactive-index: -1;
+                index <=> root.mode;
+                btn-width: 36px; btn-height: 20px;
+            }
+        }
+    }
+
+    #[test]
+    fn step_mode_hover_displays_full_names() {
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = StepModeProbe::new().unwrap();
+        ui.show().unwrap();
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::PointerMoved {
+                position: slint::LogicalPosition::new(25.0, 50.0),
+            });
+        for (index, label) in ["Forward", "Backward", "Pendulum"].iter().enumerate() {
+            ui.set_mode(index as i32);
+            slint::platform::update_timers_and_animations();
+            assert_eq!(ui.get_display(), format!("Step Play Mode: {label}"));
+        }
+    }
+
+    #[test]
+    #[ignore = "writes a UI preview to target/step-mode.bmp"]
+    fn step_mode_hover_snapshot() {
+        slint::platform::set_platform(Box::new(i_slint_backend_testing::TestingBackend::new(
+            i_slint_backend_testing::TestingBackendOptions {
+                renderer_name: Some("software".into()),
+                ..Default::default()
+            },
+        )))
+        .unwrap();
+        let ui = StepModeProbe::new().unwrap();
+        ui.set_mode(2);
+        ui.show().unwrap();
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::PointerMoved {
+                position: slint::LogicalPosition::new(25.0, 50.0),
+            });
+        write_snapshot(ui.window(), "target/step-mode.bmp");
+    }
+
+    slint::slint! {
+        #[edition = "1.19"]
         import { PresetBrowserPanel } from "ui/preset_browser.slint";
         export component BrowserProbe inherits Window {
             width: 640px; height: 490px;
