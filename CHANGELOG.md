@@ -4,7 +4,18 @@ User-visible changes are recorded here, newest version first.
 Entries for 0.1.1 and 0.1.2 were reconstructed from Git history and corrected
 against the versions distributed by the maintainer. Release dates are omitted.
 
-## 0.1.8 — Unreleased
+## 0.1.9 — Unreleased
+
+### Fixed
+
+- Let playhead-synced modulation advance at host BPM while transport is stopped,
+  allowing sequence previews from held notes.
+- Preserve MIDI note gates alongside native expression events so Note Off is not
+  lost in direct playback or the internal arpeggiator.
+- Show Forward, Backward, and Pendulum in the step mode hover display while
+  retaining arrows on the button.
+
+## 0.1.8
 
 ### Added
 

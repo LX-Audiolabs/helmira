@@ -1,6 +1,6 @@
 # Helmira development status
 
-Last updated: **2026-12-05**. Version **0.1.8 — Unreleased** (0.1.7 shared with beta testers).
+Last updated: **2026-12-08**. Version **0.1.9 — Unreleased** (0.1.7 shared with beta testers).
 
 Helmira is in active development. The GitHub mirror shares source code;
 it does not announce a release or a completed sound/preset library.
